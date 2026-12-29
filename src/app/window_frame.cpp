@@ -6,6 +6,7 @@
 #include <QGuiApplication>
 #include <QQuickWindow>
 #include <QRegion>
+#include <QtWaylandClient/private/qwaylandwindow_p.h>
 #include <qguiapplication_platform.h>
 #include <qpa/qplatformwindow_p.h>
 
@@ -75,11 +76,22 @@ void WindowFrame::applyMargins() {
     geometryChange(boundingRect(), {});
 }
 
+void WindowFrame::updateTiled() {
+    // Private Qt API too. Qt has no signal for it, but snapping always changes the size.
+    const auto* native = dynamic_cast<QtWaylandClient::QWaylandWindow*>(window()->handle());
+    const bool tiled = native != nullptr && native->toplevelWindowTilingStates() != 0;
+    if (tiled != tiled_) {
+        tiled_ = tiled;
+        Q_EMIT tiledChanged();
+    }
+}
+
 void WindowFrame::geometryChange(const QRectF& now, const QRectF& before) {
     QQuickItem::geometryChange(now, before);
     if (!floating_ || window() == nullptr) {
         return;
     }
+    updateTiled();
     // Clicks on the outer part of the shadow go to the window below.
     const int inset = margin() - (shadowed_ ? resize_margin : 0);
     const QRect whole(QPoint(), window()->size());

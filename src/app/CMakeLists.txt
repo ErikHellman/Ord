@@ -29,14 +29,14 @@ qt_add_qml_module(ord
     URI Ord
     NO_PLUGIN
     QML_FILES qml/Main.qml qml/Shadow.qml qml/WindowButton.qml
-    SOURCES editor_view.cpp editor_view.h window_frame.cpp window_frame.h)
+    SOURCES desktop_settings.cpp desktop_settings.h editor_view.cpp editor_view.h window_frame.cpp window_frame.h)
 target_include_directories(ord PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(ord PRIVATE
     QT_NO_CAST_FROM_ASCII QT_NO_CAST_TO_ASCII QT_NO_KEYWORDS
     QT_DISABLE_DEPRECATED_UP_TO=0x060C00)
 target_link_libraries(ord PRIVATE
     ord_core ord_options ord_wayland_protocols PkgConfig::StartupLibraries
-    Qt6::Gui Qt6::GuiPrivate Qt6::Qml Qt6::Quick)
+    Qt6::DBus Qt6::Gui Qt6::GuiPrivate Qt6::Qml Qt6::Quick Qt6::WaylandClientPrivate)
 
 if(ORD_BENCH_HOOKS)
     target_sources(ord PRIVATE bench_driver.cpp bench_driver.h)

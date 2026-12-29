@@ -18,7 +18,8 @@ include(CTest)
 include(cmake/OrdCompileOptions.cmake)
 
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui GuiPrivate Qml Quick)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core DBus Gui GuiPrivate Qml Quick
+    WaylandClient WaylandClientPrivate)
 qt_standard_project_setup(REQUIRES 6.12)
 
 add_subdirectory(src/core)

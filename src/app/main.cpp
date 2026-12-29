@@ -105,6 +105,11 @@ int main(int argc, char** argv) {
     if (qEnvironmentVariableIsEmpty("QSG_RENDER_LOOP")) {
         qputenv("QSG_RENDER_LOOP", "basic");
     }
+    // Saves 15 MB of graphics memory. The scene is flat and drawn from back to front.
+    // QQuickGraphicsConfiguration can only stop the use of the buffer, not its allocation.
+    if (qEnvironmentVariableIsEmpty("QSG_NO_DEPTH_BUFFER")) {
+        qputenv("QSG_NO_DEPTH_BUFFER", "1");
+    }
     QQuickWindow::setDefaultAlphaBuffer(ord::WindowFrame::desktopFloats());
 
     QQmlEngine engine;

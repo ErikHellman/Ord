@@ -18,6 +18,7 @@ class WindowFrame : public QQuickItem {
     QML_ELEMENT
     Q_PROPERTY(bool floating READ isFloating CONSTANT FINAL)
     Q_PROPERTY(bool shadowed READ isShadowed NOTIFY shadowedChanged FINAL)
+    Q_PROPERTY(bool tiled READ isTiled NOTIFY tiledChanged FINAL)
     Q_PROPERTY(int margin READ margin NOTIFY shadowedChanged FINAL)
 
 public:
@@ -25,6 +26,8 @@ public:
 
     bool isFloating() const { return floating_; }
     bool isShadowed() const { return shadowed_; }
+    // Snapped to an edge of the screen. The margin stays, so that the free edges still resize.
+    bool isTiled() const { return tiled_; }
     int margin() const;
 
     // `position` is in window coordinates.
@@ -35,6 +38,7 @@ public:
 
 Q_SIGNALS:
     void shadowedChanged();
+    void tiledChanged();
 
 protected:
     void componentComplete() override;
@@ -45,10 +49,12 @@ protected:
 private:
     void windowStateChanged();
     void applyMargins();
+    void updateTiled();
     Qt::Edges edgesAt(QPointF point) const;
 
     bool floating_ = desktopFloats();
     bool shadowed_ = false;
+    bool tiled_ = false;
 };
 
 } // namespace ord
