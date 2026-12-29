@@ -1,0 +1,11 @@
+# Qt is not built with the thread sanitizer, which therefore does not see the locks
+# inside it. Memory that Qt itself handles is reported as a race without this.
+# The queue of posted events has such a lock.
+race:QtPrivate::QCallableObject
+called_from_lib:libQt6Core.so
+called_from_lib:libQt6Gui.so
+called_from_lib:libQt6Quick.so
+called_from_lib:libQt6Qml.so
+called_from_lib:libfontconfig.so
+called_from_lib:libglib-2.0.so
+called_from_lib:libQt6DBus.so

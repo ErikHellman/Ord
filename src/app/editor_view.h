@@ -95,7 +95,7 @@ private:
         std::size_t begin;
         std::size_t end;
     };
-    enum class Unit { Character, Word };
+    enum class Unit : std::uint8_t { Character, Word };
 
     void show(const LoadedFile& file);
     void updateMetrics();
@@ -160,6 +160,7 @@ private:
     qulonglong last_double_click_time_ = 0;
 
     QString error_;
+    std::future<LoadedFile> file_;
     std::jthread waiter_; // waits for a file that takes long to load
 };
 

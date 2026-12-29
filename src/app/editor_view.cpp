@@ -48,7 +48,7 @@ public:
     ViewNode() {
         appendChildNode(&selection);
         appendChildNode(&text);
-        for (QSGNode* node : {static_cast<QSGNode*>(&selection), static_cast<QSGNode*>(&text)}) {
+        for (QSGNode* node : std::initializer_list<QSGNode*>{&selection, &text}) {
             node->setFlag(OwnedByParent, false);
         }
     }
@@ -110,15 +110,15 @@ EditorView::EditorView(QQuickItem* parent) : QQuickItem(parent) {
 // ---------------------------------------------------------------- document
 
 void EditorView::open(std::future<LoadedFile> file) {
-    if (file.wait_for(first_frame_wait) == std::future_status::ready) {
-        show(file.get());
+    file_ = std::move(file);
+    if (file_.wait_for(first_frame_wait) == std::future_status::ready) {
+        show(file_.get());
         return;
     }
-    waiter_ = std::jthread([this, file = std::move(file)] mutable {
-        // The destructor joins this thread, so `this` is valid here.
-        LoadedFile loaded = file.get();
-        QMetaObject::invokeMethod(
-            this, [this, loaded = std::move(loaded)] { show(loaded); }, Qt::QueuedConnection);
+    // The destructor joins this thread, so `this` stays valid in it.
+    waiter_ = std::jthread([this] {
+        file_.wait();
+        QMetaObject::invokeMethod(this, [this] { show(file_.get()); }, Qt::QueuedConnection);
     });
 }
 
@@ -249,7 +249,7 @@ std::size_t EditorView::offsetAt(QPointF point) const {
     if (row < 0) {
         return 0;
     }
-    const std::size_t line = static_cast<std::size_t>(row);
+    const auto line = static_cast<std::size_t>(row);
     if (line >= buffer_.text().line_count()) {
         return buffer_.text().size();
     }

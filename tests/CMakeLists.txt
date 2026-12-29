@@ -13,5 +13,5 @@ qt_add_executable(ord_view_tests editor_view_test.cpp
     ${PROJECT_SOURCE_DIR}/src/app/startup_trace.cpp)
 target_include_directories(ord_view_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
 target_link_libraries(ord_view_tests PRIVATE ord_core ord_options GTest::gtest Qt6::Quick)
-gtest_discover_tests(ord_view_tests PROPERTIES
+gtest_discover_tests(ord_view_tests DISCOVERY_MODE PRE_TEST PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
