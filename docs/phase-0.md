@@ -17,7 +17,7 @@ power profile power-saver, load about 1. Release build, real Hyprland session, 2
 | The same frame, or a newer one, on the screen | none set | median 124, p95 141 ms | |
 | Memory (PSS) 3 s after start | 100 MB | 36 MB | pass |
 | A key is drawn in the next frame (16.7 ms) | every key | median 8.6, p95 16.7 ms | pass, see below |
-| Window frame correct | | Weston, KWin and Hyprland | GNOME open |
+| Window frame correct | | Weston and KWin; on Hyprland Ord ran, but the frame was not inspected | GNOME open |
 
 - **Launch** counts from the start of the process, not from `main`, with a warm disk cache, 25
   runs. About 29 ms pass before `main`, most of it for loading the Qt libraries.
