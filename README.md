@@ -15,6 +15,8 @@ ctest --preset release
 build/release/src/app/ord --dark README.md
 ```
 
+Ord is light or dark like the desktop. `--light` and `--dark` override that.
+
 Presets: `release` (GCC, hardened), `debug` (GCC), `asan` (address and undefined behavior
 sanitizers) and `tsan` (thread sanitizer).
 
