@@ -236,10 +236,15 @@ private:
                                               : QStringLiteral("e");
         const std::int64_t sent = trace::now_ns();
         QKeyEvent press(QEvent::KeyPress, code, Qt::NoModifier, text);
-        QCoreApplication::sendEvent(window_, &press);
+        // Without a keyboard, as in headless Weston, the window has no focus and drops keys.
+        QObject* target = editor_;
+        if (editor_->hasActiveFocus()) {
+            target = window_;
+        }
+        QCoreApplication::sendEvent(target, &press);
         keys_.push_back({editor_->revision(), sent, trace::now_ns()});
         QKeyEvent release(QEvent::KeyRelease, code, Qt::NoModifier, text);
-        QCoreApplication::sendEvent(window_, &release);
+        QCoreApplication::sendEvent(target, &release);
         timer_.start(std::uniform_int_distribution(25, 75)(random_));
     }
 
@@ -279,7 +284,9 @@ private:
 class Scrolling : public BenchDriver {
 public:
     Scrolling(QQuickWindow* window, EditorView* editor) : editor_(editor) {
-        QObject::connect(window, &QQuickWindow::afterAnimating, editor, [this] { frame(); });
+        // Queued to the GUI thread, so each frame starts the next one.
+        QObject::connect(
+            window, &QQuickWindow::frameSwapped, editor, [this] { frame(); }, Qt::QueuedConnection);
         QObject::connect(
             window, &QQuickWindow::beforeSynchronizing, editor,
             [this] { work_start_ = trace::now_ns(); }, Qt::DirectConnection);

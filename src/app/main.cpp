@@ -15,11 +15,11 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QSurfaceFormat>
 #include <QTimer>
 
 #include <cstdio>
 #include <future>
-#include <optional>
 #include <string_view>
 
 namespace {
@@ -87,10 +87,7 @@ int main(int argc, char** argv) {
                          })
             : std::async(std::launch::deferred, [] { return ord::LoadedFile(); });
 
-    std::optional<ord::WarmUp> warm_up;
-    if (qgetenv("ORD_WARM_UP") != "0") {
-        warm_up.emplace();
-    }
+    ord::WarmUp warm_up;
 
     // Keeps Qt from loading the platform theme plugin of the desktop, which pulls in
     // GTK or the KDE libraries. Desktop settings will come from the portal.
@@ -100,14 +97,21 @@ int main(int argc, char** argv) {
     QGuiApplication::setDesktopFileName(QStringLiteral("ord"));
     const QGuiApplication application(argc, argv);
     ord::trace::mark("application");
+    warm_up.applicationCreated();
 
     choose_text_rendering();
+    // The threaded loop of Qt keeps a queue of frames while something moves, which shows a key
+    // press one frame later. Drawing takes less than 1 ms, so it does not need a thread.
+    if (qEnvironmentVariableIsEmpty("QSG_RENDER_LOOP")) {
+        qputenv("QSG_RENDER_LOOP", "basic");
+    }
     QQuickWindow::setDefaultAlphaBuffer(ord::WindowFrame::desktopFloats());
 
     QQmlEngine engine;
     ord::trace::mark("qml_engine");
     QQmlComponent component(&engine, QStringLiteral("Ord"), QStringLiteral("Main"));
     ord::trace::mark("qml_loaded");
+    warm_up.chooseGraphicsApi();
     const QString name = options.file != nullptr
                              ? QFileInfo(QString::fromLocal8Bit(options.file)).fileName()
                              : QStringLiteral("Untitled");
@@ -119,6 +123,13 @@ int main(int argc, char** argv) {
         return 1;
     }
     ord::trace::mark("window_created");
+    {
+        // Frames are paced by the frame callbacks of the compositor. A queue in the driver on
+        // top of that only adds latency, and stalls in some compositors.
+        QSurfaceFormat format = window->requestedFormat();
+        format.setSwapInterval(0);
+        window->setFormat(format);
+    }
 
     auto* editor = window->property("editor").value<ord::EditorView*>();
     if (file.wait_for(std::chrono::seconds(0)) == std::future_status::deferred) {

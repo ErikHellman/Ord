@@ -35,7 +35,7 @@ sanitizers) and `tsan` (thread sanitizer).
 | `ORD_FRAME` | `floating` or `tiling`: overrides the frame chosen for the desktop |
 | `ORD_TEXT_RENDER` | `qt`, `native` or `curve` |
 | `ORD_TRACE_STARTUP` | `1`: write the time of each startup step to stderr |
-| `ORD_WARM_UP` | `0`: do not load the graphics driver and fonts in parallel |
+| `QSG_RHI_BACKEND` | `vulkan` or `opengl` (Qt). The default is Vulkan if a GPU supports it |
 | `ORD_BENCH` | Used by `bench/bench.py` |
 
 ## License
