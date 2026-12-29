@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Measures ord against the phase 0 gates.
 
-    bench/bench.py startup memory typing scrolling
+    bench/bench.py startup memory typing scrolling idle
     bench/bench.py --weston startup            # in a private headless compositor
     bench/bench.py --backend opengl,vulkan,software --text qt,native,curve typing
 
@@ -76,7 +76,7 @@ def weston(scale):
     """A private compositor that draws to memory with the real GPU."""
     name = f"ord-bench-{os.getpid()}"
     process = subprocess.Popen(
-        ["weston", "--backend=headless", "--renderer=gl", "--width=2256", "--height=1504",
+        ["weston", "--backend=headless", "--renderer=gl", "--width=1128", "--height=752",
          f"--scale={scale}", f"--socket={name}", "--no-config", "--idle-time=0"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
@@ -176,6 +176,12 @@ def scrolling(runner, runs):
     return result
 
 
+def idle(runner, runs):
+    frames = [int(line[1]) for line in runner.run(SMALL, "idle") if line[0] == "ord-idle"]
+    print("  frames in each second:", *frames)
+    return {"frames per second": frames}
+
+
 def conditions():
     def output(*command):
         try:
@@ -191,7 +197,7 @@ def conditions():
 
 
 def main():
-    scenarios = {"startup": startup, "memory": memory, "typing": typing, "scrolling": scrolling}
+    scenarios = {"startup": startup, "memory": memory, "typing": typing, "scrolling": scrolling, "idle": idle}
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("scenario", nargs="+", choices=scenarios)
     parser.add_argument("--binary", default=ROOT / "build/release/src/app/ord")

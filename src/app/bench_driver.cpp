@@ -353,6 +353,28 @@ private:
     bool running_ = false;
 };
 
+// Counts the frames of a window that nobody touches, for each second.
+class Idle : public BenchDriver {
+public:
+    explicit Idle(QQuickWindow* window) {
+        QObject::connect(
+            window, &QQuickWindow::frameSwapped, window, [this] { ++frames_; },
+            Qt::DirectConnection);
+        QObject::connect(&timer_, &QTimer::timeout, [this] {
+            std::println(stderr, "ord-idle {}", frames_.exchange(0));
+            if (++seconds_ == 20) {
+                QGuiApplication::quit();
+            }
+        });
+        timer_.start(1000);
+    }
+
+private:
+    std::atomic<int> frames_ = 0;
+    QTimer timer_;
+    int seconds_ = 0;
+};
+
 // Steps through the window states, one each second, for checks of the frame.
 class Frame : public BenchDriver {
 public:
@@ -403,6 +425,9 @@ std::unique_ptr<BenchDriver> BenchDriver::create(QQuickWindow* window, EditorVie
     }
     if (scenario == "scrolling") {
         return std::make_unique<Scrolling>(window, editor);
+    }
+    if (scenario == "idle") {
+        return std::make_unique<Idle>(window);
     }
     if (scenario == "frame") {
         return std::make_unique<Frame>(window);

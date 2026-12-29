@@ -47,15 +47,12 @@ Options parse(std::span<char*> arguments) {
     return options;
 }
 
+// Native is the sharpest at scale 2 and has no color fringes, see docs/phase-0.md.
 void choose_text_rendering() {
     const QByteArray name = qgetenv("ORD_TEXT_RENDER");
-    if (name == "native") {
-        QQuickWindow::setTextRenderType(QQuickWindow::NativeTextRendering);
-    } else if (name == "curve") {
-        QQuickWindow::setTextRenderType(QQuickWindow::CurveTextRendering);
-    } else if (name == "qt") {
-        QQuickWindow::setTextRenderType(QQuickWindow::QtTextRendering);
-    }
+    QQuickWindow::setTextRenderType(name == "qt"      ? QQuickWindow::QtTextRendering
+                                    : name == "curve" ? QQuickWindow::CurveTextRendering
+                                                      : QQuickWindow::NativeTextRendering);
 }
 
 // QGuiApplication::exec() starts with blocking D-Bus calls for accessibility. Nobody can
