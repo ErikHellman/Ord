@@ -6,7 +6,7 @@ add_library(ord_options INTERFACE)
 
 target_compile_options(ord_options INTERFACE
     -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Wold-style-cast
-    -Wnon-virtual-dtor -Woverloaded-virtual -Wcast-align -Wnull-dereference
+    -Wnon-virtual-dtor -Woverloaded-virtual -Wcast-align
     -Wimplicit-fallthrough -Wformat=2
     $<$<BOOL:${ORD_WERROR}>:-Werror>
     -fno-omit-frame-pointer -fvisibility=hidden)

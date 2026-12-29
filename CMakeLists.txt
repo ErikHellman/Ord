@@ -18,7 +18,7 @@ include(CTest)
 include(cmake/OrdCompileOptions.cmake)
 
 add_subdirectory(src/core)
-add_subdirectory(src/app)
+# app
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()

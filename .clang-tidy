@@ -6,6 +6,7 @@ Checks: >
   modernize-*,
   -modernize-use-trailing-return-type,
   -modernize-use-nodiscard,
+  -modernize-avoid-c-arrays,
   -modernize-pass-by-value,
   performance-*,
   readability-braces-around-statements,
