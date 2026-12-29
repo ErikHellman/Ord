@@ -1,0 +1,15 @@
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  concurrency-*,
+  modernize-*,
+  -modernize-use-trailing-return-type,
+  -modernize-use-nodiscard,
+  -modernize-pass-by-value,
+  performance-*,
+  readability-braces-around-statements,
+  readability-redundant-*,
+  readability-container-size-empty
+WarningsAsErrors: '*'
+HeaderFilterRegex: '/(src|tests)/.*\.h$'

@@ -1,0 +1,12 @@
+/build/
+/bench/data/
+/bench/results/*
+!/bench/results/*.md
+!/bench/results/*.png
+/compile_commands.json
+/CMakeUserPresets.json
+.cache/
+*.user
+perf.data*
+heaptrack.*
+__pycache__/
