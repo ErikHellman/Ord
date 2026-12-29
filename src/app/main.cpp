@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 The Ord authors
 // SPDX-License-Identifier: Apache-2.0
+#include "desktop_settings.h"
 #include "editor_view.h"
 #include "startup_trace.h"
 #include "warm_up.h"
@@ -20,13 +21,14 @@
 
 #include <cstdio>
 #include <future>
+#include <optional>
 #include <string_view>
 
 namespace {
 
 struct Options {
     const char* file = nullptr;
-    bool dark = false;
+    std::optional<bool> dark; // follows the desktop if not set
     bool valid = true;
 };
 
@@ -98,6 +100,10 @@ int main(int argc, char** argv) {
     const QGuiApplication application(argc, argv);
     ord::trace::mark("application");
     warm_up.applicationCreated();
+    ord::DesktopSettings settings;
+    if (options.dark.has_value()) {
+        settings.forceDark(*options.dark);
+    }
 
     choose_text_rendering();
     // The threaded loop of Qt keeps a queue of frames while something moves, which shows a key
@@ -117,11 +123,13 @@ int main(int argc, char** argv) {
     QQmlComponent component(&engine, QStringLiteral("Ord"), QStringLiteral("Main"));
     ord::trace::mark("qml_loaded");
     warm_up.chooseGraphicsApi();
+    settings.waitFor(std::chrono::milliseconds(40));
     const QString name = options.file != nullptr
                              ? QFileInfo(QString::fromLocal8Bit(options.file)).fileName()
                              : QStringLiteral("Untitled");
     const std::unique_ptr<QObject> root(component.createWithInitialProperties(
-        {{QStringLiteral("dark"), options.dark}, {QStringLiteral("fileName"), name}}));
+        {{QStringLiteral("settings"), QVariant::fromValue(&settings)},
+         {QStringLiteral("fileName"), name}}));
     auto* window = qobject_cast<QQuickWindow*>(root.get());
     if (window == nullptr) {
         qCritical("%s", qPrintable(component.errorString()));
@@ -165,5 +173,6 @@ int main(int argc, char** argv) {
     window->show();
     ord::trace::mark("shown");
     wait_for_first_frame(window);
+    settings.watch();
     return QGuiApplication::exec();
 }
