@@ -1,0 +1,45 @@
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(WaylandClient REQUIRED IMPORTED_TARGET wayland-client)
+pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
+find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
+
+
+# Client code for the few Wayland requests that Qt has no API for.
+add_library(ord_wayland_protocols STATIC)
+foreach(protocol stable/xdg-shell/xdg-shell stable/presentation-time/presentation-time)
+    get_filename_component(name ${protocol} NAME)
+    set(xml ${WAYLAND_PROTOCOLS_DIR}/${protocol}.xml)
+    set(header ${CMAKE_CURRENT_BINARY_DIR}/protocols/${name}-client-protocol.h)
+    set(code ${CMAKE_CURRENT_BINARY_DIR}/protocols/${name}-protocol.c)
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/protocols)
+    add_custom_command(OUTPUT ${header}
+        COMMAND ${WAYLAND_SCANNER} client-header ${xml} ${header} DEPENDS ${xml} VERBATIM)
+    add_custom_command(OUTPUT ${code}
+        COMMAND ${WAYLAND_SCANNER} private-code ${xml} ${code} DEPENDS ${xml} VERBATIM)
+    target_sources(ord_wayland_protocols PRIVATE ${header} ${code})
+endforeach()
+target_include_directories(ord_wayland_protocols SYSTEM PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/protocols)
+target_link_libraries(ord_wayland_protocols PUBLIC PkgConfig::WaylandClient)
+
+qt_add_executable(ord main.cpp startup_trace.cpp startup_trace.h)
+qt_add_qml_module(ord
+    URI Ord
+    NO_PLUGIN
+    QML_FILES qml/Main.qml qml/Shadow.qml qml/WindowButton.qml
+    SOURCES editor_view.cpp editor_view.h window_frame.cpp window_frame.h)
+target_include_directories(ord PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_compile_definitions(ord PRIVATE
+    QT_NO_CAST_FROM_ASCII QT_NO_CAST_TO_ASCII QT_NO_KEYWORDS
+    QT_DISABLE_DEPRECATED_UP_TO=0x060C00)
+target_link_libraries(ord PRIVATE
+    ord_core ord_options ord_wayland_protocols
+    Qt6::Gui Qt6::GuiPrivate Qt6::Qml Qt6::Quick)
+
+if(ORD_BENCH_HOOKS)
+    target_sources(ord PRIVATE bench_driver.cpp bench_driver.h)
+    target_compile_definitions(ord PRIVATE ORD_BENCH_HOOKS)
+endif()
+
+install(TARGETS ord RUNTIME)

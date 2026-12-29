@@ -17,8 +17,12 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 include(CTest)
 include(cmake/OrdCompileOptions.cmake)
 
+set(QT_NO_PRIVATE_MODULE_WARNING ON)
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core Gui GuiPrivate Qml Quick)
+qt_standard_project_setup(REQUIRES 6.12)
+
 add_subdirectory(src/core)
-# app
+add_subdirectory(src/app)
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()

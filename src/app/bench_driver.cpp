@@ -1,0 +1,357 @@
+// SPDX-FileCopyrightText: 2026 The Ord authors
+// SPDX-License-Identifier: Apache-2.0
+#include "bench_driver.h"
+
+#include "editor_view.h"
+#include "startup_trace.h"
+
+#include <QGuiApplication>
+#include <QKeyEvent>
+#include <QQuickWindow>
+#include <QTimer>
+#include <qguiapplication_platform.h>
+#include <qpa/qplatformwindow_p.h>
+
+#include <presentation-time-client-protocol.h>
+#include <wayland-client.h>
+
+#include <cstdio>
+#include <deque>
+#include <mutex>
+#include <print>
+#include <random>
+#include <vector>
+
+namespace ord {
+namespace {
+
+// Asks the compositor when each frame was shown. Uses an event queue of its own, so
+// that it does not mix with the events of Qt.
+class Presentation {
+public:
+    // `shown` gets the token of request() and a CLOCK_MONOTONIC time, or 0 if the
+    // frame was never shown. It is called by dispatch().
+    using Callback = std::function<void(std::uint64_t token, std::int64_t time)>;
+
+    Presentation(QQuickWindow* window, Callback shown) : shown_(std::move(shown)) {
+        auto* application = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
+        auto* native = window->nativeInterface<QNativeInterface::Private::QWaylandWindow>();
+        if (application == nullptr || native == nullptr) {
+            return;
+        }
+        window_ = native;
+        display_ = application->display();
+        queue_ = wl_display_create_queue(display_);
+        auto* wrapper = static_cast<wl_display*>(wl_proxy_create_wrapper(display_));
+        wl_proxy_set_queue(reinterpret_cast<wl_proxy*>(wrapper), queue_);
+        registry_ = wl_display_get_registry(wrapper);
+        wl_proxy_wrapper_destroy(wrapper);
+        static constexpr wl_registry_listener listener{
+            .global =
+                [](void* data, wl_registry* registry, std::uint32_t name, const char* interface,
+                   std::uint32_t) {
+                    if (std::string_view(interface) == wp_presentation_interface.name) {
+                        static_cast<Presentation*>(data)->presentation_ =
+                            static_cast<wp_presentation*>(
+                                wl_registry_bind(registry, name, &wp_presentation_interface, 1));
+                    }
+                },
+            .global_remove = [](void*, wl_registry*, std::uint32_t) {}};
+        wl_registry_add_listener(registry_, &listener, this);
+        wl_display_roundtrip_queue(display_, queue_);
+    }
+
+    bool available() const { return presentation_ != nullptr; }
+
+    // Tracks the next commit of the window. Call it on the render thread before the swap.
+    void request(std::uint64_t token) {
+        if (!available() || window_->surface() == nullptr) {
+            return;
+        }
+        static constexpr wp_presentation_feedback_listener listener{
+            .sync_output = [](void*, struct wp_presentation_feedback*, wl_output*) {},
+            .presented =
+                [](void* data, struct wp_presentation_feedback* feedback, std::uint32_t high,
+                   std::uint32_t low, std::uint32_t nanoseconds, std::uint32_t, std::uint32_t,
+                   std::uint32_t, std::uint32_t) {
+                    const std::int64_t seconds = (std::int64_t{high} << 32) | low;
+                    finish(data, feedback, (seconds * 1'000'000'000) + nanoseconds);
+                },
+            .discarded =
+                [](void* data, struct wp_presentation_feedback* feedback) {
+                    finish(data, feedback, 0);
+                }};
+        struct wp_presentation_feedback* feedback =
+            wp_presentation_feedback(presentation_, window_->surface());
+        wl_proxy_set_queue(reinterpret_cast<wl_proxy*>(feedback), queue_);
+        wp_presentation_feedback_add_listener(feedback, &listener,
+                                              new Request{.owner = this, .token = token});
+    }
+
+    // Qt reads the socket; this handles what has arrived for our queue.
+    void dispatch() {
+        if (available()) {
+            wl_display_dispatch_queue_pending(display_, queue_);
+        }
+    }
+
+private:
+    struct Request {
+        Presentation* owner;
+        std::uint64_t token;
+    };
+    static void finish(void* data, struct wp_presentation_feedback* feedback, std::int64_t time) {
+        const std::unique_ptr<Request> request(static_cast<Request*>(data));
+        request->owner->shown_(request->token, time);
+        wp_presentation_feedback_destroy(feedback);
+    }
+
+    Callback shown_;
+    QNativeInterface::Private::QWaylandWindow* window_ = nullptr;
+    wl_display* display_ = nullptr;
+    wl_event_queue* queue_ = nullptr;
+    wl_registry* registry_ = nullptr;
+    wp_presentation* presentation_ = nullptr;
+};
+
+double milliseconds(std::int64_t nanoseconds) {
+    return static_cast<double>(nanoseconds) / 1e6;
+}
+
+// Quits after the first frame with text is on the screen.
+class Startup : public BenchDriver {
+public:
+    Startup(QQuickWindow* window, EditorView* editor)
+        : presentation_(window, [](std::uint64_t, std::int64_t time) {
+              if (time != 0) {
+                  const std::int64_t origin =
+                      qEnvironmentVariableIntegerValue("ORD_TRACE_STARTUP").value_or(0);
+                  std::println(stderr, "ord-trace first_text_presented {:.3f}",
+                               milliseconds(time - origin));
+              }
+              QGuiApplication::quit();
+          }) {
+        QObject::connect(
+            window, &QQuickWindow::afterRendering, editor,
+            [this, editor] {
+                if (editor->drawnRevision() > 0 && !requested_) {
+                    requested_ = true;
+                    presentation_.request(0);
+                }
+            },
+            Qt::DirectConnection);
+        QObject::connect(&poll_, &QTimer::timeout, [this] { presentation_.dispatch(); });
+        poll_.start(2);
+        QTimer::singleShot(5000, qGuiApp, [] {
+            std::fputs("ord-bench no presentation feedback\n", stderr);
+            QGuiApplication::quit();
+        });
+    }
+
+private:
+    Presentation presentation_;
+    QTimer poll_;
+    bool requested_ = false;
+};
+
+// Sends keys at moments that are not in step with the display, and measures when the
+// frame with the result is swapped and shown.
+class Typing : public BenchDriver {
+public:
+    Typing(QQuickWindow* window, EditorView* editor)
+        : window_(window), editor_(editor),
+          presentation_(window, [this](std::uint64_t token, std::int64_t time) {
+              shown_.push_back({token, time});
+          }) {
+        QObject::connect(
+            window, &QQuickWindow::afterRendering, editor,
+            [this] { presentation_.request(editor_->drawnRevision()); }, Qt::DirectConnection);
+        QObject::connect(
+            window, &QQuickWindow::frameSwapped, editor,
+            [this] {
+                const std::int64_t now = trace::now_ns();
+                const std::scoped_lock lock(mutex_);
+                swaps_.push_back({editor_->drawnRevision(), now});
+            },
+            Qt::DirectConnection);
+        timer_.setSingleShot(true);
+        timer_.setTimerType(Qt::PreciseTimer);
+        QObject::connect(&timer_, &QTimer::timeout, [this] { next(); });
+        timer_.start(1500);
+    }
+
+private:
+    struct Event {
+        std::uint64_t revision;
+        std::int64_t time;
+    };
+    struct Key {
+        std::uint64_t revision;
+        std::int64_t sent;
+        std::int64_t handled;
+    };
+    static constexpr std::size_t key_count = 200;
+
+    void next() {
+        presentation_.dispatch();
+        if (keys_.empty()) {
+            if (editor_->revision() == 0) { // still loading
+                timer_.start(100);
+                return;
+            }
+            editor_->setCaret(
+                editor_->buffer().text().line_start(editor_->buffer().text().line_count() / 2));
+        }
+        if (keys_.size() == key_count) {
+            QTimer::singleShot(300, qGuiApp, [this] {
+                presentation_.dispatch();
+                report();
+                QGuiApplication::quit();
+            });
+            return;
+        }
+        // A word, a space, and a new line now and then.
+        const std::size_t index = keys_.size();
+        const bool line = index % 40 == 39;
+        const int code = line ? Qt::Key_Return : index % 6 == 5 ? Qt::Key_Space : Qt::Key_E;
+        const QString text = line             ? QStringLiteral("\r")
+                             : index % 6 == 5 ? QStringLiteral(" ")
+                                              : QStringLiteral("e");
+        const std::int64_t sent = trace::now_ns();
+        QKeyEvent press(QEvent::KeyPress, code, Qt::NoModifier, text);
+        QCoreApplication::sendEvent(window_, &press);
+        keys_.push_back({editor_->revision(), sent, trace::now_ns()});
+        QKeyEvent release(QEvent::KeyRelease, code, Qt::NoModifier, text);
+        QCoreApplication::sendEvent(window_, &release);
+        timer_.start(std::uniform_int_distribution(25, 75)(random_));
+    }
+
+    static std::int64_t first_at(const std::vector<Event>& events, std::uint64_t revision) {
+        for (const Event& event : events) {
+            if (event.revision >= revision && event.time != 0) {
+                return event.time;
+            }
+        }
+        return 0;
+    }
+
+    void report() {
+        const std::scoped_lock lock(mutex_);
+        for (const Key& key : keys_) {
+            const std::int64_t swap = first_at(swaps_, key.revision);
+            const std::int64_t shown = first_at(shown_, key.revision);
+            std::println(stderr, "ord-key {:.3f} {:.3f} {:.3f}",
+                         milliseconds(key.handled - key.sent),
+                         swap != 0 ? milliseconds(swap - key.sent) : -1.0,
+                         shown != 0 ? milliseconds(shown - key.sent) : -1.0);
+        }
+    }
+
+    QQuickWindow* window_;
+    EditorView* editor_;
+    std::mutex mutex_;
+    std::vector<Event> swaps_; // written by the render thread
+    std::vector<Event> shown_;
+    std::vector<Key> keys_;
+    Presentation presentation_;
+    QTimer timer_;
+    std::minstd_rand random_{42}; // NOLINT(bugprone-random-generator-seed): repeatable
+};
+
+// Scrolls a bit in every frame, and reports the time between frames.
+class Scrolling : public BenchDriver {
+public:
+    Scrolling(QQuickWindow* window, EditorView* editor) : editor_(editor) {
+        QObject::connect(window, &QQuickWindow::afterAnimating, editor, [this] { frame(); });
+        QObject::connect(
+            window, &QQuickWindow::beforeSynchronizing, editor,
+            [this] { work_start_ = trace::now_ns(); }, Qt::DirectConnection);
+        QObject::connect(
+            window, &QQuickWindow::afterRendering, editor,
+            [this] {
+                const std::int64_t now = trace::now_ns();
+                const std::scoped_lock lock(mutex_);
+                work_.push_back(now - work_start_);
+            },
+            Qt::DirectConnection);
+        QObject::connect(
+            window, &QQuickWindow::frameSwapped, editor,
+            [this] {
+                const std::int64_t now = trace::now_ns();
+                const std::scoped_lock lock(mutex_);
+                swaps_.push_back(now);
+            },
+            Qt::DirectConnection);
+        QTimer::singleShot(1500, editor, [this] { start(); });
+    }
+
+private:
+    static constexpr int frame_count = 400;
+
+    void start() {
+        if (editor_->revision() == 0) { // still loading
+            QTimer::singleShot(100, editor_, [this] { start(); });
+            return;
+        }
+        editor_->setCaret(editor_->buffer().text().size() / 2);
+        const std::scoped_lock lock(mutex_);
+        swaps_.clear();
+        work_.clear();
+        running_ = true;
+        editor_->update();
+    }
+
+    void frame() {
+        if (!running_) {
+            return;
+        }
+        if (++frames_ > frame_count) {
+            running_ = false;
+            QTimer::singleShot(100, editor_, [this] {
+                report();
+                QGuiApplication::quit();
+            });
+            return;
+        }
+        // Mostly smooth movement, and a jump now and then.
+        const double lines = frames_ % 50 == 0 ? 5000 : 2.3;
+        editor_->scrollTo(0, editor_->scrollY() + (lines * editor_->lineHeight()));
+        editor_->update();
+    }
+
+    void report() {
+        const std::scoped_lock lock(mutex_);
+        for (std::size_t i = 1; i < swaps_.size(); ++i) {
+            std::println(stderr, "ord-frame {:.3f} {:.3f}", milliseconds(swaps_[i] - swaps_[i - 1]),
+                         i < work_.size() ? milliseconds(work_[i]) : 0.0);
+        }
+    }
+
+    EditorView* editor_;
+    std::mutex mutex_;
+    std::vector<std::int64_t> swaps_; // written by the render thread, as is work_
+    std::vector<std::int64_t> work_;
+    std::int64_t work_start_ = 0;
+    int frames_ = 0;
+    bool running_ = false;
+};
+
+} // namespace
+
+std::unique_ptr<BenchDriver> BenchDriver::create(QQuickWindow* window, EditorView* editor) {
+    const QByteArray scenario = qgetenv("ORD_BENCH");
+    if (scenario == "startup") {
+        window->create();
+        return std::make_unique<Startup>(window, editor);
+    }
+    if (scenario == "typing") {
+        window->create();
+        return std::make_unique<Typing>(window, editor);
+    }
+    if (scenario == "scrolling") {
+        return std::make_unique<Scrolling>(window, editor);
+    }
+    return nullptr;
+}
+
+} // namespace ord
