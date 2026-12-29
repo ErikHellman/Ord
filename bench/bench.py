@@ -175,9 +175,10 @@ def typing(runner, runs):
             if values:
                 result[f"{name} {column}"] = summary(values)
                 show(f"{name} {column} (ms)", result[f"{name} {column}"])
-        late = sum(1 for key in keys if key[1] < 0 or key[1] > 1000 / 60)
-        result[f"{name} later than one frame"] = {"n": late, "of": len(keys)}
-        show(f"{name} swap later than 16.7 ms", result[f"{name} later than one frame"])
+        for limit in (16.7, 20):
+            late = sum(1 for key in keys if key[1] < 0 or key[1] > limit)
+            result[f"{name} swap later than {limit} ms"] = {"n": late, "of": len(keys)}
+            show(f"{name} swap later than {limit} ms", result[f"{name} swap later than {limit} ms"])
     return result
 
 

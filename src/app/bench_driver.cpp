@@ -140,19 +140,18 @@ double milliseconds(std::int64_t nanoseconds) {
 class Startup : public BenchDriver {
 public:
     Startup(QQuickWindow* window, EditorView* editor)
-        : presentation_(window, [](std::uint64_t, std::int64_t time) {
-              if (time != 0) {
-                  const std::int64_t origin = trace::origin();
-                  std::println(stderr, "ord-trace first_text_presented {:.3f}",
-                               milliseconds(time - origin));
+        : presentation_(window, [this](std::uint64_t, std::int64_t time) {
+              if (time == 0 || std::exchange(shown_, true)) {
+                  return; // replaced by a newer frame before it was shown
               }
+              std::println(stderr, "ord-trace first_text_presented {:.3f}",
+                           milliseconds(time - trace::origin()));
               QGuiApplication::quit();
           }) {
         QObject::connect(
             window, &QQuickWindow::afterRendering, editor,
             [this, editor] {
-                if (editor->drawnRevision() > 0 && !requested_) {
-                    requested_ = true;
+                if (editor->drawnRevision() > 0) {
                     presentation_.request(0);
                 }
             },
@@ -168,7 +167,7 @@ public:
 private:
     Presentation presentation_;
     QTimer poll_;
-    bool requested_ = false;
+    bool shown_ = false;
 };
 
 // Sends keys at moments that are not in step with the display, and measures when the
