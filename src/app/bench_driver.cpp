@@ -83,7 +83,8 @@ public:
                 [](void* data, struct wp_presentation_feedback* feedback, std::uint32_t high,
                    std::uint32_t low, std::uint32_t nanoseconds, std::uint32_t, std::uint32_t,
                    std::uint32_t, std::uint32_t) {
-                    const std::int64_t seconds = (std::int64_t{high} << 32) | low;
+                    const auto seconds =
+                        static_cast<std::int64_t>((std::uint64_t{high} << 32U) | low);
                     finish(data, feedback, (seconds * 1'000'000'000) + nanoseconds);
                 },
             .discarded =
@@ -174,11 +175,18 @@ private:
 // frame with the result is swapped and shown.
 class Typing : public BenchDriver {
 public:
-    Typing(QQuickWindow* window, EditorView* editor)
-        : window_(window), editor_(editor),
+    // With `pauses`, the keys come in bursts of three after 1.2 s without a key.
+    Typing(QQuickWindow* window, EditorView* editor, bool pauses)
+        : window_(window), editor_(editor), pauses_(pauses),
           presentation_(window, [this](std::uint64_t token, std::int64_t time) {
-              shown_.push_back({token, time});
+              shown_.push_back({.revision = token, .time = time});
           }) {
+        QObject::connect(
+            window, &QQuickWindow::afterAnimating, editor,
+            [this] { frame_start_ = trace::now_ns(); }, Qt::DirectConnection);
+        QObject::connect(
+            window, &QQuickWindow::beforeSynchronizing, editor,
+            [this] { frame_begun_ = trace::now_ns(); }, Qt::DirectConnection);
         QObject::connect(
             window, &QQuickWindow::afterRendering, editor,
             [this] { presentation_.request(editor_->drawnRevision()); }, Qt::DirectConnection);
@@ -187,7 +195,7 @@ public:
             [this] {
                 const std::int64_t now = trace::now_ns();
                 const std::scoped_lock lock(mutex_);
-                swaps_.push_back({editor_->drawnRevision(), now});
+                swaps_.push_back({editor_->drawnRevision(), now, frame_start_, frame_begun_});
             },
             Qt::DirectConnection);
         timer_.setSingleShot(true);
@@ -200,6 +208,8 @@ private:
     struct Event {
         std::uint64_t revision;
         std::int64_t time;
+        std::int64_t start = 0; // when the frame was started
+        std::int64_t begun = 0; // when the driver had an image to draw to
     };
     struct Key {
         std::uint64_t revision;
@@ -207,6 +217,7 @@ private:
         std::int64_t handled;
     };
     static constexpr std::size_t key_count = 200;
+    static constexpr std::size_t pause_key_count = 36;
 
     void next() {
         presentation_.dispatch();
@@ -218,7 +229,7 @@ private:
             editor_->setCaret(
                 editor_->buffer().text().line_start(editor_->buffer().text().line_count() / 2));
         }
-        if (keys_.size() == key_count) {
+        if (keys_.size() == (pauses_ ? pause_key_count : key_count)) {
             QTimer::singleShot(300, qGuiApp, [this] {
                 presentation_.dispatch();
                 report();
@@ -244,32 +255,37 @@ private:
         keys_.push_back({editor_->revision(), sent, trace::now_ns()});
         QKeyEvent release(QEvent::KeyRelease, code, Qt::NoModifier, text);
         QCoreApplication::sendEvent(target, &release);
-        timer_.start(std::uniform_int_distribution(25, 75)(random_));
+        const bool pause = pauses_ && keys_.size() % 3 == 0;
+        timer_.start(std::uniform_int_distribution(25, 75)(random_) + (pause ? 1200 : 0));
     }
 
-    static std::int64_t first_at(const std::vector<Event>& events, std::uint64_t revision) {
+    static Event first_at(const std::vector<Event>& events, std::uint64_t revision) {
         for (const Event& event : events) {
             if (event.revision >= revision && event.time != 0) {
-                return event.time;
+                return event;
             }
         }
-        return 0;
+        return {};
     }
 
     void report() {
         const std::scoped_lock lock(mutex_);
         for (const Key& key : keys_) {
-            const std::int64_t swap = first_at(swaps_, key.revision);
-            const std::int64_t shown = first_at(shown_, key.revision);
-            std::println(stderr, "ord-key {:.3f} {:.3f} {:.3f}",
+            const Event swap = first_at(swaps_, key.revision);
+            const std::int64_t shown = first_at(shown_, key.revision).time;
+            std::println(stderr, "ord-key {:.3f} {:.3f} {:.3f} {:.3f} {:.3f}",
                          milliseconds(key.handled - key.sent),
-                         swap != 0 ? milliseconds(swap - key.sent) : -1.0,
-                         shown != 0 ? milliseconds(shown - key.sent) : -1.0);
+                         swap.time != 0 ? milliseconds(swap.time - key.sent) : -1.0,
+                         shown != 0 ? milliseconds(shown - key.sent) : -1.0,
+                         milliseconds(swap.start - key.sent), milliseconds(swap.begun - key.sent));
         }
     }
 
     QQuickWindow* window_;
     EditorView* editor_;
+    bool pauses_;
+    std::int64_t frame_start_ = 0;
+    std::int64_t frame_begun_ = 0;
     std::mutex mutex_;
     std::vector<Event> swaps_; // written by the render thread
     std::vector<Event> shown_;
@@ -425,9 +441,9 @@ std::unique_ptr<BenchDriver> BenchDriver::create(QQuickWindow* window, EditorVie
         window->create();
         return std::make_unique<Startup>(window, editor);
     }
-    if (scenario == "typing") {
+    if (scenario == "typing" || scenario == "pauses") {
         window->create();
-        return std::make_unique<Typing>(window, editor);
+        return std::make_unique<Typing>(window, editor, scenario == "pauses");
     }
     if (scenario == "scrolling") {
         return std::make_unique<Scrolling>(window, editor);
