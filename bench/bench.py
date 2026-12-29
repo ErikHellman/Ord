@@ -135,17 +135,32 @@ def pss(pid):
     return total
 
 
+def graphics_memory(pid):
+    """Memory of the GPU driver, which is not part of PSS, from the kernel's per-client counters."""
+    clients = {}
+    for path in pathlib.Path(f"/proc/{pid}/fdinfo").iterdir():
+        with contextlib.suppress(OSError):
+            fields = dict(line.split(":", 1) for line in path.read_text().splitlines() if ":" in line)
+            if "drm-client-id" in fields:
+                clients[fields["drm-client-id"]] = sum(
+                    int(value.split()[0]) / 1024 for key, value in fields.items()
+                    if key.startswith("drm-resident-") or key.startswith("drm-memory-") and
+                    key.replace("memory", "resident") not in fields)
+    return sum(clients.values())
+
+
 def memory(runner, runs):
     result = {}
+    # Run it for one backend at a time: PSS divides pages between processes that share them.
     for file, name in ((SMALL, "small file"), (LARGE, "100 MB file")):
         seen = []
         for _ in range(3 if name == "small file" else 1):
             process = runner.start(file)
             time.sleep(3)
-            seen.append(pss(process.pid))
+            seen.append({**pss(process.pid), "Graphics": graphics_memory(process.pid)})
             process.send_signal(signal.SIGTERM)
             process.communicate()
-        for key in ("Pss", "Pss_Anon", "Pss_File", "Pss_Shmem", "Private_Dirty"):
+        for key in ("Pss", "Pss_Anon", "Pss_File", "Pss_Shmem", "Graphics"):
             result[f"{name} {key}"] = summary([values[key] for values in seen])
             show(f"{name} {key} (MB)", result[f"{name} {key}"])
     return result
