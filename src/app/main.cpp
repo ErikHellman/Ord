@@ -2,20 +2,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "editor_view.h"
 #include "startup_trace.h"
+#include "warm_up.h"
 #include "window_frame.h"
 
 #ifdef ORD_BENCH_HOOKS
 #include "bench_driver.h"
 #endif
 
+#include <QEventLoop>
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QTimer>
 
 #include <cstdio>
 #include <future>
+#include <optional>
 #include <string_view>
 
 namespace {
@@ -54,6 +58,17 @@ void choose_text_rendering() {
     }
 }
 
+// QGuiApplication::exec() starts with blocking D-Bus calls for accessibility. Nobody can
+// use the window yet, so the first frame goes before them.
+void wait_for_first_frame(QQuickWindow* window) {
+    QEventLoop loop;
+    QObject::connect(window, &QQuickWindow::frameSwapped, &loop, &QEventLoop::quit);
+    QObject::connect(window, &QWindow::visibleChanged, &loop, &QEventLoop::quit);
+    // A window on another workspace may not get a frame.
+    QTimer::singleShot(std::chrono::milliseconds(500), &loop, &QEventLoop::quit);
+    loop.exec();
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -74,6 +89,11 @@ int main(int argc, char** argv) {
                              return text;
                          })
             : std::async(std::launch::deferred, [] { return ord::LoadedFile(); });
+
+    std::optional<ord::WarmUp> warm_up;
+    if (qgetenv("ORD_WARM_UP") != "0") {
+        warm_up.emplace();
+    }
 
     // Keeps Qt from loading the platform theme plugin of the desktop, which pulls in
     // GTK or the KDE libraries. Desktop settings will come from the portal.
@@ -131,5 +151,6 @@ int main(int argc, char** argv) {
 
     window->show();
     ord::trace::mark("shown");
+    wait_for_first_frame(window);
     return QGuiApplication::exec();
 }

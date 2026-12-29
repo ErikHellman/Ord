@@ -16,6 +16,7 @@
 #include <wayland-client.h>
 
 #include <cstdio>
+#include <ctime>
 #include <deque>
 #include <mutex>
 #include <print>
@@ -59,6 +60,14 @@ public:
             .global_remove = [](void*, wl_registry*, std::uint32_t) {}};
         wl_registry_add_listener(registry_, &listener, this);
         wl_display_roundtrip_queue(display_, queue_);
+        if (presentation_ != nullptr) {
+            static constexpr wp_presentation_listener clock_listener{
+                .clock_id = [](void* data, wp_presentation*, std::uint32_t clock) {
+                    static_cast<Presentation*>(data)->clock_ = static_cast<clockid_t>(clock);
+                }};
+            wp_presentation_add_listener(presentation_, &clock_listener, this);
+            wl_display_roundtrip_queue(display_, queue_);
+        }
     }
 
     bool available() const { return presentation_ != nullptr; }
@@ -102,10 +111,19 @@ private:
     };
     static void finish(void* data, struct wp_presentation_feedback* feedback, std::int64_t time) {
         const std::unique_ptr<Request> request(static_cast<Request*>(data));
-        request->owner->shown_(request->token, time);
+        request->owner->shown_(request->token, time != 0 ? request->owner->monotonic(time) : 0);
         wp_presentation_feedback_destroy(feedback);
     }
 
+    // The compositor chooses its clock. Headless Weston uses CLOCK_MONOTONIC_RAW.
+    std::int64_t monotonic(std::int64_t time) const {
+        timespec now{};
+        clock_gettime(clock_, &now);
+        const std::int64_t their_now = (std::int64_t{now.tv_sec} * 1'000'000'000) + now.tv_nsec;
+        return time + trace::now_ns() - their_now;
+    }
+
+    clockid_t clock_ = CLOCK_MONOTONIC;
     Callback shown_;
     QNativeInterface::Private::QWaylandWindow* window_ = nullptr;
     wl_display* display_ = nullptr;
@@ -124,8 +142,7 @@ public:
     Startup(QQuickWindow* window, EditorView* editor)
         : presentation_(window, [](std::uint64_t, std::int64_t time) {
               if (time != 0) {
-                  const std::int64_t origin =
-                      qEnvironmentVariableIntegerValue("ORD_TRACE_STARTUP").value_or(0);
+                  const std::int64_t origin = trace::origin();
                   std::println(stderr, "ord-trace first_text_presented {:.3f}",
                                milliseconds(time - origin));
               }
@@ -336,6 +353,42 @@ private:
     bool running_ = false;
 };
 
+// Steps through the window states, one each second, for checks of the frame.
+class Frame : public BenchDriver {
+public:
+    explicit Frame(QQuickWindow* window) : window_(window) {
+        QObject::connect(&timer_, &QTimer::timeout, [this] { next(); });
+        timer_.start(1000);
+    }
+
+private:
+    void next() {
+        std::println(stderr, "ord-frame-state {} size {}x{} mask {}x{}", step_, window_->width(),
+                     window_->height(), window_->mask().boundingRect().width(),
+                     window_->mask().boundingRect().height());
+        switch (step_++) {
+        case 0:
+            window_->showMaximized();
+            break;
+        case 1:
+            window_->showNormal();
+            break;
+        case 2:
+            window_->showFullScreen();
+            break;
+        case 3:
+            window_->showNormal();
+            break;
+        default:
+            QGuiApplication::quit();
+        }
+    }
+
+    QQuickWindow* window_;
+    QTimer timer_;
+    int step_ = 0;
+};
+
 } // namespace
 
 std::unique_ptr<BenchDriver> BenchDriver::create(QQuickWindow* window, EditorView* editor) {
@@ -350,6 +403,9 @@ std::unique_ptr<BenchDriver> BenchDriver::create(QQuickWindow* window, EditorVie
     }
     if (scenario == "scrolling") {
         return std::make_unique<Scrolling>(window, editor);
+    }
+    if (scenario == "frame") {
+        return std::make_unique<Frame>(window);
     }
     return nullptr;
 }

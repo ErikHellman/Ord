@@ -48,7 +48,7 @@ private:
     Qt::Edges edgesAt(QPointF point) const;
 
     bool floating_ = desktopFloats();
-    bool shadowed_ = floating_;
+    bool shadowed_ = false;
 };
 
 } // namespace ord

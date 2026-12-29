@@ -13,7 +13,7 @@ namespace ord {
 class EditorView;
 
 // Drives the real window for the benchmarks in bench/. Active only when ORD_BENCH
-// names a scenario: startup, typing or scrolling. Results go to stderr.
+// names a scenario: startup, typing, scrolling or frame. Results go to stderr.
 class BenchDriver {
 public:
     static std::unique_ptr<BenchDriver> create(QQuickWindow* window, EditorView* editor);

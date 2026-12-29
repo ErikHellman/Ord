@@ -18,8 +18,8 @@ Window {
     readonly property color accentColor: dark ? "#e39a63" : "#bf5f24"
     readonly property color selectColor: dark ? "#544234" : "#f3dcc6"
 
-    width: 960 + 2 * frame.margin
-    height: 680 + 2 * frame.margin
+    width: 960
+    height: 680
     minimumWidth: 320
     minimumHeight: 200
     title: fileName + " – Ord"

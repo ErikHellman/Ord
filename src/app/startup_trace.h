@@ -13,6 +13,7 @@ std::int64_t now_ns();
 
 void begin();
 bool enabled();
+std::int64_t origin();
 // `name` must be a string literal. Callable from any thread.
 void mark(const char* name);
 void report();

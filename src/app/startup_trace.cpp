@@ -19,7 +19,7 @@ struct Mark {
 
 std::array<Mark, 32> marks;
 std::atomic<std::size_t> used = 0;
-std::int64_t origin = 0; // 0 means disabled
+std::int64_t started = 0; // 0 means disabled
 
 } // namespace
 
@@ -32,16 +32,19 @@ std::int64_t now_ns() {
 void begin() {
     // Runs first in main, before there are other threads.
     if (const char* value = std::getenv("ORD_TRACE_STARTUP")) { // NOLINT(concurrency-mt-unsafe)
-        origin = std::strtoll(value, nullptr, 10);
-        if (origin == 1) {
-            origin = now_ns();
+        started = std::strtoll(value, nullptr, 10);
+        if (started == 1) {
+            started = now_ns();
         }
     }
     mark("main");
 }
 
 bool enabled() {
-    return origin != 0;
+    return started != 0;
+}
+std::int64_t origin() {
+    return started;
 }
 
 void mark(const char* name) {
@@ -61,7 +64,7 @@ void report() {
     const std::size_t count = std::min(used.load(), marks.size());
     for (std::size_t i = 0; i < count; ++i) {
         std::println(stderr, "ord-trace {} {:.3f}", marks[i].name,
-                     static_cast<double>(marks[i].time - origin) / 1e6);
+                     static_cast<double>(marks[i].time - started) / 1e6);
     }
 }
 

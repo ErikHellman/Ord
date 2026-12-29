@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: 2026 The Ord authors
 # SPDX-License-Identifier: Apache-2.0
 find_package(PkgConfig REQUIRED)
+pkg_check_modules(StartupLibraries REQUIRED IMPORTED_TARGET egl fontconfig)
 pkg_check_modules(WaylandClient REQUIRED IMPORTED_TARGET wayland-client)
 pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
 find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
@@ -23,7 +24,7 @@ endforeach()
 target_include_directories(ord_wayland_protocols SYSTEM PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/protocols)
 target_link_libraries(ord_wayland_protocols PUBLIC PkgConfig::WaylandClient)
 
-qt_add_executable(ord main.cpp startup_trace.cpp startup_trace.h)
+qt_add_executable(ord main.cpp startup_trace.cpp startup_trace.h warm_up.cpp warm_up.h)
 qt_add_qml_module(ord
     URI Ord
     NO_PLUGIN
@@ -34,7 +35,7 @@ target_compile_definitions(ord PRIVATE
     QT_NO_CAST_FROM_ASCII QT_NO_CAST_TO_ASCII QT_NO_KEYWORDS
     QT_DISABLE_DEPRECATED_UP_TO=0x060C00)
 target_link_libraries(ord PRIVATE
-    ord_core ord_options ord_wayland_protocols
+    ord_core ord_options ord_wayland_protocols PkgConfig::StartupLibraries
     Qt6::Gui Qt6::GuiPrivate Qt6::Qml Qt6::Quick)
 
 if(ORD_BENCH_HOOKS)

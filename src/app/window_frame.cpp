@@ -51,12 +51,14 @@ void WindowFrame::componentComplete() {
     }
     connect(window(), &QWindow::windowStateChanged, this, &WindowFrame::windowStateChanged);
     window()->create();
-    applyMargins();
+    windowStateChanged();
 }
 
 void WindowFrame::windowStateChanged() {
     const Qt::WindowStates states = window()->windowStates();
-    const bool shadowed = !states.testAnyFlags(Qt::WindowMaximized | Qt::WindowFullScreen);
+    const bool shadowed =
+        !states.testAnyFlags(Qt::WindowMaximized | Qt::WindowFullScreen) &&
+        window()->nativeInterface<QNativeInterface::Private::QWaylandWindow>() != nullptr;
     if (shadowed != shadowed_) {
         shadowed_ = shadowed;
         applyMargins();
