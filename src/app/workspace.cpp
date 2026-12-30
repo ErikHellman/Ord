@@ -2,8 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "workspace.h"
 
+#include "core/file_kind.h"
+#include "desktop_actions.h"
 #include "hex_viewer.h"
 #include "large_file.h"
+#include "page_pictures.h"
 #include "preview.h"
 
 #include "editor_view.h"
@@ -24,6 +27,7 @@
 
 #include <algorithm>
 #include <array>
+#include <fstream>
 #include <span>
 
 namespace ord {
@@ -1015,6 +1019,67 @@ void Workspace::showPreview(Document::PreviewMode mode) {
         editor()->showLine(line);
     }
     Q_EMIT editorWanted();
+}
+
+void Workspace::followLink(const QString& target) {
+    const Document* document = this->document();
+    if (document == nullptr) {
+        return;
+    }
+    const QUrl link(target);
+    const QString scheme = link.scheme().toLower();
+    if (scheme == "http"_L1 || scheme == "https"_L1) {
+        open_elsewhere(link);
+        return;
+    }
+    static constexpr std::array never{"javascript"_L1, "data"_L1, "vbscript"_L1, "blob"_L1};
+    if (std::ranges::contains(never, scheme)) {
+        return;
+    }
+    const auto ask_first = [this](const QString& title, const QString& text, const QUrl& url) {
+        ask({.title = title,
+             .text = text,
+             .buttons = {tr("Open"), tr("Cancel")},
+             .then = [url](int button, const QString&) {
+                 if (button == 0) {
+                     open_elsewhere(url);
+                 }
+             }});
+    };
+    const QUrl url = PagePictures::resolve(target, document->file().parent_path());
+    if (!url.isLocalFile()) {
+        if (!scheme.isEmpty()) {
+            ask_first(tr("Open this link in another program?"), target.left(300), link);
+        }
+        return;
+    }
+    const std::filesystem::path file = url.toLocalFile().toStdString();
+    std::error_code error;
+    const auto status = std::filesystem::status(file, error);
+    if (!std::filesystem::exists(status)) {
+        ask({.title = tr("There is no such file"),
+             .text = QString::fromStdString(file.string()),
+             .buttons = {tr("OK")},
+             .then = {}});
+        return;
+    }
+    const auto begin = [&file] { // only of a real file, because a pipe can wait for ever
+        std::string bytes(file_kind_bytes, '\0');
+        std::ifstream in(file, std::ios::binary);
+        in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        bytes.resize(static_cast<std::size_t>(in.gcount()));
+        return bytes;
+    };
+    if (std::filesystem::is_regular_file(status)) {
+        const std::string first = begin();
+        if (!first.contains('\0') || !picture_format(first).empty()) {
+            open({Target{.file = file}});
+            return;
+        }
+    }
+    ask_first(std::filesystem::is_directory(status) ? tr("Open this folder in the file manager?")
+                                                    : tr("Open this file in another program?"),
+              QString::fromStdString(file.string()), url);
 }
 
 void Workspace::toggleHex() {

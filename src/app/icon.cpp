@@ -32,6 +32,9 @@ constexpr std::array<double, sizeof...(Tenths)> lines{
 constexpr std::array drawings{
     Drawing{"plus", lines<80, 30, 80, 130, -1, 30, 80, 130, 80>},
     Drawing{"close", lines<45, 45, 115, 115, -1, 115, 45, 45, 115>},
+    // Two sheets
+    Drawing{"copy", lines<60, 60, 130, 60, 130, 130, 60, 130, 60, 60, -1, 100, 42, 100, 30, 30, 30,
+                          30, 100, 42, 100>},
     Drawing{"check", lines<30, 85, 65, 120, 130, 45>},
     // An arrow into a tray
     Drawing{"save", lines<80, 25, 80, 95, -1, 50, 67, 80, 97, 110, 67, -1, 30, 100, 30, 130, 130,

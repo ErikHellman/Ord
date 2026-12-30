@@ -9,7 +9,6 @@
 #include <QDBusPendingReply>
 #include <QDesktopServices>
 #include <QGuiApplication>
-#include <QUrl>
 
 namespace ord {
 
@@ -31,6 +30,10 @@ void show_in_file_manager(const std::filesystem::path& path) {
             QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
         }
     });
+}
+
+void open_elsewhere(const QUrl& url) {
+    QDesktopServices::openUrl(url);
 }
 
 void copy_text(const QString& text) {

@@ -215,6 +215,9 @@ public:
     Q_INVOKABLE void toggleHexEditing();
     // The place in the text stays.
     Q_INVOKABLE void showPreview(ord::Document::PreviewMode mode);
+    // From a preview. Web pages open in the browser, and texts and pictures here. Ord asks before
+    // another program gets something.
+    Q_INVOKABLE void followLink(const QString& target);
     // The output of a program that goes on
     Document* follow(const std::filesystem::path& stream);
     void checkDisk() const;

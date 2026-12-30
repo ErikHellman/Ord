@@ -16,20 +16,20 @@ set(private_folders "TEST_TMPDIR=${test_folder};XDG_STATE_HOME=${test_folder}/st
 gtest_discover_tests(ord_core_tests PROPERTIES ENVIRONMENT "${private_folders}")
 
 # The parts of the window without QML, on the offscreen platform.
-set(app_sources commands desktop_actions desktop_settings document editor_view file_chooser file_icon file_watch folder_model fuzzy git_file git_runner hex_view hex_viewer highlighter instance large_file large_view picker picture picture_viewer preview drawing_preview table_preview table_view scene search settings keymap shortcut_list worker
+set(app_sources commands desktop_actions desktop_settings document editor_view file_chooser file_icon file_watch folder_model fuzzy git_file git_runner hex_view hex_viewer highlighter instance large_file large_view picker picture picture_viewer preview drawing_preview table_preview table_view page_layout page_pictures page_preview page_view scene search settings keymap shortcut_list worker
     text_layouts theme repository tree_watch viewer workspace)
 list(TRANSFORM app_sources PREPEND ${PROJECT_SOURCE_DIR}/src/app/)
 set(app_headers ${app_sources})
 list(TRANSFORM app_sources APPEND .cpp)
 list(TRANSFORM app_headers APPEND .h)
 qt_add_executable(ord_view_tests desktop_settings_test.cpp document_test.cpp editor_view_test.cpp
-    find_test.cpp folder_model_test.cpp git_file_test.cpp hex_view_test.cpp highlighter_test.cpp instance_test.cpp keymap_test.cpp large_view_test.cpp picker_test.cpp picture_test.cpp preview_test.cpp theme_test.cpp workspace_test.cpp
+    find_test.cpp folder_model_test.cpp git_file_test.cpp hex_view_test.cpp highlighter_test.cpp instance_test.cpp keymap_test.cpp large_view_test.cpp page_view_test.cpp picker_test.cpp picture_test.cpp preview_test.cpp theme_test.cpp workspace_test.cpp
     ${app_sources} ${app_headers}
     ${PROJECT_SOURCE_DIR}/src/app/document_format.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_folding.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_git.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_input.cpp ${PROJECT_SOURCE_DIR}/src/app/side.h ${PROJECT_SOURCE_DIR}/src/app/workspace_split.cpp ${PROJECT_SOURCE_DIR}/src/app/workspace_folder.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_paint.cpp
     ${PROJECT_SOURCE_DIR}/src/app/startup_trace.cpp)
 target_compile_definitions(ord_view_tests PRIVATE ORD_GRAMMAR_FOLDER="${ORD_GRAMMAR_FOLDER}")
 target_include_directories(ord_view_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
-target_link_libraries(ord_view_tests PRIVATE ord_core ord_options GTest::gtest Qt6::DBus Qt6::GuiPrivate Qt6::Quick)
+target_link_libraries(ord_view_tests PRIVATE ord_core ord_options GTest::gtest Qt6::DBus Qt6::GuiPrivate Qt6::Network Qt6::Quick)
 gtest_discover_tests(ord_view_tests DISCOVERY_MODE PRE_TEST PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;${private_folders}")
 

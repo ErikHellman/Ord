@@ -4,6 +4,7 @@
 
 #include "document.h"
 #include "drawing_preview.h"
+#include "page_preview.h"
 #include "table_preview.h"
 
 namespace ord {
@@ -27,6 +28,9 @@ Preview::Kind Preview::kindOf(const Document& document) {
     if (language == "csv") {
         return Kind::Table;
     }
+    if (language == "markdown") {
+        return Kind::Markdown;
+    }
     return Kind::None;
 }
 
@@ -36,6 +40,8 @@ Preview* Preview::make(Kind kind, Document* document) {
         return new DrawingPreview(document);
     case Kind::Table:
         return new TablePreview(document);
+    case Kind::Markdown:
+        return new PagePreview(kind, document);
     default:
         return nullptr;
     }
