@@ -24,6 +24,7 @@
 #include <QAccessible>
 #include <QEventLoop>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QSocketNotifier>
@@ -343,6 +344,10 @@ int main(int argc, char** argv) {
     ord::trace::mark("shown");
     wait_for_first_frame(window);
     QAccessible::installUpdateHandler(nullptr);
+    // From the icon theme, or the one inside Ord when it is not installed. It is not necessary for
+    // the first frame, and drawing it takes some milliseconds.
+    QGuiApplication::setWindowIcon(
+        QIcon::fromTheme(QStringLiteral("ord"), QIcon(QStringLiteral(":/icon/ord.svg"))));
     settings.watch();
     ord_application.restoreRest(session, window);
     const EndSignals end_signals([&ord_application] { ord_application.quitAtOnce(); });

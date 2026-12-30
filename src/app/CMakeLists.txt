@@ -45,6 +45,9 @@ qt_add_qml_module(ord
         help.cpp help.h window_blur.cpp window_blur.h window_shadow.cpp window_shadow.h window_frame.cpp window_frame.h)
 qt_add_resources(ord fonts PREFIX /fonts BASE ${PROJECT_SOURCE_DIR}/assets/fonts
     FILES ${PROJECT_SOURCE_DIR}/assets/fonts/Nunito.ttf)
+# For the window when the icon is not installed.
+qt_add_resources(ord icon PREFIX /icon BASE ${PROJECT_SOURCE_DIR}/assets/desktop
+    FILES ${PROJECT_SOURCE_DIR}/assets/desktop/ord.svg)
 # The help. It is small, and the pictures load only when they show.
 file(GLOB help_files CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/docs/help/*.md ${PROJECT_SOURCE_DIR}/docs/help/*.jpg)
 qt_add_resources(ord help PREFIX /help BASE ${PROJECT_SOURCE_DIR}/docs/help FILES ${help_files})

@@ -44,6 +44,7 @@ add_subdirectory(src/askpass)
 add_subdirectory(src/app)
 install(FILES assets/desktop/ord.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
 install(FILES assets/desktop/ord.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES assets/desktop/ord-symbolic.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/symbolic/apps)
 install(FILES assets/desktop/ord.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
 install(FILES LICENSE assets/fonts/Nunito-OFL.txt third_party/grammars/README.md
     DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ord)
