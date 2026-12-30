@@ -50,6 +50,7 @@ FocusScope {
         currentIndex: -1
         boundsBehavior: Flickable.StopAtBounds
         activeFocusOnTab: true
+        onActiveFocusChanged: if (activeFocus && currentIndex < 0 && count > 0) currentIndex = 0
         highlightFollowsCurrentItem: false
         onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
         Keys.onUpPressed: currentIndex > 0 ? --currentIndex : search.takeFocus()
@@ -83,6 +84,11 @@ FocusScope {
                 page.stop();
                 glow.restart();
             }
+
+            Accessible.role: Accessible.ListItem
+            Accessible.name: title + ", " + (keys.length > 0 ? keys.join("+") : qsTr("no key"))
+            Accessible.focusable: true
+            Accessible.focused: ListView.isCurrentItem && ListView.view.activeFocus
 
             width: ListView.view.width
             height: 34 + (recording ? 34 : 0)
@@ -188,6 +194,9 @@ FocusScope {
                     id: recorder
                     readonly property bool asks: (row.tried.question ?? "") !== ""
                     focus: true
+                    Speaker {
+                        text: recorder.asks ? row.tried.question : (row.tried.keys ?? []).length > 0 ? row.tried.keys.join("+") : qsTr("Press a key")
+                    }
                     Component.onCompleted: { row.tried = {}; row.pressed = null; forceActiveFocus() }
                     onActiveFocusChanged: if (!activeFocus && row.recording) page.recorded = -1
                     // Before anything else in the window

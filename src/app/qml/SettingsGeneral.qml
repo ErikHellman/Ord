@@ -160,6 +160,10 @@ Flickable {
                 spacing: 6
                 IconButton { glyph: "−"; label: qsTr("Smaller text"); onClicked: Settings.zoomBy(1 / 1.1) }
                 Text {
+                    // For screen readers
+                    readonly property int value: Math.round(Settings.zoom * 100)
+                    readonly property int minimumValue: 60
+                    readonly property int maximumValue: 300
                     width: 46
                     height: 28
                     horizontalAlignment: Text.AlignHCenter
@@ -172,7 +176,7 @@ Flickable {
                     Keys.onLeftPressed: Settings.zoomBy(1 / 1.1)
                     Keys.onRightPressed: Settings.zoomBy(1.1)
                     Accessible.role: Accessible.Slider
-                    Accessible.name: qsTr("Text size") + ", " + text
+                    Accessible.name: qsTr("Text size")
                     Accessible.onIncreaseAction: Settings.zoomBy(1.1)
                     Accessible.onDecreaseAction: Settings.zoomBy(1 / 1.1)
                     Rectangle {

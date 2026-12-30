@@ -61,6 +61,8 @@ Rectangle {
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: option.modelData
                 Accessible.checked: option.current
+                Accessible.focusable: true
+                Accessible.focused: segments.activeFocus && option.current // the keys move the choice
                 Accessible.onPressAction: segments.chosen(option.index)
             }
         }

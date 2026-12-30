@@ -79,6 +79,10 @@ Rectangle {
     Item {
         id: track
         property real drag: -1 // the part where the pointer holds the knob
+        // For screen readers, in seconds
+        readonly property int value: Math.round(bar.position / 1000)
+        readonly property int minimumValue: 0
+        readonly property int maximumValue: Math.round(bar.duration / 1000)
         readonly property real part: drag >= 0 ? drag : bar.duration > 0 ? Math.min(1, bar.position / bar.duration) : 0
         anchors { left: now.right; leftMargin: 12; right: end.left; rightMargin: 12; top: parent.top; bottom: parent.bottom }
         Rectangle {

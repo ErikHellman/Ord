@@ -104,6 +104,8 @@ TEST_F(Reader, ReadsPartsOfTheText) {
     EXPECT_EQ(reader()->text(4, 7), QStringLiteral("å😀"));
     EXPECT_EQ(reader()->text(24, -1), QStringLiteral("last"));
     EXPECT_EQ(at(5, QAccessible::CharBoundary), QStringLiteral("5-7 😀"));
+    EXPECT_EQ(at(0, QAccessible::WordBoundary), QStringLiteral("0-4 One "));
+    EXPECT_EQ(at(3, QAccessible::WordBoundary), QStringLiteral("0-4 One "));
     EXPECT_EQ(at(9, QAccessible::WordBoundary), QStringLiteral("8-11 two"));
     EXPECT_EQ(at(15, QAccessible::SentenceBoundary), QStringLiteral("14-23 Next bit."));
     EXPECT_EQ(at(2, QAccessible::LineBoundary), QStringLiteral("0-24 One å😀 two.  Next bit.\n"));

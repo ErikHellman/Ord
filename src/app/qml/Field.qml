@@ -28,6 +28,7 @@ Rectangle {
         anchors { fill: parent; leftMargin: 10; rightMargin: field.endMargin }
         verticalAlignment: TextInput.AlignVCenter
         clip: true
+        activeFocusOnTab: true
         color: Theme.fg
         selectionColor: Theme.selection
         selectedTextColor: Theme.fg

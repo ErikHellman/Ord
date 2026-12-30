@@ -58,8 +58,20 @@ std::pair<std::size_t, std::size_t> EditorView::textAround(std::size_t offset, A
     if (!finder.isAtBoundary()) {
         finder.toPreviousBoundary();
     }
-    const auto first = static_cast<int>(std::max<qsizetype>(finder.position(), 0));
-    const auto next = static_cast<int>(finder.toNextBoundary());
+    auto first = static_cast<int>(std::max<qsizetype>(finder.position(), 0));
+    auto next = static_cast<int>(finder.toNextBoundary());
+    if (part == Around::Word) {
+        // The spaces after a word belong to it. Screen readers expect this.
+        const QString line = block.layout->text();
+        const auto space = [&line](int at) { return at < line.size() && line[at].isSpace(); };
+        if (first > 0 && space(first)) {
+            finder.setPosition(first);
+            first = static_cast<int>(std::max<qsizetype>(finder.toPreviousBoundary(), 0));
+        }
+        while (next > 0 && space(next)) {
+            ++next;
+        }
+    }
     return {layouts_.offsetOf(id, first), next < 0 ? block.end : layouts_.offsetOf(id, next)};
 }
 
