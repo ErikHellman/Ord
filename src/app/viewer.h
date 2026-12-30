@@ -3,14 +3,20 @@
 #pragma once
 
 #include "commands.h"
+#include "core/file.h"
 #include "picker.h"
 
 #include <QObject>
 #include <QtQmlIntegration/qqmlintegration.h>
 
+#include <expected>
+#include <filesystem>
+#include <functional>
+#include <optional>
+
 namespace ord {
 
-// Shows a file in place of the editor. It never changes the file.
+// Shows a file in place of the editor. Only a save changes the file.
 class Viewer : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -27,7 +33,20 @@ public:
     virtual bool run(CommandId command);
     virtual Picker::LineAnswer goToLine(QStringView /*text*/) { return {}; }
 
+    // Brings back the place that shows now, after goToLine().
+    virtual std::function<void()> placeKeeper() { return {}; }
+
+    virtual bool isModified() const { return false; }
+    // Writes the content as it is now, on any thread.
+    using Saver = std::function<std::expected<FileStamp, SaveError>(
+        const std::filesystem::path& file, const std::optional<FileStamp>& expected)>;
+    virtual Saver saver() const { return {}; }
+    virtual void saved(const std::filesystem::path& /*file*/) {}
+    // Another program can have changed the file.
+    virtual void checkDisk() {}
+
 Q_SIGNALS:
+    void modifiedChanged();
     void focusWanted(); // the keyboard goes to the page
 };
 

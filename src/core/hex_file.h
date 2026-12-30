@@ -37,6 +37,8 @@ public:
     std::optional<std::uint64_t> redo();
     bool can_undo() const { return !undo_.empty(); }
     bool can_redo() const { return !redo_.empty(); }
+    // Those of `other` that are different here. The steps for undo() come with them.
+    void take_changes(const HexFile& other);
     // Differs from the file. A byte that is typed again as it was does not count.
     bool is_modified() const { return !changes_.empty(); }
     bool is_changed(std::uint64_t offset) const { return changes_.contains(offset); }

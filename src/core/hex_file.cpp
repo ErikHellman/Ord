@@ -143,6 +143,14 @@ void HexFile::replace(std::uint64_t offset, std::string_view bytes, bool new_ste
     undo_.push_back({.offset = offset, .before = std::move(before), .after = std::string(bytes)});
 }
 
+void HexFile::take_changes(const HexFile& other) {
+    for (const auto& [offset, byte] : other.changes_) {
+        put(offset, {&byte, 1});
+    }
+    undo_ = other.undo_;
+    redo_ = other.redo_;
+}
+
 std::optional<std::uint64_t> HexFile::undo() {
     if (undo_.empty()) {
         return std::nullopt;

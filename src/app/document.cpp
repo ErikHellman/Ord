@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "document.h"
 
+#include "hex_viewer.h"
 #include "highlighter.h"
 #include "large_file.h"
 
@@ -147,6 +148,10 @@ void Document::openLarge(const std::filesystem::path& file, bool stream) {
         Q_EMIT errorChanged();
         return;
     }
+    if (!stream && !(*text)->is_text()) {
+        showHex(true);
+        return;
+    }
     auto* large = new LargeFile(file, std::move(*text), stream, this);
     connect(large, &LargeFile::told, this,
             [this](const QString& message) { setProblem(message, {}); });
@@ -156,9 +161,42 @@ void Document::openLarge(const std::filesystem::path& file, bool stream) {
     setViewer(large);
 }
 
+bool Document::showsHex() const {
+    return qobject_cast<HexViewer*>(viewer_) != nullptr;
+}
+
+void Document::showHex(bool shown) {
+    if (!shown) {
+        setViewer(nullptr);
+        waits_ = true;
+        openNow();
+        return;
+    }
+    auto bytes = HexFile::open(file_);
+    if (!bytes) {
+        setProblem(QString::fromLocal8Bit(bytes.error().message()), {});
+        return;
+    }
+    rememberPlace();
+    discardRecovery();
+    buffer_ = TextBuffer(); // the text comes from the file when it shows again
+    saved_text_ = {};
+    recovered_ = false;
+    stamp_ = bytes->stamp();
+    auto* hex = new HexViewer(file_, std::move(*bytes), this);
+    connect(hex, &HexViewer::told, this,
+            [this](const QString& message) { setProblem(message, {}); });
+    connect(hex, &Viewer::modifiedChanged, this, [this, hex] {
+        stamp_ = hex->bytes().stamp();
+        updateModified();
+    });
+    setViewer(hex);
+}
+
 void Document::setViewer(Viewer* viewer) {
     Viewer* before = std::exchange(viewer_, viewer);
     loaded_ = viewer != nullptr;
+    updateModified();
     setProblem({}, {});
     Q_EMIT viewerChanged();
     Q_EMIT loadedChanged();
@@ -195,6 +233,12 @@ void Document::show(const LoadedFile& content) {
     trace::mark("file_shown");
     if (recovered_) {
         return; // the unsaved text came back while the file was loading
+    }
+    if (content && content->binary && !file_.empty()) {
+        showHex(true);
+        if (viewer_ != nullptr) {
+            return;
+        }
     }
     if (content) {
         format_ = content->format;
@@ -359,6 +403,12 @@ void Document::setFormat(TextFormat format) {
 }
 
 void Document::updateModified() {
+    if (viewer_ != nullptr) {
+        if (std::exchange(modified_, viewer_->isModified()) != modified_) {
+            Q_EMIT modifiedChanged();
+        }
+        return;
+    }
     const bool untouched =
         (text().same_as(saved_text_) && !recovered_ && format_ == saved_format_) ||
         (file_.empty() && text().empty());
@@ -480,9 +530,32 @@ void Document::saveAs(const std::filesystem::path& file) {
 }
 
 void Document::write(const std::filesystem::path& file, std::optional<FileStamp> expected) {
+    if (viewer_ != nullptr && !viewer_->saver()) {
+        return;
+    }
     buffer_.seal_undo_step();
     if (++saves_ == 1) {
         Q_EMIT savingChanged();
+    }
+    if (viewer_ != nullptr) {
+        inBackground([file, expected, save = viewer_->saver()] { return save(file, expected); },
+                     [this, file, viewer = QPointer(viewer_)](
+                         const std::expected<FileStamp, SaveError>& stamp) {
+                         if (--saves_ == 0) {
+                             Q_EMIT savingChanged();
+                         }
+                         if (!stamp) {
+                             Q_EMIT saveFailed(stamp.error());
+                             return;
+                         }
+                         setFile(file);
+                         if (viewer != nullptr) {
+                             viewer->saved(file);
+                         }
+                         stamp_ = *stamp;
+                         Q_EMIT saved();
+                     });
+        return;
     }
     // This text gets saved, also if the user goes on typing.
     inBackground([file, expected, text = text(),
@@ -513,6 +586,10 @@ void Document::revert() {
 }
 
 void Document::checkDisk() {
+    if (viewer_ != nullptr && saves_ == 0) {
+        viewer_->checkDisk();
+        return;
+    }
     if (loaded_ && viewer_ == nullptr && !file_.empty() && !modified_ && saves_ == 0) {
         reload(true);
     }
@@ -577,6 +654,12 @@ void Document::replaceBy(const FileContent& content, CommonParts same) {
 
 void Document::keepRecovery(const std::function<void(bool kept)>& then) {
     recovery_timer_.stop();
+    if (viewer_ != nullptr && modified_) { // its changes have no copy, so a quit asks
+        if (then) {
+            then(false);
+        }
+        return;
+    }
     if (storage_ == nullptr || !modified_) {
         if (then) {
             then(true);

@@ -76,6 +76,9 @@ public:
     void openNow();
     // Shows a large file, or a growing file with the output of a program, without reading it.
     void openReadOnly(const std::filesystem::path& file);
+    // The bytes of the file, or its text again. Forgets changes that are not saved.
+    void showHex(bool shown);
+    bool showsHex() const;
     void follow(const std::filesystem::path& stream);
     // Goes from the viewer to the editor.
     Q_INVOKABLE void editLarge();

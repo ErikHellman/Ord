@@ -3,7 +3,7 @@
 
 # One program for each reader of unknown files. They need Clang and the preset "fuzz".
 add_custom_target(all_fuzz_tests)
-foreach(name edit editorconfig encoding folding format git large_text search state syntax)
+foreach(name edit editorconfig encoding folding format git hex large_text search state syntax)
     add_executable(fuzz_${name} ${name}_fuzz.cpp fuzz.h)
     target_compile_definitions(fuzz_${name} PRIVATE ORD_GRAMMAR_FOLDER="${ORD_GRAMMAR_FOLDER}")
     target_link_libraries(fuzz_${name} PRIVATE ord_core ord_options)

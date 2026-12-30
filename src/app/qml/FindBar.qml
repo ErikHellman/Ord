@@ -9,6 +9,7 @@ Rectangle {
 
     required property var search // Search, or LargeFind
     readonly property bool lines: bar.search.onlyMatches !== undefined // it can hide the other ones
+    readonly property bool bytes: bar.search.bytes !== undefined // of the hex view
     signal closed
 
     height: search.replaceOpen ? 74 : 40
@@ -78,7 +79,7 @@ Rectangle {
         spacing: 4
 
         BarButton {
-            visible: !bar.lines
+            visible: !bar.lines && !bar.bytes
             icon: bar.search.replaceOpen ? "chevron-down" : "chevron-right"
             label: qsTr("Replace")
             onClicked: bar.search.replaceOpen = !bar.search.replaceOpen
@@ -86,7 +87,7 @@ Rectangle {
         Field {
             id: field
             anchors.verticalCenter: parent.verticalCenter
-            width: parent.width - 6 * 30
+            width: parent.width - (bar.bytes ? 5 : 6) * 30
             hint: qsTr("Find")
             endMargin: status.width + 16
             other: bar.search.replaceOpen ? replacement : null
@@ -114,10 +115,18 @@ Rectangle {
             onClicked: bar.search.matchCase = !on
         }
         BarButton {
+            visible: !bar.bytes
             glyph: ".*"
             label: qsTr("Regular expression")
-            on: bar.search.regex
+            on: !bar.bytes && bar.search.regex
             onClicked: bar.search.regex = !on
+        }
+        BarButton {
+            visible: bar.bytes
+            glyph: "FF"
+            label: qsTr("Bytes in hex")
+            on: bar.bytes && bar.search.bytes
+            onClicked: bar.search.bytes = !on
         }
         BarButton {
             visible: bar.lines

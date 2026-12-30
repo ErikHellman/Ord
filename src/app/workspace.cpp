@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "workspace.h"
 
+#include "hex_viewer.h"
 #include "large_file.h"
 
 #include "editor_view.h"
@@ -322,7 +323,8 @@ Document* Workspace::openFile(const std::filesystem::path& file) {
 void Workspace::openLarge(Document* document, const std::filesystem::path& file) {
     std::error_code error;
     const std::uint64_t size = std::filesystem::file_size(file, error);
-    if (size > largest_file_to_edit()) {
+    const auto text = LargeText::open(file);
+    if (size > largest_file_to_edit() || (text && !(*text)->is_text())) { // or hex
         document->openReadOnly(file);
         return;
     }
@@ -763,7 +765,7 @@ Session::Window Workspace::sessionWindow() const {
             {.file = tab->file(),
              .copy = copy,
              .language = tab->languageChosen() ? std::string(tab->language().id) : std::string(),
-             .read_only = tab->viewer() != nullptr});
+             .read_only = qobject_cast<LargeFile*>(tab->viewer()) != nullptr});
     }
     if (window.beside == window.current) { // the tab in front is not a part of the session
         window.beside.reset();
@@ -992,6 +994,57 @@ void Workspace::explain(Document* document, const SaveError& error, const Saved&
     then(false);
 }
 
+// ---------------------------------------------------------------- hex
+
+void Workspace::toggleHex() {
+    Document* document = this->document();
+    if (document == nullptr || !document->loaded() || document->file().empty()) {
+        return;
+    }
+    const auto toggle = [document = QPointer(document)] {
+        if (document != nullptr) {
+            document->showHex(!document->showsHex());
+        }
+    };
+    if (!document->modified()) {
+        toggle();
+        return;
+    }
+    ask({.title = tr("Save “%1” first?").arg(document->name()),
+         .text = tr("The other view reads the file again, so your changes must be in the file."),
+         .buttons = {tr("Save"), tr("Cancel")},
+         .then = [this, document = QPointer(document), toggle](int button, const QString&) {
+             if (button == 0 && document != nullptr) {
+                 saveDocument(document, [toggle](bool saved) {
+                     if (saved) {
+                         toggle();
+                     }
+                 });
+             }
+         }});
+}
+
+void Workspace::toggleHexEditing() {
+    Document* document = this->document();
+    auto* hex = document != nullptr ? qobject_cast<HexViewer*>(document->viewer()) : nullptr;
+    if (hex == nullptr) {
+        return;
+    }
+    if (hex->isEditing()) {
+        hex->setEditing(false);
+        return;
+    }
+    ask({.title = tr("Change the bytes of “%1”?").arg(document->name()),
+         .text = tr("One wrong byte can make a file useless for other programs. What you type "
+                    "replaces bytes, so the file keeps its length. Only a save changes the file."),
+         .buttons = {tr("Enable Editing"), tr("Cancel")},
+         .then = [hex = QPointer(hex)](int button, const QString&) {
+             if (button == 0 && hex != nullptr) {
+                 hex->setEditing(true);
+             }
+         }});
+}
+
 // ---------------------------------------------------------------- menus
 
 QVariantList Workspace::choices(const QString& menu) const {
@@ -1114,12 +1167,20 @@ void Workspace::openPicker(Picker::Mode mode) {
             }
         };
     } else if (mode == Picker::Mode::Everything && editor() != nullptr) {
-        picker_->restore = [this, state = editor()->viewState(), theme = services_.settings.theme(),
-                            appearance = services_.settings.appearance()] {
-            editor()->showState(state);
-            services_.settings.previewTheme(theme);
-            services_.settings.previewAppearance(appearance);
-        };
+        const Document* now = this->document();
+        Viewer* const shows = now != nullptr ? now->viewer() : nullptr;
+        picker_->restore =
+            [this, state = editor()->viewState(),
+             place = shows != nullptr ? shows->placeKeeper() : std::function<void()>(),
+             theme = services_.settings.theme(), appearance = services_.settings.appearance()] {
+                if (place) {
+                    place();
+                } else {
+                    editor()->showState(state);
+                }
+                services_.settings.previewTheme(theme);
+                services_.settings.previewAppearance(appearance);
+            };
         picker_->goToLine = [this](QStringView text) {
             const Document* shown = this->document();
             Viewer* viewer = shown != nullptr ? shown->viewer() : nullptr;
@@ -1145,6 +1206,7 @@ bool Workspace::isOn(CommandId command) const {
            (command == CommandId::GitBlame && git_ != nullptr && git_->blameShown()) ||
            (command == CommandId::LineNumbers && services_.settings.lineNumbers()) ||
            (command == CommandId::SplitEditor && isSplit()) ||
+           (command == CommandId::HexView && document() != nullptr && document()->showsHex()) ||
            (command == CommandId::MultiLine && editor() != nullptr && editor()->multiLine());
 }
 
@@ -1509,6 +1571,12 @@ void Workspace::run(CommandId command) {
         break;
     case CommandId::WrapLines:
         settings.setWrap(!settings.wrap());
+        break;
+    case CommandId::HexView:
+        toggleHex();
+        break;
+    case CommandId::HexEditing:
+        toggleHexEditing();
         break;
     case CommandId::LineNumbers:
         settings.setLineNumbers(!settings.lineNumbers());

@@ -212,6 +212,7 @@ public:
     Q_INVOKABLE void choose(const QString& menu, int index);
     Q_INVOKABLE void pickLanguage() { run(CommandId::PickLanguage); }
     Q_INVOKABLE void goToLine() { run(CommandId::GoToLine); }
+    Q_INVOKABLE void toggleHexEditing();
     // The output of a program that goes on
     Document* follow(const std::filesystem::path& stream);
     void checkDisk() const;
@@ -298,6 +299,7 @@ private:
     void ask(Question question);
     // Asks how a large file opens.
     void openLarge(Document* document, const std::filesystem::path& file);
+    void toggleHex();
     void saveDocument(Document* document, const Saved& then);
     void saveAs(Document* document, const Saved& then);
     void write(Document* document, const Saved& then, const std::function<void()>& start);

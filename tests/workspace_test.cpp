@@ -171,9 +171,42 @@ TEST_F(Tabs, AnUntitledTabWithoutItsTextGoesAway) {
     EXPECT_EQ(names(), u"a");
 }
 
-TEST_F(Tabs, AsksHowALargeFileOpens) {
-    const fs::path file = put("large.log", "one\ntwo\n");
+TEST_F(Tabs, ALargeFileThatIsNoTextOpensInHexAtOnce) {
+    const fs::path file = put("disk.img", "one\ntwo\n");
     fs::resize_file(file, 60'000'000);
+    Document* document = workspace->openFile(file);
+    EXPECT_FALSE(asks());
+    EXPECT_TRUE(document->showsHex());
+}
+
+TEST_F(Tabs, HexAsksToSaveFirst) {
+    const fs::path file = put("a.txt", "one\n");
+    Document* document = open(file);
+    type(document, "two ");
+    workspace->run(CommandId::HexView);
+    ASSERT_TRUE(asks());
+    EXPECT_FALSE(document->showsHex());
+    workspace->answer(1);
+    EXPECT_FALSE(document->showsHex());
+    workspace->run(CommandId::HexView);
+    workspace->answer(0);
+    ASSERT_TRUE(wait([&] { return document->showsHex(); }));
+    EXPECT_FALSE(document->modified());
+
+    workspace->run(CommandId::HexEditing);
+    ASSERT_TRUE(asks()); // the warning
+    workspace->answer(0);
+    workspace->run(CommandId::HexView);
+    ASSERT_TRUE(wait([&] { return document->loaded(); }));
+    EXPECT_FALSE(document->showsHex());
+}
+
+TEST_F(Tabs, AsksHowALargeFileOpens) {
+    std::string text(60'000'000, 'a');
+    for (std::size_t i = 99; i < text.size(); i += 100) {
+        text[i] = '\n';
+    }
+    const fs::path file = put("large.log", text);
     Document* document = workspace->openFile(file);
     EXPECT_TRUE(asks());
     EXPECT_FALSE(document->loaded());

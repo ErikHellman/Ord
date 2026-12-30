@@ -4,7 +4,7 @@
 #
 # Gives random files to all readers of Ord, at the same time.
 #
-#   tools/fuzz [seconds]    60 seconds if not given
+#   tools/fuzz [seconds [reader]]    60 seconds and all readers if not given
 #
 # The inputs that reach new code stay in build/fuzz/corpus for the next run. An input that ends a
 # reader goes to build/fuzz/found.
@@ -14,7 +14,7 @@ cmake --preset fuzz >/dev/null && nice cmake --build --preset fuzz || exit 1
 folder=$PWD/build/fuzz
 mkdir -p "$folder/found"
 rm -f "$folder/failed"
-for program in "$folder"/tests/fuzz/fuzz_*; do
+for program in "$folder"/tests/fuzz/fuzz_${2:-*}; do
     [ -x "$program" ] && [ -f "$program" ] || continue
     name=${program##*/fuzz_}
     mkdir -p "$folder/corpus/$name"

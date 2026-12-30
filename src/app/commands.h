@@ -39,6 +39,8 @@ enum class CommandId : std::uint8_t {
     FocusSidebar,
     WrapLines,
     LineNumbers,
+    HexView,
+    HexEditing,
     ZoomIn,
     ZoomOut,
     ZoomReset,
