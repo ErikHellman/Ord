@@ -159,6 +159,14 @@ void PagePreview::render(const Text& text) {
         });
 }
 
+void PagePreview::showPage(Page page, std::map<QString, QByteArray> pictures) {
+    pictures_.setEmbedded(std::move(pictures));
+    setTopLine(0);
+    content_ = std::make_shared<const Page>(std::move(page));
+    Q_EMIT contentChanged();
+    Q_EMIT changed();
+}
+
 void PagePreview::setRemotePictures(int choice) {
     if (choice != remote_pictures_) {
         remote_pictures_ = choice;

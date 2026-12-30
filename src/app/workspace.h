@@ -264,6 +264,7 @@ Q_SIGNALS:
     void emptied(); // the last tab went to another window
     void arrived(); // a file is loaded in a new tab, and shows
     void quitWanted();
+    void helpWanted(const QString& article); // empty for the start
     void settingsWanted();
     void fullScreenWanted();
 

@@ -91,7 +91,7 @@ Item {
             }
             Accessible.name: panel.picker.hint
             Speaker { text: panel.spoken }
-            Accessible.description: qsTr("%n result(s)", "", panel.picker.count)
+            Accessible.description: panel.picker.count === 1 ? qsTr("1 result") : qsTr("%1 results").arg(panel.picker.count)
 
             Text {
                 anchors.fill: parent

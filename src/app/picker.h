@@ -53,6 +53,7 @@ public:
         std::function<void()> run;
         std::function<void()> run_aside; // on the other side of a split window
         std::function<void()> preview;   // while it is selected with the arrows
+        bool article = false;            // of the help, for this text
         bool stays = false;              // The picker stays open, and shows other entries.
     };
 
@@ -87,6 +88,10 @@ public:
     QString symbol() const { return mode_ == Mode::Remote ? QStringLiteral("network") : QString(); }
     // An entry that the text itself makes, which comes first
     std::function<std::optional<Entry>(const QString& text)> typed;
+
+    // Finds articles of the help. With `only`, because the text starts with '?', all of them,
+    // and otherwise a few good ones, which come last.
+    std::function<std::vector<Entry>(const QString& query, bool only)> articles;
 
     // Replaces the entries that are `only_found`.
     void setFound(std::vector<Entry> entries);

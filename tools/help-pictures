@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+"""Makes the pictures of the help, in hidden windows with files of its own.
+
+usage: tools/help-pictures path/to/ord [name…]     needs weston, git and GdkPixbuf
+"""
+import os, pathlib, subprocess, sys, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
+
+import gi
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+OUT = ROOT / "docs/help"
+
+CODE = '''#include <print>
+#include <vector>
+
+// How long a boat needs for a trip
+double hours(double miles, double knots) {
+    if (knots <= 0) {
+        return 0;
+    }
+    return miles / knots;
+}
+
+int main() {
+    const std::vector<double> trips{12, 30, 48};
+    for (const double miles : trips) {
+        std::println("{} miles: {:.1f} hours", miles, hours(miles, 5.5));
+    }
+}
+'''
+NOTES = '''# Trip to the islands
+
+| Day | Place | Miles |
+| --- | --- | --- |
+| 1 | Sandhamn | 12 |
+| 2 | Utö | 30 |
+
+- [x] Charts
+- [ ] Food for **three** days
+
+```mermaid
+flowchart LR
+  Home --> Sandhamn --> Utö --> Home
+```
+'''
+TABLE = "Place,Miles,Hours,Harbor\n" + "\n".join(
+    f"{p},{m},{m / 5.5:.1f},{h}" for p, m, h in [
+        ("Sandhamn", 12, "yes"), ("Utö", 30, "yes"), ("Nåttarö", 34, "no"), ("Landsort", 48, "yes"),
+        ("Möja", 18, "yes"), ("Finnhamn", 22, "yes"), ("Rödlöga", 41, "no"), ("Arholma", 52, "yes")]) + "\n"
+
+BOAT = '''{
+  "name": "Alma",
+  "length": 9.2,
+  "sails": {
+    "main": 24,
+    "jib": 18,
+    "spinnaker": 62
+  },
+  "harbors": [
+    "Sandhamn",
+    "Utö"
+  ]
+}
+'''
+
+# name: (file, crop in pixels of the window at scale 2: x, y, width, height, script)
+PICTURES = {
+    "palette": ("trip.cpp", (360, 80, 1200, 620), ["key ctrl+k", "wait 300", "text spl", "wait 500"]),
+    "tabs": ("trip.cpp notes.md places.csv", (0, 0, 1200, 420), []),
+    "split": ("trip.cpp notes.md", (0, 0, 1920, 900), ["key ctrl+\\", "wait 700"]),
+    "find": ("trip.cpp", (0, 0, 1920, 900), ["key ctrl+h", "wait 300", "text miles", "wait 700"]),
+    "carets": ("trip.cpp", (20, 100, 1200, 520), ["key ctrl+Home"] + ["key Down"] * 3 + ["key ctrl+shift+Down"] * 5
+               + ["text   ", "wait 300"]),
+    "folding": ("boat.json", (20, 100, 1200, 520), ["key ctrl+Home"] + ["key Down"] * 3 + ["key ctrl+shift+[", "wait 700"]),
+    "sidebar": (". trip.cpp", (0, 0, 1400, 800), ["wait 500"]),
+    "changes": ("trip.cpp", (20, 100, 1300, 640), ["wait 500", "key ctrl+alt+Down", "wait 300", "key ctrl+alt+c", "wait 700"]),
+    "blame": ("trip.cpp", (0, 0, 1500, 800), ["wait 500", "key ctrl+shift+b", "wait 1000"]),
+    "markdown": ("notes.md", (0, 0, 1920, 1200), ["key ctrl+alt+shift+p", "wait 1200"]),
+    "table": ("places.csv", (0, 0, 1500, 800), ["key ctrl+alt+p", "wait 900"]),
+    "annotate": ("map.pdf", (0, 0, 1920, 1000), ["key ctrl+alt+h", "wait 300", "drag 90 170 420 170", "wait 400",
+                 "key ctrl+alt+i", "wait 300", "drag 90 230 380 260", "wait 300", "key ctrl+alt+n", "wait 200",
+                 "click 560 260", "wait 300", "text Ask for the depth here", "wait 900"]),
+    "hex": ("trip.cpp", (0, 0, 1700, 760), ["key ctrl+alt+x", "wait 900"]),
+    "themes": ("trip.cpp", (360, 80, 1200, 700), ["key ctrl+k", "wait 300", "text theme", "wait 500"]),
+    "keys": ("trip.cpp", (360, 80, 1200, 900), ["key F1", "wait 700"]),
+}
+
+
+def git(folder, *words):
+    subprocess.run(["git", "-c", "user.name=Kim", "-c", "user.email=kim@example.org", *words], cwd=folder,
+                   check=True, stdout=subprocess.DEVNULL, env=os.environ | {"GIT_CONFIG_GLOBAL": "/dev/null"})
+
+
+def make(name, program):
+    files, crop, steps = PICTURES[name]
+    with tempfile.TemporaryDirectory() as top:
+        top = pathlib.Path(top)
+        folder = top / "sailing"
+        folder.mkdir()
+        (folder / "trip.cpp").write_text(CODE)
+        (folder / "notes.md").write_text(NOTES)
+        (folder / "boat.json").write_text(BOAT)
+        (folder / "places.csv").write_text(TABLE)
+        (folder / "map.pdf").write_bytes((ROOT / "tests/pdf/sample.pdf").read_bytes())
+        git(folder, "init", "-q", "-b", "main")
+        git(folder, "add", ".")
+        git(folder, "commit", "-q", "-m", "Trips of the summer")
+        if name in ("changes", "sidebar"):
+            (folder / "trip.cpp").write_text(CODE.replace("return 0;", "return -1; // no wind"))
+        shot = top / "shot.png"
+        script = top / "script"
+        script.write_text("\n".join(["wait 900", *steps, "move 5 690", "wait 200", f"shot {shot}", "exit", ""]))
+        env = os.environ | {"HOME": str(top / "home"), "XDG_CONFIG_HOME": str(top / "config"),
+                            "XDG_STATE_HOME": str(top / "state"), "ORD_SCRIPT": str(script), "ORD_FRAME": "tiling",
+                            "WAYLAND_DISPLAY": f"help-{name}", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent"}
+        env.pop("DISPLAY", None)
+        weston = subprocess.Popen(["weston", "--backend=headless", "--renderer=gl", "--width=1000", "--height=700",
+                                   "--scale=2", f"--socket=help-{name}", "--no-config", "--idle-time=0"],
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            time.sleep(0.8)
+            subprocess.run([program, "--dark", *files.split()], cwd=folder, env=env, timeout=30,
+                           stderr=subprocess.DEVNULL)
+        finally:
+            weston.terminate()
+            weston.wait()
+        picture = GdkPixbuf.Pixbuf.new_from_file(str(shot))
+        # Without transparency, because the JPEG of a transparent picture can come out grey
+        x, y, width, height = crop
+        solid = GdkPixbuf.Pixbuf.new(GdkPixbuf.Colorspace.RGB, False, 8, width, height)
+        picture.composite(solid, 0, 0, width, height, -x, -y, 1, 1, GdkPixbuf.InterpType.NEAREST, 255)
+        solid.savev(str(OUT / f"{name}.jpg"), "jpeg", ["quality"], ["85"])
+
+
+program = os.path.abspath(sys.argv[1])
+with ThreadPoolExecutor(4) as pool:
+    for _ in pool.map(lambda name: make(name, program), sys.argv[2:] or PICTURES):
+        pass

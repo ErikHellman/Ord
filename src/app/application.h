@@ -3,6 +3,7 @@
 #pragma once
 
 #include "file_chooser.h"
+#include "help.h"
 #include "settings.h"
 #include "storage.h"
 #include "theme.h"
@@ -27,8 +28,10 @@ class EditorView;
 // All windows of the program.
 class Application : public QObject {
     Q_OBJECT
+    Q_PROPERTY(ord::Help* help READ help CONSTANT FINAL)
 
 public:
+    Help* help() const { return help_.get(); }
     explicit Application(DesktopSettings& desktop);
     ~Application() override;
 
@@ -63,6 +66,9 @@ public:
     Storage& storage() { return storage_; }
     Q_INVOKABLE void quit();
     void showSettings();
+    void showHelp(const QString& article);
+    // Of the component, with the program and the desktop. It is gone when it closes.
+    QQuickWindow* makeWindow(const QString& file, std::unique_ptr<QQuickWindow>& window);
     // The system ends the program, so there is no time for questions.
     void quitAtOnce();
     void updateTheme();
@@ -105,6 +111,8 @@ private:
     std::unique_ptr<QQmlComponent> component_;
     std::vector<Window> windows_;
     std::unique_ptr<QQuickWindow> settings_window_;
+    std::unique_ptr<QQuickWindow> help_window_;
+    std::unique_ptr<Help> help_;
     QPointer<QQuickWindow> front_; // the last one that had the keyboard
     bool leaving_ = false;
     bool keeps_session_ = false;

@@ -15,6 +15,7 @@ namespace ord {
 enum class CommandId : std::uint8_t {
     Palette,
     Shortcuts,
+    Help,
     Settings,
     NewTab,
     NewWindow,

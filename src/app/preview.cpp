@@ -63,6 +63,9 @@ Preview::Preview(Document* document) : Viewer(document), document_(document) {
     timer_.setSingleShot(true);
     timer_.setInterval(pause_ms);
     connect(&timer_, &QTimer::timeout, this, &Preview::renderNow);
+    if (document == nullptr) { // a page of the help
+        return;
+    }
     connect(document, &Document::edited, this, [this] {
         current_ = false;
         if (active_) {
@@ -89,6 +92,9 @@ void Preview::setActive(bool active) {
 void Preview::renderNow() {
     timer_.stop();
     current_ = true;
+    if (document_ == nullptr) {
+        return;
+    }
     render(document_->text());
 }
 

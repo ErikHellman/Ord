@@ -556,7 +556,8 @@ void Document::updateModified() {
         if (!modified_) {
             discardRecovery();
         } else if (storage_ != nullptr && !recovery_timer_.isActive() && viewer_->keeper()) {
-            recovery_timer_.start(recovery_delay_large);
+            recovery_timer_.start(viewer_->keptSize() < large_text ? recovery_delay
+                                                                   : recovery_delay_large);
         }
         return;
     }

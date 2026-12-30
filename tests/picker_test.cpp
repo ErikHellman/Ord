@@ -48,6 +48,28 @@ TEST(Fuzzy, MarksTheLetters) {
     EXPECT_EQ(marked_html(u"ab", {}), u"ab"_s);
 }
 
+TEST(PickerRows, ArticlesComeLastOrAlone) {
+    std::vector<Picker::Entry> entries;
+    entries.push_back({.title = u"Split Editor"_s});
+    Picker picker(Picker::Mode::Everything, {}, std::move(entries));
+    QStringList asked;
+    picker.articles = [&](const QString& query, bool only) {
+        asked.append(query + (only ? u" only"_s : QString()));
+        std::vector<Picker::Entry> found;
+        found.push_back({.title = u"Side by side"_s, .article = true});
+        return found;
+    };
+    picker.setText(u"split"_s);
+    EXPECT_EQ(names(picker), (QStringList{u"Split Editor"_s, u"Side by side"_s}));
+    picker.setText(u"? split"_s);
+    EXPECT_EQ(names(picker), QStringList{u"Side by side"_s});
+    EXPECT_EQ(asked, (QStringList{u"split"_s, u"split only"_s}));
+    picker.setText(u">split"_s);
+    EXPECT_EQ(names(picker), QStringList{u"Split Editor"_s});
+    picker.setText({});
+    EXPECT_EQ(names(picker), QStringList{u"Split Editor"_s});
+}
+
 TEST(PickerRows, AreOrderedByTheirMatch) {
     int ran = 0;
     std::vector<Picker::Entry> entries;

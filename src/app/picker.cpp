@@ -90,7 +90,8 @@ void Picker::find() {
     rows_.clear();
     QString query = text_.trimmed();
     const bool commands = mode_ == Mode::Everything && query.startsWith(u'>');
-    if (commands) {
+    const bool help = mode_ == Mode::Everything && query.startsWith(u'?');
+    if (commands || help) {
         query = query.sliced(1).trimmed();
     }
     found_ = query;
@@ -98,7 +99,11 @@ void Picker::find() {
     QString words;
     for (std::size_t i = 0; i < entries_.size() && message_.isEmpty(); ++i) {
         const Entry& entry = entries_[i];
-        if (commands && entry.document) {
+        if ((commands && entry.document) || (help && !entry.article)) {
+            continue;
+        }
+        if (entry.article) { // They have their order.
+            rows_.push_back({.entry = i, .score = std::numeric_limits<int>::min()});
             continue;
         }
         if (query.isEmpty()) {
@@ -184,6 +189,14 @@ void Picker::setText(const QString& text) {
     if (auto entry = typed ? typed(text) : std::nullopt) {
         has_typed_ = true;
         entries_.insert(entries_.begin(), std::move(*entry));
+    }
+    std::erase_if(entries_, [](const Entry& entry) { return entry.article; });
+    if (articles && !text.startsWith(u'>') && !text.startsWith(u':')) {
+        const bool only = text.startsWith(u'?');
+        const QString query = (only ? text.sliced(1) : text).trimmed();
+        if (only || query.size() > 2) {
+            std::ranges::move(articles(query, only), std::back_inserter(entries_));
+        }
     }
     LineAnswer answer;
     const bool line = mode_ == Mode::Everything && goToLine && text.startsWith(u':');

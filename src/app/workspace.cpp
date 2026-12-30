@@ -4,6 +4,7 @@
 
 #include "core/file_kind.h"
 #include "desktop_actions.h"
+#include "help.h"
 #include "hex_viewer.h"
 #include "large_file.h"
 #include "page_pictures.h"
@@ -1429,6 +1430,22 @@ void Workspace::openPicker(Picker::Mode mode) {
             return viewer != nullptr ? viewer->goToLine(text) : editor()->goToLine(text);
         };
     }
+    if (mode == Picker::Mode::Everything) {
+        picker_->articles = [this](const QString& query, bool only) {
+            std::vector<Picker::Entry> found;
+            for (const HelpHit& hit :
+                 HelpBook::instance().find(query, services_.settings.keymap())) {
+                if (!only && (!hit.good || found.size() == 3)) {
+                    break;
+                }
+                found.push_back({.title = hit.article->title,
+                                 .detail = tr("Help"),
+                                 .run = [this, id = hit.article->id] { Q_EMIT helpWanted(id); },
+                                 .article = true});
+            }
+            return found;
+        };
+    }
     if (mode == Picker::Mode::Everything && folder_ != nullptr) {
         // The list of files is from the last time. A new one takes its place.
         connect(folder_.get(), &FolderModel::indexChanged, picker_.get(),
@@ -1778,6 +1795,9 @@ void Workspace::run(CommandId command) {
         break;
     case CommandId::Palette:
         openPicker(Picker::Mode::Everything);
+        break;
+    case CommandId::Help:
+        Q_EMIT helpWanted({});
         break;
     case CommandId::Settings:
         Q_EMIT settingsWanted();

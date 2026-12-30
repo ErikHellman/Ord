@@ -54,6 +54,9 @@ Q_SIGNALS:
     void allWanted();
 
 protected:
+    // For a page that is not from a document
+    void showPage(Page page, std::map<QString, QByteArray> pictures);
+
     void render(const Text& text) override;
 
 private:

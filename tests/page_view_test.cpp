@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The Ord authors
 // SPDX-License-Identifier: Apache-2.0
+#include "core/markdown.h"
 #include "document.h"
+#include "page_layout.h"
 #include "page_preview.h"
 #include "page_view.h"
 #include "storage.h"
@@ -120,6 +122,16 @@ TEST_F(PageViews, LeaveTheThemeOfTheAppAlone) {
         EXPECT_EQ(Theme::instance(), &theme);
     }
     EXPECT_EQ(Theme::instance(), nullptr);
+}
+
+// The view recognizes what it drew before by the number of a block.
+TEST_F(PageViews, BlocksOfTwoPagesHaveDifferentNumbers) {
+    const auto page_of = [](const char* text) {
+        return std::make_shared<const Page>(read_markdown(text));
+    };
+    PageLayout one(page_of("# One"), nullptr, {}, 400, nullptr);
+    PageLayout two(page_of("# Two"), nullptr, {}, 400, nullptr);
+    EXPECT_NE(one.block(0).id, two.block(0).id);
 }
 
 TEST_F(PageViews, CopiesWhatIsSelected) {

@@ -56,6 +56,8 @@ public:
     // Makes the content with the changes, on any thread, for a copy that survives a crash. Empty
     // if there can be none.
     virtual std::function<std::string()> keeper() const { return {}; }
+    // The bytes that such a copy has, about
+    virtual std::uintmax_t keptSize() const { return 0; }
     // Reads the file again. The changes are gone.
     virtual void revert() {}
     // Another program can have changed the file.

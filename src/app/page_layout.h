@@ -157,7 +157,7 @@ private:
     std::vector<double> heights_;
     Made& at(std::size_t index); // makes it if it is not there
     std::vector<std::optional<Made>> blocks_;
-    std::uint64_t newest_ = 0;
+    static inline std::uint64_t newest_ = 0;
 };
 
 } // namespace ord

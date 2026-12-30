@@ -143,6 +143,7 @@ public:
     Saver saver() override { return marks_ != nullptr ? marks_->saver() : Saver(); }
     void saved(const std::filesystem::path& file) override;
     std::optional<FileStamp> stamp() const override { return stamp_; }
+    std::uintmax_t keptSize() const override { return size_; }
     std::function<std::string()> keeper() const override {
         return marks_ != nullptr ? marks_->keeper() : std::function<std::string()>();
     }

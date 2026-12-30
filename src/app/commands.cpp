@@ -32,6 +32,8 @@ constexpr std::array table{
             app,
             keys<static_cast<int>(Qt::Key_F1), ctrl + shift + Qt::Key_Question,
                  ctrl + Qt::Key_Question>},
+    Command{CommandId::Help, "help", QT_TRANSLATE_NOOP("Command", "Help"), app,
+            keys<shift + Qt::Key_F1>},
     Command{CommandId::Settings, "settings", QT_TRANSLATE_NOOP("Command", "Settings"), app,
             keys<ctrl + Qt::Key_Comma>},
     Command{CommandId::NewTab, "new-tab", QT_TRANSLATE_NOOP("Command", "New Tab"), files,

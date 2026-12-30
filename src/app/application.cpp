@@ -139,6 +139,7 @@ QQuickWindow* Application::openWindow(const Session::Window& wanted,
     connect(workspace.get(), &Workspace::sessionChanged, this, &Application::noteSession);
     connect(workspace.get(), &Workspace::quitWanted, this, &Application::quit);
     connect(workspace.get(), &Workspace::settingsWanted, this, &Application::showSettings);
+    connect(workspace.get(), &Workspace::helpWanted, this, &Application::showHelp);
     connect(workspace.get(), &Workspace::newWindowWanted, this,
             [this] { newWindow(documentOf({})); });
     connect(workspace.get(), &Workspace::moveToNewWindow, this,
@@ -373,32 +374,48 @@ void Application::closed(QQuickWindow* window) {
 }
 
 // Its code loads at the first use. A window that closes is gone, with its memory.
-void Application::showSettings() {
-    if (settings_window_ != nullptr) {
-        settings_window_->show();
-        settings_window_->raise();
-        settings_window_->requestActivate();
-        return;
-    }
-    QQmlComponent component(component_->engine(),
-                            QUrl(u"qrc:/qt/qml/Ord/qml/SettingsWindow.qml"_s));
-    std::unique_ptr<QObject> root(
-        component.createWithInitialProperties({{u"desktop"_s, QVariant::fromValue(&desktop_)},
-                                               {u"program"_s, QVariant::fromValue(this)}}));
-    auto* window = qobject_cast<QQuickWindow*>(root.get());
+QQuickWindow* Application::makeWindow(const QString& file, std::unique_ptr<QQuickWindow>& window) {
     if (window == nullptr) {
-        qCritical("%s", qPrintable(component.errorString()));
-        return;
-    }
-    std::ignore = root.release();
-    settings_window_.reset(window);
-    connect(window, &QWindow::visibleChanged, this, [this](bool visible) {
-        if (!visible) {
-            settings_window_.release()->deleteLater();
+        QQmlComponent component(component_->engine(), QUrl(u"qrc:/qt/qml/Ord/qml/"_s + file));
+        std::unique_ptr<QObject> root(
+            component.createWithInitialProperties({{u"desktop"_s, QVariant::fromValue(&desktop_)},
+                                                   {u"program"_s, QVariant::fromValue(this)}}));
+        auto* made = qobject_cast<QQuickWindow*>(root.get());
+        if (made == nullptr) {
+            qCritical("%s", qPrintable(component.errorString()));
+            return nullptr;
         }
-    });
+        std::ignore = root.release();
+        window.reset(made);
+        connect(made, &QWindow::visibleChanged, this, [&window](bool visible) {
+            if (!visible) {
+                window.release()->deleteLater();
+            }
+        });
+    }
     window->show();
+    window->raise();
     window->requestActivate();
+    return window.get();
+}
+
+void Application::showSettings() {
+    makeWindow(u"SettingsWindow.qml"_s, settings_window_);
+}
+
+void Application::showHelp(const QString& article) {
+    if (help_ == nullptr) {
+        help_ = std::make_unique<Help>(settings_);
+        // In the window that had the keyboard last
+        connect(help_.get(), &Help::commandWanted, this, [this](CommandId id) {
+            if (Workspace* const workspace = workspaceOf(front_)) {
+                front_->requestActivate();
+                workspace->run(id);
+            }
+        });
+    }
+    help_->open(article);
+    makeWindow(u"HelpWindow.qml"_s, help_window_);
 }
 
 bool Application::eventFilter(QObject* object, QEvent* event) {
