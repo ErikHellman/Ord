@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace ord {
@@ -48,9 +49,9 @@ struct GitBlame {
 };
 GitBlame parse_git_blame(std::string_view output);
 
-// The options that stop the filters which the repository names, and keep those of the user.
+// The keys and values that stop the filters which the repository names, and keep those of the user.
 // `config` is the output of "git config -z --show-scope --get-regexp ^filter\.".
-std::vector<std::string> filter_overrides(std::string_view config);
+std::vector<std::pair<std::string, std::string>> filter_overrides(std::string_view config);
 
 struct GitPlace {
     std::filesystem::path root;

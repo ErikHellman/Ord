@@ -94,6 +94,7 @@ private:
     bool blame_shown_ = false;
     GitBlame blame_;
     std::map<std::string, QString> messages_;
+    bool started_ = false;
     QTimer typing_;
     std::stop_source stop_;
 };

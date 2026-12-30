@@ -9,6 +9,9 @@
 #include <QProcessEnvironment>
 #include <QStandardPaths>
 
+#include <algorithm>
+#include <utility>
+
 namespace ord {
 
 using namespace Qt::StringLiterals;
@@ -34,22 +37,37 @@ QProcessEnvironment environment() {
     return values;
 }
 
-std::optional<std::string> run(const GitRun& run, const std::vector<std::string>& options,
-                               const std::stop_token& stop) {
+struct Answer {
+    int code = 0;
+    std::string output;
+};
+using Values = std::vector<std::pair<std::string, std::string>>;
+
+// Nothing if git did not come to its end
+std::optional<Answer> run(const GitRun& run, const Values& settings, const std::stop_token& stop) {
     constexpr int slice_ms = 50;
-    if (git_program().isEmpty()) {
+    if (git_program().isEmpty() || stop.stop_requested()) {
         return std::nullopt;
     }
     QStringList arguments{u"-c"_s, u"core.fsmonitor=false"_s,
                           u"-c"_s, u"core.hooksPath=/dev/null"_s,
                           u"-c"_s, u"protocol.allow=never"_s};
-    for (const auto* list : {&options, &run.arguments}) {
-        for (const std::string& argument : *list) {
-            arguments.append(QString::fromStdString(argument));
-        }
+    for (const std::string& argument : run.arguments) {
+        arguments.append(QString::fromStdString(argument));
+    }
+    // Not with -c, which ends the key at the first '=', and a key can have one.
+    QProcessEnvironment values = environment();
+    int count = std::max(0, values.value(u"GIT_CONFIG_COUNT"_s).toInt());
+    for (const auto& [key, value] : settings) {
+        values.insert(u"GIT_CONFIG_KEY_%1"_s.arg(count), QString::fromStdString(key));
+        values.insert(u"GIT_CONFIG_VALUE_%1"_s.arg(count), QString::fromStdString(value));
+        ++count;
+    }
+    if (!settings.empty()) {
+        values.insert(u"GIT_CONFIG_COUNT"_s, QString::number(count));
     }
     QProcess process;
-    process.setProcessEnvironment(environment());
+    process.setProcessEnvironment(values);
     process.setWorkingDirectory(QString::fromStdString(run.folder.string()));
     process.setStandardErrorFile(QProcess::nullDevice());
     process.start(git_program(), arguments);
@@ -60,7 +78,8 @@ std::optional<std::string> run(const GitRun& run, const std::vector<std::string>
         process.write(run.input.data(), static_cast<qint64>(run.input.size()));
     }
     process.closeWriteChannel();
-    std::string output;
+    Answer answer;
+    std::string& output = answer.output;
     QElapsedTimer time;
     time.start();
     for (bool runs = true; runs;) {
@@ -75,10 +94,11 @@ std::optional<std::string> run(const GitRun& run, const std::vector<std::string>
             return std::nullopt;
         }
     }
-    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+    if (process.exitStatus() != QProcess::NormalExit) {
         return std::nullopt;
     }
-    return output;
+    answer.code = process.exitCode();
+    return answer;
 }
 
 } // namespace
@@ -89,7 +109,15 @@ std::optional<std::string> run_git(const GitRun& wanted, const std::stop_token& 
         run({.folder = wanted.folder,
              .arguments = {"config", "-z", "--show-scope", "--get-regexp", "^filter\\."}},
             {}, stop);
-    return run(wanted, filter_overrides(filters.value_or("")), stop);
+    constexpr int found_none = 1;
+    if (!filters || (filters->code != 0 && filters->code != found_none)) {
+        return std::nullopt; // without the list, a filter could run
+    }
+    auto answer = run(wanted, filter_overrides(filters->output), stop);
+    if (!answer || answer->code != 0) {
+        return std::nullopt;
+    }
+    return std::move(answer->output);
 }
 
 } // namespace ord

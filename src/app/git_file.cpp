@@ -36,7 +36,11 @@ GitFile::GitFile(Document* document, Git& git) : QObject(document), document_(do
     typing_.setSingleShot(true);
     typing_.setInterval(typing_pause_ms);
     connect(&typing_, &QTimer::timeout, this, &GitFile::readBlame);
-    QTimer::singleShot(first_wait_ms, this, &GitFile::fileChanged);
+    QTimer::singleShot(first_wait_ms, this, [this] {
+        if (!started_) {
+            fileChanged();
+        }
+    });
 }
 
 GitFile::~GitFile() {
@@ -62,11 +66,13 @@ void GitFile::ask(std::vector<std::string> arguments, std::string input, const T
 }
 
 void GitFile::fileChanged() {
+    started_ = true;
     stop_.request_stop();
     stop_ = {};
     base_.reset();
     changes_.clear();
     blame_ = {};
+    messages_.clear(); // one that was on its way does not come
     std::shared_ptr<Repository> now =
         document_->file().empty() ? nullptr : git_.repositoryOf(document_->file());
     if (now != repository_) {
@@ -96,7 +102,11 @@ void GitFile::refresh() {
                 const std::shared_ptr<char> copy(new char[content->size()],
                                                  std::default_delete<char[]>());
                 std::ranges::copy(*content, copy.get());
-                base_ = decode_text(copy, content->size()).text;
+                Text base = decode_text(copy, content->size()).text;
+                if (base_ && base_->str() == base.str()) {
+                    return; // revert() has to wait for no comparison
+                }
+                base_ = std::move(base);
             } else {
                 base_.reset();
             }

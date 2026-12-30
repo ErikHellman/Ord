@@ -21,7 +21,9 @@ int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
         break;
     }
     case 2:
-        fuzz::check(ord::filter_overrides(input.rest()).size() % 2 == 0);
+        for (const auto& [key, value] : ord::filter_overrides(input.rest())) {
+            fuzz::check(key.starts_with("filter."));
+        }
         break;
     case 3:
         if (const auto session = ord::Session::decode(input.rest())) {

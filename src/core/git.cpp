@@ -114,7 +114,7 @@ GitBlame parse_git_blame(std::string_view output) {
     return blame;
 }
 
-std::vector<std::string> filter_overrides(std::string_view config) {
+std::vector<std::pair<std::string, std::string>> filter_overrides(std::string_view config) {
     struct Value {
         std::string user;
         bool local = false;
@@ -134,14 +134,13 @@ std::vector<std::string> filter_overrides(std::string_view config) {
             entry.user = value;
         }
     }
-    std::vector<std::string> options;
+    std::vector<std::pair<std::string, std::string>> options;
     for (const auto& [key, value] : filters) {
         if (!value.local) {
             continue;
         }
         const bool required = key.ends_with(".required");
-        options.emplace_back("-c");
-        options.push_back(key + '=' + (required && value.user.empty() ? "false" : value.user));
+        options.emplace_back(key, required && value.user.empty() ? "false" : value.user);
     }
     return options;
 }

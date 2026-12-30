@@ -17,6 +17,7 @@
 #include <QStandardPaths>
 
 #include <fstream>
+#include <thread>
 
 namespace ord {
 namespace {
@@ -212,6 +213,31 @@ TEST_F(Repositories, NothingInTheRepositoryRuns) {
     command({u"config"_s, u"filter.evil.required"_s, u"false"_s});
     command({u"status"_s});
     EXPECT_TRUE(fs::exists(folder / "ran"));
+}
+
+// The name of a filter can have a '=', and a user can close a file at any moment.
+TEST_F(Repositories, NoFilterRunsWithAStrangeNameOrAfterAStop) {
+    const fs::path ran = folder / "ran";
+    std::ofstream(root / ".gitattributes") << "*.txt filter=a=b\n";
+    commit(u"Second"_s);
+    command({u"config"_s, u"filter.a=b.clean"_s,
+             QString::fromStdString("touch " + ran.string() + "; cat")});
+    put("a.txt", "one\n2\n");
+    const GitRun status{.folder = root, .arguments = {"status"}};
+    EXPECT_TRUE(run_git(status));
+    EXPECT_FALSE(fs::exists(ran));
+    for (int i = 0; i < 40; ++i) {
+        std::stop_source stop;
+        const std::jthread user([&stop, i] {
+            std::this_thread::sleep_for(std::chrono::microseconds(i * 150));
+            stop.request_stop();
+        });
+        run_git(status, stop.get_token());
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(100)); // for a program that still runs
+    EXPECT_FALSE(fs::exists(ran));
+    command({u"status"_s}); // git alone runs it
+    EXPECT_TRUE(fs::exists(ran));
 }
 
 TEST_F(Repositories, GitStopsWhenNobodyWaits) {

@@ -63,9 +63,10 @@ TEST(GitFilters, OnlyThoseOfTheUserRun) {
                                "local\0filter.x.process\nevil\0"s
                                "local\0filter.x.required\ntrue\0"s
                                "global\0filter.mine.clean\nok\0"s;
-    EXPECT_EQ(filter_overrides(config),
-              (std::vector<std::string>{"-c", "filter.lfs.clean=git-lfs clean", "-c",
-                                        "filter.x.process=", "-c", "filter.x.required=false"}));
+    EXPECT_EQ(filter_overrides(config), (std::vector<std::pair<std::string, std::string>>{
+                                            {"filter.lfs.clean", "git-lfs clean"},
+                                            {"filter.x.process", ""},
+                                            {"filter.x.required", "false"}}));
 }
 
 TEST(GitRepository, IsAboveTheFile) {
