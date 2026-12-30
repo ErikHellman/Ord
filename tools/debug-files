@@ -1,0 +1,51 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Collects the files that give the frames of crash reports their names, from the packages of
+# tools/package. The results are in build/debug-files, one for each distribution.
+#
+#   tools/debug-files             only collects
+#   tools/debug-files --upload    also sends them to Vaka, with the command "vaka"
+#
+# The upload needs VAKA_URL, VAKA_PROJECT and VAKA_TOKEN in ~/.config/vaka/ord.env, a file that only
+# you can read. The token must never be in this folder.
+set -e
+cd "$(dirname "$0")/.."
+packages=$PWD/build/packages
+out=$PWD/build/debug-files
+mkdir -p "$out"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+build_id() { readelf -n "$1" 2>/dev/null | sed -n 's/.*Build ID: //p'; }
+for distribution in arch fedora ubuntu; do
+    from=$packages/$distribution
+    here=$work/$distribution
+    mkdir -p "$here"
+    case $distribution in
+    arch)
+        for file in "$from"/ord-*.pkg.tar.zst; do bsdtar -xf "$file" -C "$here"; done
+        debug=$(find "$here/usr/lib/debug" -name 'ord.debug' -type f | head -1)
+        ;;
+    fedora)
+        for file in "$from"/ord-[0-9]*.rpm "$from"/ord-debuginfo-*.rpm; do bsdtar -xf "$file" -C "$here"; done
+        debug=$(find "$here/usr/lib/debug" -name 'ord-*.debug' -path '*/bin/*' -type f | head -1)
+        ;;
+    ubuntu)
+        bsdtar -xOf "$from"/ord_*.deb 'data.tar*' | bsdtar -xf - -C "$here"
+        debug=$from/debug/ord.debug
+        ;;
+    esac
+    [ -f "$debug" ] || { echo "$distribution: no debug file"; exit 1; }
+    id=$(build_id "$here/usr/bin/ord")
+    [ "$id" ] && [ "$id" = "$(build_id "$debug")" ] || { echo "$distribution: the debug file belongs to another build"; exit 1; }
+    cp "$debug" "$out/ord-$distribution.debug"
+    echo "$distribution: $id, $(du -h "$out/ord-$distribution.debug" | cut -f1)"
+done
+[ "$1" = --upload ] || exit 0
+settings=${XDG_CONFIG_HOME:-$HOME/.config}/vaka/ord.env
+[ "$(stat -c %a "$settings" 2>/dev/null)" = 600 ] || { echo "$settings must exist, and only you may read it (chmod 600)"; exit 1; }
+set -a
+. "$settings"
+set +a
+vaka upload debug-files "$out"/ord-*.debug
