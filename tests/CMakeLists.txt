@@ -5,7 +5,7 @@ include(GoogleTest)
 
 add_executable(ord_core_tests remote_host_test.cpp remote_path_test.cpp ssh_question_test.cpp command_line_test.cpp csv_test.cpp page_test.cpp archive_test.cpp program_test.cpp font_test.cpp pdf_annotations_test.cpp pdf_test.cpp office_test.cpp midi_test.cpp calendar_test.cpp mail_test.cpp rtf_test.cpp diagram_test.cpp default_apps_test.cpp edit_commands_test.cpp encoding_test.cpp file_test.cpp folder_test.cpp folding_test.cpp format_test.cpp large_text_test.cpp piped_input_test.cpp git_test.cpp file_kind_test.cpp hex_file_test.cpp line_diff_test.cpp session_test.cpp
     language_test.cpp places_test.cpp recovery_test.cpp search_test.cpp syntax_test.cpp text_test.cpp text_buffer_test.cpp
-    utf16_index_test.cpp
+    crash_guard_test.cpp usage_test.cpp utf16_index_test.cpp vaka_test.cpp
     utf8_test.cpp)
 target_compile_definitions(ord_core_tests PRIVATE ORD_GRAMMAR_FOLDER="${ORD_GRAMMAR_FOLDER}")
 target_compile_definitions(ord_core_tests PRIVATE ORD_PDFIUM="${ORD_PDFIUM}" ORD_OFFICE="$<TARGET_FILE:ord-office>" ORD_ASKPASS="$<TARGET_FILE:ord-askpass>" ORD_SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -18,7 +18,7 @@ set(private_folders "TEST_TMPDIR=${test_folder};XDG_STATE_HOME=${test_folder}/st
 gtest_discover_tests(ord_core_tests PROPERTIES ENVIRONMENT "${private_folders}")
 
 # The parts of the window without QML, on the offscreen platform.
-set(app_sources archive_viewer certificate_viewer font_viewer media_viewer midi_viewer office_viewer pdf_viewer pdf_view pdf_marks pdf_text_look program_viewer make_viewer commands desktop_actions desktop_settings document remotes remote_log editor_view file_chooser file_icon file_watch folder_model fuzzy git_file git_runner hex_view hex_viewer help highlighter instance large_file large_view picker picture picture_viewer preview drawing_preview table_preview table_view diagram_picture page_layout page_pictures page_preview page_view scene search settings keymap shortcut_list worker
+set(app_sources count_use telemetry vaka_sender archive_viewer certificate_viewer font_viewer media_viewer midi_viewer office_viewer pdf_viewer pdf_view pdf_marks pdf_text_look program_viewer make_viewer commands desktop_actions desktop_settings document remotes remote_log editor_view file_chooser file_icon file_watch folder_model fuzzy git_file git_runner hex_view hex_viewer help highlighter instance large_file large_view picker picture picture_viewer preview drawing_preview table_preview table_view diagram_picture page_layout page_pictures page_preview page_view scene search settings keymap shortcut_list worker
     text_layouts theme repository tree_watch viewer workspace)
 list(TRANSFORM app_sources PREPEND ${PROJECT_SOURCE_DIR}/src/app/)
 set(app_headers ${app_sources})

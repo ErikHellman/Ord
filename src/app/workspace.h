@@ -35,6 +35,7 @@ class QKeyEvent;
 
 namespace ord {
 
+struct HelpArticle;
 class EditorView;
 class FileChooser;
 class Settings;
@@ -224,6 +225,9 @@ public:
     Q_INVOKABLE void goToLine() { run(CommandId::GoToLine); }
     Q_INVOKABLE void toggleHexEditing();
     // The place in the text stays.
+    Q_INVOKABLE static void countSidebarFind();
+    // The same as showAside(), from the strip of the tabs
+    Q_INVOKABLE void showTabAside(int index);
     Q_INVOKABLE void showPreview(ord::Document::PreviewMode mode);
     // From a preview. Web pages open in the browser, and texts and pictures here. Ord asks before
     // another program gets something.
@@ -269,6 +273,10 @@ Q_SIGNALS:
     void fullScreenWanted();
 
 private:
+    // Does it, and counts if the window has two sides after that and had one before.
+    void countSplit(const char* source, const std::function<void()>& open);
+    void countHelpSearch(const QString& query, const HelpArticle* article, int position);
+    void countCommand(CommandId command);
     using Answered = std::function<void(int button, const QString& input)>;
     using Saved = std::function<void(bool saved)>;
     struct Question {

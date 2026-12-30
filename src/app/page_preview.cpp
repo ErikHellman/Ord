@@ -5,7 +5,9 @@
 #include "core/calendar.h"
 #include "core/mail.h"
 #include "core/markdown.h"
+#include "core/remote_path.h"
 #include "core/rtf.h"
+#include "count_use.h"
 #include "desktop_actions.h"
 #include "document.h"
 
@@ -152,6 +154,12 @@ void PagePreview::render(const Text& text) {
             };
             if (!ticked_.empty() && !same()) {
                 ticked_.clear();
+            }
+            const bool diagram = std::ranges::any_of(
+                page.blocks, [](const PageBlock& block) { return block.language == "mermaid"; });
+            if (kind_ == Kind::Markdown && diagram && !is_remote(document()->file()) &&
+                !std::exchange(counted_diagram_, true)) {
+                count_use("markdown_mermaid");
             }
             content_ = std::make_shared<const Page>(std::move(page));
             Q_EMIT contentChanged();

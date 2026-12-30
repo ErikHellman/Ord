@@ -20,35 +20,35 @@
 
 namespace ord {
 
-Viewer* make_viewer(const std::filesystem::path& file, std::string_view first, QObject* parent) {
-    if (!picture_format(first).empty()) {
-        return new PictureViewer(file, parent);
+MadeViewer make_viewer(const std::filesystem::path& file, std::string_view first, QObject* parent) {
+    if (const std::string_view format = picture_format(first); !format.empty()) {
+        return {new PictureViewer(file, parent), "picture", format};
     }
     if (is_pdf(first)) {
-        return new PdfViewer(file, parent);
+        return {new PdfViewer(file, parent), "pdf", "PDF"};
     }
     if (const std::string_view app = office_app(file, first); !app.empty()) {
-        return new OfficeViewer(file, QString::fromUtf8(app), parent);
+        return {new OfficeViewer(file, QString::fromUtf8(app), parent), "office", app};
     }
-    if (!archive_format(first).empty()) {
-        return new ArchiveViewer(file, parent);
+    if (const std::string_view format = archive_format(first); !format.empty()) {
+        return {new ArchiveViewer(file, parent), "archive", format};
     }
     if (first.starts_with("MThd")) {
-        return new MidiViewer(file, parent);
+        return {new MidiViewer(file, parent), "midi", "MIDI"};
     }
     if (const std::string_view format = media_format(first); !format.empty()) {
-        return new MediaViewer(file, QString::fromUtf8(format), parent);
+        return {new MediaViewer(file, QString::fromUtf8(format), parent), "media", format};
     }
     if (is_program(first)) {
-        return new ProgramViewer(file, parent);
+        return {new ProgramViewer(file, parent), "program", "program"};
     }
     if (is_font(first)) {
-        return new FontViewer(file, parent);
+        return {new FontViewer(file, parent), "font", "font"};
     }
     if (is_certificate(first)) {
-        return new CertificateViewer(file, parent);
+        return {new CertificateViewer(file, parent), "certificate", "certificate"};
     }
-    return nullptr;
+    return {};
 }
 
 } // namespace ord

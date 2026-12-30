@@ -3,6 +3,7 @@
 #include "document.h"
 
 #include "core/file_kind.h"
+#include "count_use.h"
 #include "hex_viewer.h"
 #include "highlighter.h"
 #include "large_file.h"
@@ -148,6 +149,7 @@ void Document::openNow() {
         return;
     }
     waits_ = false;
+    counts_ = false;
     std::error_code error;
     if (waits_read_only_ || (is_large_file(file_) &&
                              std::filesystem::file_size(file_, error) > largest_file_to_edit())) {
@@ -181,6 +183,9 @@ void Document::openLarge(const std::filesystem::path& file, bool stream,
     auto* large = new LargeFile(file, std::move(*text), stream, this);
     connect(large, &LargeFile::told, this,
             [this](const QString& message) { setProblem(message, {}); });
+    if (!stream) {
+        countOpen(stamp_of(file).size);
+    }
     if (wanted_place_.first > 1) {
         large->showLineWhenCounted(wanted_place_.first);
     }
@@ -222,6 +227,17 @@ void Document::setPreviewMode(PreviewMode mode) {
     if (preview_ == nullptr) {
         preview_ = Preview::make(static_cast<Preview::Kind>(preview_kind_), this);
     }
+    if (preview_mode_ == TextOnly && counts_ && !isRemote()) {
+        using Names = std::array<std::string_view, 7>;
+        constexpr Names events{"",
+                               "svg_preview",
+                               "table_preview",
+                               "markdown_preview",
+                               "calendar_preview",
+                               "mail_preview",
+                               "rtf_preview"};
+        count_use(events.at(preview_kind_), {{"beside", mode == Beside}});
+    }
     preview_mode_ = mode;
     preview_->setActive(mode != TextOnly);
     Q_EMIT previewChanged();
@@ -233,12 +249,15 @@ void Document::showBytes() {
     std::ifstream in(file_, std::ios::binary);
     in.read(first.data(), first.size());
     const std::string_view begin(first.data(), static_cast<std::size_t>(in.gcount()));
-    Viewer* const viewer = make_viewer(file_, begin, this);
+    const auto [viewer, kind, format] = make_viewer(file_, begin, this);
     if (viewer == nullptr) {
         showHex(true);
         return;
     }
-    connect(viewer, &Viewer::failed, this, [this, viewer](const QString& reason) {
+    if (std::exchange(counts_, true)) {
+        count_use("viewer_open", {{"kind", std::string(kind)}, {"format", std::string(format)}});
+    }
+    connect(viewer, &Viewer::failed, this, [this, viewer = viewer](const QString& reason) {
         if (viewer == viewer_) {
             switch_name_.clear();
             showHex(true);
@@ -337,6 +356,7 @@ void Document::editLarge() {
         showPlace(static_cast<std::size_t>(*line) + 1, 1);
     }
     setViewer(nullptr);
+    counts_ = false;
     if (!file_.empty()) {
         open(file_);
         return;
@@ -378,10 +398,22 @@ void Document::show(const LoadedFile& content) {
     if (preview_kind_ == static_cast<int>(Preview::Kind::RichText)) {
         setPreviewMode(PreviewOnly); // The code is for few people.
     }
+    if (content && !file_.empty()) {
+        countOpen(content->stamp.size);
+    }
+    counts_ = true;
     findPlace();
     Q_EMIT formatChanged();
     Q_EMIT loadedChanged();
     Q_EMIT unusedChanged();
+}
+
+// Only a file on this computer, and not again with each launch
+void Document::countOpen(std::uintmax_t bytes) {
+    if (std::exchange(counts_, true) && !isRemote()) {
+        count_use("file_open", {{"language", std::string(language().id)},
+                                {"size", std::string(size_class(bytes))}});
+    }
 }
 
 void Document::findPlace() {

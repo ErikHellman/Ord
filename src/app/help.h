@@ -43,6 +43,10 @@ public:
     // The best ones first. All of them for an empty query. The query can also be a key such as
     // "ctrl+w". If none is good, it gives the nearest ones.
     std::vector<HelpHit> find(const QString& query, const Keymap& keymap) const;
+    // Counts a search that is over, and the article that the user opened, if any. The first
+    // position is 1. It shows us which articles are missing or hard to find.
+    void count(const QString& query, const Keymap& keymap, const char* place,
+               const HelpArticle* article, int position) const;
     // The Markdown with the keys that the user has now
     static QString textOf(const HelpArticle& article, const Keymap& keymap);
 
@@ -94,6 +98,8 @@ public:
     Q_INVOKABLE void step(bool down);
     QString title() const { return open_ != nullptr ? open_->title : QString(); }
     QStringList buttons() const;
+    // The window closes. An empty query ends the search, too.
+    void endSearch();
     Q_INVOKABLE void runButton(int index);
     PagePreview* page() { return &page_; }
 

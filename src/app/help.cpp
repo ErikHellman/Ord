@@ -3,6 +3,7 @@
 #include "help.h"
 
 #include "core/markdown.h"
+#include "count_use.h"
 #include "settings.h"
 
 #include <QCoreApplication>
@@ -273,6 +274,23 @@ std::vector<HelpHit> HelpBook::find(const QString& query, const Keymap& keymap) 
     return hits;
 }
 
+void HelpBook::count(const QString& query, const Keymap& keymap, const char* place,
+                     const HelpArticle* article, int position) const {
+    const std::string typed = query.trimmed().toStdString();
+    if (typed.empty()) {
+        return;
+    }
+    UsageValues values{{"query", typed},
+                       {"results", static_cast<int>(std::ranges::count(find(query, keymap), true,
+                                                                       &HelpHit::good))},
+                       {"place", place}};
+    if (article != nullptr) {
+        values.emplace_back("article", article->id.toStdString());
+        values.emplace_back("position", position);
+    }
+    count_use("help_search", values);
+}
+
 QString HelpBook::textOf(const HelpArticle& article, const Keymap& keymap) {
     QString text;
     qsizetype from = 0;
@@ -338,6 +356,9 @@ void Help::setQuery(const QString& query) {
     if (query == query_) {
         return;
     }
+    if (query.trimmed().isEmpty()) {
+        endSearch();
+    }
     beginResetModel();
     query_ = query;
     hits_ = HelpBook::instance().find(query_.trimmed(), settings_.keymap());
@@ -380,6 +401,11 @@ QStringList Help::buttons() const {
         all.append(QCoreApplication::translate("Command", command->title));
     }
     return all;
+}
+
+void Help::endSearch() {
+    HelpBook::instance().count(query_, settings_.keymap(), "window",
+                               current_ >= 0 ? open_ : nullptr, current_ + 1);
 }
 
 void Help::runButton(int index) {

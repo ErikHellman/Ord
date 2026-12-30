@@ -54,6 +54,9 @@ void Settings::load() {
     preview_width_ = width == "full"_L1 ? 2 : width == "wide"_L1 ? 1 : 0;
     const QString remote = file_.value("remote-pictures"_L1).toString();
     remote_pictures_ = remote == "always"_L1 ? Always : remote == "never"_L1 ? Never : Ask;
+    crash_reports_ = file_.value("crash-reports"_L1, crash_reports_).toBool();
+    usage_counts_ = file_.value("usage-counts"_L1, usage_counts_).toBool();
+    privacy_notice_read_ = file_.value("privacy-notice-read"_L1, false).toBool();
     sync_scrolling_ = file_.value("sync-scrolling"_L1, sync_scrolling_).toBool();
     git_changes_ = file_.value("git-changes"_L1, git_changes_).toBool();
     smart_markdown_ = file_.value("smart-markdown"_L1, smart_markdown_).toBool();
@@ -150,6 +153,25 @@ void Settings::setRemotePictures(int choice) {
                                     : remote_pictures_ == Never ? u"never"_s
                                                                 : u"ask"_s);
     }
+}
+
+void Settings::setCrashReports(bool on) {
+    if (on != crash_reports_) {
+        crash_reports_ = on;
+        store(u"crash-reports"_s, on);
+    }
+}
+
+void Settings::setUsageCounts(bool on) {
+    if (on != usage_counts_) {
+        usage_counts_ = on;
+        store(u"usage-counts"_s, on);
+    }
+}
+
+void Settings::setPrivacyNoticeRead() {
+    privacy_notice_read_ = true;
+    store(u"privacy-notice-read"_s, true);
 }
 
 void Settings::setSyncScrolling(bool on) {

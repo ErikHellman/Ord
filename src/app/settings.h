@@ -34,6 +34,9 @@ class Settings : public QObject {
     Q_PROPERTY(int previewWidth READ previewWidth WRITE setPreviewWidth NOTIFY changed FINAL)
     // Pictures from other places in previews: ask, never or always
     Q_PROPERTY(int remotePictures READ remotePictures WRITE setRemotePictures NOTIFY changed FINAL)
+    // Both only in builds that can send, see telemetry.h
+    Q_PROPERTY(bool crashReports READ crashReports WRITE setCrashReports NOTIFY changed FINAL)
+    Q_PROPERTY(bool usageCounts READ usageCounts WRITE setUsageCounts NOTIFY changed FINAL)
     // A text and its preview beside it
     Q_PROPERTY(bool syncScrolling READ syncScrolling WRITE setSyncScrolling NOTIFY changed FINAL)
     Q_PROPERTY(QString theme READ theme WRITE setTheme NOTIFY changed FINAL)
@@ -84,6 +87,13 @@ public:
     enum RemotePictures : std::uint8_t { Ask, Never, Always };
     int remotePictures() const { return remote_pictures_; }
     void setRemotePictures(int choice);
+    bool crashReports() const { return crash_reports_; }
+    void setCrashReports(bool on);
+    bool usageCounts() const { return usage_counts_; }
+    void setUsageCounts(bool on);
+    // The user knows that these two are on.
+    bool privacyNoticeRead() const { return privacy_notice_read_; }
+    void setPrivacyNoticeRead();
     bool syncScrolling() const { return sync_scrolling_; }
     void setSyncScrolling(bool on);
     // Of new texts, and of those that say nothing about it
@@ -174,6 +184,9 @@ private:
     bool git_changes_ = true;
     int preview_width_ = 0;
     int remote_pictures_ = Ask;
+    bool crash_reports_ = true;
+    bool usage_counts_ = true;
+    bool privacy_notice_read_ = false;
     bool sync_scrolling_ = true;
     bool smart_markdown_ = true;
     Indentation indentation_;

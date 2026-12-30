@@ -49,6 +49,8 @@ public:
     // What happens with this key: "problem" is why it is not possible, and "question" is what the
     // user must agree to. Both are empty if nothing is in the way.
     Q_INVOKABLE QVariantMap check(int row, int key, int modifiers) const;
+    // The user can press the new key of this row now.
+    Q_INVOKABLE void recording(int row) const;
     Q_INVOKABLE void set(int row, int key, int modifiers);
     Q_INVOKABLE void clear(int row);
     Q_INVOKABLE void restore(int row);
@@ -69,6 +71,7 @@ private:
     };
     std::vector<Row> found() const;
     void update();
+    static void count(const char* change, const Command& command);
     const Command* commandAt(int row) const;
 
     Settings& settings_;

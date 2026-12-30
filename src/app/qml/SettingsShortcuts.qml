@@ -14,6 +14,7 @@ FocusScope {
     function record(row: int): void {
         list.currentIndex = row;
         recorded = row;
+        shortcuts.recording(row);
     }
     function stop(): void {
         recorded = -1;

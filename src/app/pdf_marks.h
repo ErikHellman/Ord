@@ -182,6 +182,7 @@ Q_SIGNALS:
     void lastChanged(int color, double size, double width);
 
 private:
+    void countTool(const char* tool) const;
     struct Read {
         std::optional<PdfAnnotations> file;
         std::vector<PdfAnnotation> light;

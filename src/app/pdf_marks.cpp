@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "pdf_marks.h"
 
+#include "count_use.h"
 #include "pdf_text_look.h"
 
 #include "core/file.h"
@@ -514,7 +515,16 @@ void PdfMarks::remove() {
     }
 }
 
+void PdfMarks::countTool(const char* tool) const {
+    if (file_ && !limit_) {
+        count_use("pdf_annotate", {{"tool", tool}});
+    }
+}
+
 void PdfMarks::mark(Kind kind, const std::vector<PdfAnnotations::Mark>& marks) {
+    countTool(kind == Kind::Highlight   ? "highlight"
+              : kind == Kind::Underline ? "underline"
+                                        : "strikethrough");
     change([kind, marks, color = static_cast<PdfColor>(color_)](PdfAnnotations& file) {
         std::vector<int> pages;
         pages.reserve(marks.size());
@@ -527,6 +537,7 @@ void PdfMarks::mark(Kind kind, const std::vector<PdfAnnotations::Mark>& marks) {
 }
 
 void PdfMarks::addNote(int page, PdfPoint center) {
+    countTool("note");
     endWriting();
     setTool(NoTool);
     change([this, page, center, color = static_cast<PdfColor>(color_)](PdfAnnotations& file) {
@@ -542,6 +553,7 @@ void PdfMarks::addNote(int page, PdfPoint center) {
 }
 
 void PdfMarks::addTextBox(int page, PdfPoint corner, float width) {
+    countTool("text");
     endWriting();
     setTool(NoTool);
     change([this, page, corner, width, size = size_,
@@ -581,6 +593,7 @@ void PdfMarks::showBox(std::uint32_t id, const QString& text, float size, float 
 }
 
 void PdfMarks::draw(int page, const std::vector<PdfPoint>& points) {
+    countTool("pen");
     change([page, points, width = width_,
             color = static_cast<PdfColor>(color_)](PdfAnnotations& file) {
         file.add_drawing(page, points, width, color);

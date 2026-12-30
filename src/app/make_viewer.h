@@ -11,7 +11,14 @@ namespace ord {
 
 class Viewer;
 
-// What shows a file that is no text, by its first bytes. Null if only its bytes can show.
-Viewer* make_viewer(const std::filesystem::path& file, std::string_view first, QObject* parent);
+struct MadeViewer {
+    Viewer* viewer = nullptr;
+    std::string_view kind; // as in the list of core/usage.h
+    std::string_view format;
+};
+
+// What shows a file that is no text, by its first bytes. The viewer is null if only its bytes can
+// show.
+MadeViewer make_viewer(const std::filesystem::path& file, std::string_view first, QObject* parent);
 
 } // namespace ord

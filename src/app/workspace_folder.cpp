@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Ord authors
 // SPDX-License-Identifier: Apache-2.0
 // The folder of a window: its sidebar, the tab for previews, and the actions on its files.
+#include "count_use.h"
 #include "desktop_actions.h"
 #include "editor_view.h"
 #include "file_chooser.h"
@@ -235,7 +236,7 @@ void Workspace::openRow(int row) {
 
 void Workspace::openRowAside(int row) {
     if (row >= 0 && row < folder_->count() && !folder_->isFolder(row)) {
-        openAside(folder_->fileAt(row));
+        countSplit("sidebar", [this, row] { openAside(folder_->fileAt(row)); });
         Q_EMIT editorWanted();
     }
 }

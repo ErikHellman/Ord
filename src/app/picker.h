@@ -93,6 +93,9 @@ public:
     // and otherwise a few good ones, which come last.
     std::function<std::vector<Entry>(const QString& query, bool only)> articles;
 
+    // The user closed it with this text, without a choice.
+    std::function<void(const QString& text)> left;
+
     // Replaces the entries that are `only_found`.
     void setFound(std::vector<Entry> entries);
 

@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: 2026 The Ord authors
 // SPDX-License-Identifier: Apache-2.0
 #include "application.h"
+
+#include "count_use.h"
 #include "instance.h"
 
 #include "core/large_text.h"
@@ -68,6 +70,7 @@ Session Application::startSession(const OpenRequest& request) {
             std::rotate(same, same + 1, session.windows.end()); // to the front
         } else {
             session.windows.push_back({.folder = folder->file});
+            count_use("folder_open");
         }
     } else if (request.new_window || session.windows.empty()) {
         session.windows.emplace_back();

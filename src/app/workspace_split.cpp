@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Ord authors
 // SPDX-License-Identifier: Apache-2.0
 // Two tabs next to each other, and the menu of a tab.
+#include "count_use.h"
 #include "desktop_actions.h"
 #include "editor_view.h"
 #include "settings.h"
@@ -110,6 +111,10 @@ void Workspace::split() {
     }
 }
 
+void Workspace::showTabAside(int index) {
+    countSplit("tab", [this, index] { showAside(index); });
+}
+
 void Workspace::showAside(int index) {
     if (index < 0 || index >= count()) {
         return;
@@ -177,14 +182,14 @@ void Workspace::dropOnSide(bool left) {
         return;
     }
     if (Document* const document = std::exchange(dropped_, nullptr)) {
-        showOn(document, left);
+        countSplit("drag", [&] { showOn(document, left); });
     }
 }
 
 void Workspace::openUrlsOnSide(const QList<QUrl>& urls, bool left) {
     openUrls(urls);
     if (document() != nullptr) {
-        showOn(document(), left);
+        countSplit("drag", [&] { showOn(document(), left); });
     }
 }
 
@@ -270,7 +275,7 @@ void Workspace::chooseForTab(int index) {
     const int tab = indexOf(menu_tab_);
     switch (static_cast<TabAction>(actions.at(index))) {
     case TabAction::Aside:
-        showAside(tab);
+        countSplit("tab", [this, tab] { showAside(tab); });
         break;
     case TabAction::Keep:
         keepTab(menu_tab_);

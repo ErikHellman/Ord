@@ -56,6 +56,7 @@ FocusScope {
     Connections {
         target: sidebar.workspace
         function onFolderSearchWanted(): void {
+            sidebar.workspace.countSidebarFind();
             sidebar.finding = true;
             if (find.item)
                 find.item.takeFocus();

@@ -37,6 +37,7 @@ add_library(ord_core STATIC
     language.cpp language.h
     lexer.cpp lexer.h
     markdown_edit.cpp markdown_edit.h
+    crash_guard.cpp crash_guard.h crash_report.cpp crash_report.h json_out.cpp json_out.h usage.cpp usage.h vaka.cpp vaka.h
     places.cpp places.h
     remote_host.cpp remote_host.h remote_path.cpp remote_path.h sftp.cpp sftp.h ssh_question.cpp
     ssh_question.h session.cpp session.h recovery.cpp recovery.h

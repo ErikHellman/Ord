@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "git_file.h"
 
+#include "count_use.h"
 #include "document.h"
 #include "git_runner.h"
 #include "repository.h"
@@ -245,6 +246,9 @@ void GitFile::revert(int change) {
         return;
     }
     const LineChange entry = changes_[static_cast<std::size_t>(change)];
+    count_use("git_change_revert", {{"kind", entry.begin == entry.end           ? "deleted"
+                                             : entry.old_begin == entry.old_end ? "added"
+                                                                                : "changed"}});
     const Text& text = document_->text();
     const Selection old = range_of(*base_, entry.old_begin, entry.old_end);
     const Selection now = range_of(text, entry.begin, entry.end);

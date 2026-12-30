@@ -23,6 +23,8 @@ Window {
     flags: frame.system ? Qt.Window : Qt.Window | Qt.FramelessWindowHint
 
     function open(number: int): void {
+        if (page !== number)
+            program.settingsPageShown(number);
         page = number;
         number === 1 ? shortcuts.takeFocus() : general.forceActiveFocus();
     }

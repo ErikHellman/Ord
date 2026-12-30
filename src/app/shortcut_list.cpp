@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "shortcut_list.h"
 
+#include "count_use.h"
 #include "settings.h"
 
 #include <QCoreApplication>
@@ -182,25 +183,39 @@ QVariantMap ShortcutList::check(int row, int key, int modifiers) const {
     return {{u"keys"_s, key_caps(wanted)}, {u"problem"_s, problem}, {u"question"_s, question}};
 }
 
+void ShortcutList::count(const char* change, const Command& command) {
+    count_use("shortcut_change", {{"kind", change}, {"command", command.name}});
+}
+
+void ShortcutList::recording(int row) const {
+    if (const Command* command = commandAt(row)) {
+        count_use("shortcut_record", {{"command", command->name}});
+    }
+}
+
 void ShortcutList::set(int row, int key, int modifiers) {
     if (const Command* command = commandAt(row)) {
+        count("set", *command);
         settings_.setKeys(*command, QList<int>{combined(key, modifiers)});
     }
 }
 
 void ShortcutList::clear(int row) {
     if (const Command* command = commandAt(row)) {
+        count("removed", *command);
         settings_.setKeys(*command, QList<int>{});
     }
 }
 
 void ShortcutList::restore(int row) {
     if (const Command* command = commandAt(row)) {
+        count("reset", *command);
         settings_.setKeys(*command, std::nullopt);
     }
 }
 
 void ShortcutList::restoreAll() {
+    count_use("shortcut_change", {{"kind", "reset_all"}});
     settings_.restoreAllKeys();
 }
 

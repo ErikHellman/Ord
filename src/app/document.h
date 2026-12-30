@@ -286,6 +286,7 @@ private:
     void updateIndentation();
     void readEditorConfig();
     void setFile(const std::filesystem::path& file);
+    void countOpen(std::uintmax_t bytes);
     void findPlace();
     void setPlace(std::size_t line, std::size_t column);
     // Runs `work` on the storage thread, and `then` with the result here, if this still exists.
@@ -305,7 +306,8 @@ private:
     Text saved_text_;
     TextFormat saved_format_;
     bool loaded_ = false;
-    bool waits_ = false;           // for openNow()
+    bool counts_ = true; // It opens because the user wants it, and not with the last session.
+    bool waits_ = false; // for openNow()
     bool waits_read_only_ = false; // with the viewer then
     bool leaves_ = false;
     bool modified_ = false;

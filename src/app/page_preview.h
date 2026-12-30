@@ -65,6 +65,7 @@ private:
     PagePictures pictures_;
     int remote_pictures_ = 0;
     bool blocked_ = false;
+    bool counted_diagram_ = false;
     bool asked_ = false;
     QString menu_link_; // where the menu opened
     std::set<std::int32_t> ticked_;

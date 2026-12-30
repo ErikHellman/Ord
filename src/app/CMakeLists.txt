@@ -39,6 +39,7 @@ qt_add_qml_module(ord
     SOURCES document_remote.cpp workspace_remote.cpp remotes.cpp remotes.h remote_log.cpp remote_log.h media_viewer.cpp media_viewer.h midi_viewer.cpp midi_viewer.h office_viewer.cpp office_viewer.h archive_viewer.cpp archive_viewer.h certificate_viewer.cpp certificate_viewer.h font_viewer.cpp font_viewer.h pdf_viewer.cpp pdf_viewer.h pdf_view.cpp pdf_view_marks.cpp pdf_view.h pdf_marks.cpp pdf_marks.h pdf_text_look.cpp pdf_text_look.h facts.h program_viewer.cpp program_viewer.h background.h make_viewer.cpp make_viewer.h
         desktop_settings.cpp desktop_settings.h document.cpp document.h document_format.cpp
         editor_accessible.cpp editor_accessible.h editor_speech.cpp spoken.cpp spoken.h editor_folding.cpp editor_git.cpp editor_input.cpp editor_paint.cpp editor_view.cpp editor_view.h
+        telemetry.cpp telemetry.h count_use.cpp count_use.h
         git_file.cpp git_file.h git_runner.cpp git_runner.h repository.cpp repository.h tree_watch.cpp tree_watch.h
         highlighter.cpp highlighter.h icon.cpp icon.h hex_view.cpp hex_view.h hex_viewer.cpp hex_viewer.h large_file.cpp large_file.h large_view.cpp large_view.h viewer.cpp viewer.h picker.cpp picker.h picture.cpp picture.h picture_viewer.cpp picture_viewer.h preview.cpp preview.h drawing_preview.cpp drawing_preview.h table_preview.cpp table_preview.h table_view.cpp table_view.h diagram_picture.cpp diagram_picture.h page_layout.cpp page_layout.h page_pictures.cpp page_pictures.h page_preview.cpp page_preview.h page_view.cpp page_view.h search.cpp search.h settings.cpp settings.h keymap.cpp keymap.h shortcut_list.cpp shortcut_list.h theme_swatch.cpp theme_swatch.h default_app_list.cpp default_app_list.h theme.cpp theme.h palettes.h
         workspace.cpp workspace_folder.cpp workspace_split.cpp side.h workspace.h file_icon.cpp file_icon.h folder_model.cpp folder_model.h
@@ -56,6 +57,11 @@ target_link_libraries(ord PRIVATE
     ord_core ord_options ord_wayland_protocols PkgConfig::StartupLibraries
     Qt6::DBus Qt6::Gui Qt6::GuiPrivate Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickPrivate Qt6::WaylandClientPrivate)
 
+if(ORD_VAKA_KEY)
+    target_sources(ord PRIVATE vaka_sender.cpp vaka_sender.h)
+    target_compile_definitions(ord PRIVATE ORD_VAKA_KEY="${ORD_VAKA_KEY}" ORD_PACKAGE="${ORD_PACKAGE}"
+        ORD_VAKA_ENDPOINT="${ORD_VAKA_ENDPOINT}" ORD_VAKA_ENVIRONMENT="${ORD_VAKA_ENVIRONMENT}")
+endif()
 if(ORD_BENCH_HOOKS)
     target_sources(ord PRIVATE bench_driver.cpp bench_driver.h script_driver.cpp script_driver.h)
     target_compile_definitions(ord PRIVATE ORD_BENCH_HOOKS)

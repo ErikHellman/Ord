@@ -131,7 +131,7 @@ Rectangle {
                     if (!pressed || closeHover.hovered)
                         return;
                     if (point.modifiers & Qt.AltModifier)
-                        strip.workspace.showAside(tab.index);
+                        strip.workspace.showTabAside(tab.index);
                     else
                         strip.workspace.select(tab.index);
                 }

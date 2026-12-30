@@ -265,6 +265,9 @@ void Picker::choose(int row, bool aside) {
 }
 
 void Picker::cancel() {
+    if (left) {
+        left(text_);
+    }
     if (std::exchange(changed_, false) && restore) {
         restore();
     }

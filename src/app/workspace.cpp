@@ -11,6 +11,7 @@
 #include "pdf_viewer.h"
 #include "preview.h"
 
+#include "count_use.h"
 #include "editor_view.h"
 #include "file_chooser.h"
 #include "settings.h"
@@ -1398,6 +1399,13 @@ void Workspace::openPicker(Picker::Mode mode) {
         break;
     }
     picker_.reset(new Picker(mode, hint, std::move(entries)));
+    if (mode == Picker::Mode::Everything && editor() != nullptr) {
+        picker_->left = [this](const QString& text) {
+            if (text.startsWith(u'?') && text.size() > 3) {
+                countHelpSearch(text.sliced(1), nullptr, 0);
+            }
+        };
+    }
     if (mode == Picker::Mode::Remote) {
         prepareRemotePicker();
     }
@@ -1440,7 +1448,12 @@ void Workspace::openPicker(Picker::Mode mode) {
                 }
                 found.push_back({.title = hit.article->title,
                                  .detail = tr("Help"),
-                                 .run = [this, id = hit.article->id] { Q_EMIT helpWanted(id); },
+                                 .run =
+                                     [this, article = hit.article, query,
+                                      position = static_cast<int>(found.size()) + 1] {
+                                         countHelpSearch(query, article, position);
+                                         Q_EMIT helpWanted(article->id);
+                                     },
                                  .article = true});
             }
             return found;
@@ -1514,12 +1527,14 @@ std::vector<Picker::Entry> Workspace::everything() {
     for (int i = 0; i < count(); ++i) {
         const Document* tab = documentAt(i);
         if (i != current_) {
-            entries.push_back(
-                {.title = tab->name(),
-                 .detail = tab->file().empty() ? tr("Tab") : folder(tab->path()),
-                 .document = true,
-                 .run = [this, tab = QPointer(tab)] { select(indexOf(tab)); },
-                 .run_aside = [this, tab = QPointer(tab)] { showAside(indexOf(tab)); }});
+            entries.push_back({.title = tab->name(),
+                               .detail = tab->file().empty() ? tr("Tab") : folder(tab->path()),
+                               .document = true,
+                               .run = [this, tab = QPointer(tab)] { select(indexOf(tab)); },
+                               .run_aside =
+                                   [this, tab = QPointer(tab)] {
+                                       countSplit("palette", [&] { showAside(indexOf(tab)); });
+                                   }});
         }
     }
     for (const QString& path : services_.settings.recentFiles()) {
@@ -1535,7 +1550,7 @@ std::vector<Picker::Entry> Workspace::everything() {
                                        if (is_folder) {
                                            openRecent(path);
                                        } else {
-                                           openAside(to_path(path));
+                                           countSplit("palette", [&] { openAside(to_path(path)); });
                                        }
                                    }});
         }
@@ -1559,13 +1574,15 @@ std::vector<Picker::Entry> Workspace::folderEntries() {
         if (!file.folder) {
             const QString path = QString::fromStdString(file.path);
             const qsizetype name = path.lastIndexOf(u'/') + 1;
-            entries.push_back(
-                {.title = path.sliced(name),
-                 .detail = path.first(std::max<qsizetype>(0, name - 1)),
-                 .document = true,
-                 .only_found = true,
-                 .run = [this, path = root + path] { openFile(to_path(path)); },
-                 .run_aside = [this, path = root + path] { openAside(to_path(path)); }});
+            entries.push_back({.title = path.sliced(name),
+                               .detail = path.first(std::max<qsizetype>(0, name - 1)),
+                               .document = true,
+                               .only_found = true,
+                               .run = [this, path = root + path] { openFile(to_path(path)); },
+                               .run_aside =
+                                   [this, path = root + path] {
+                                       countSplit("palette", [&] { openAside(to_path(path)); });
+                                   }});
         }
     }
     return entries;
@@ -1677,6 +1694,9 @@ void Workspace::run(CommandId command) {
     Settings& settings = services_.settings;
     Document* document = this->document();
     const auto nothing = [](bool) {};
+    if (command == CommandId::Find || command == CommandId::Replace) {
+        count_use("find_open", {{"replace", command == CommandId::Replace}});
+    }
     if (document != nullptr && document->viewer() != nullptr && document->viewer()->run(command)) {
         return;
     }
@@ -1691,6 +1711,7 @@ void Workspace::run(CommandId command) {
                                                              : Q_EMIT editorWanted();
         }
     }
+    countCommand(command);
     switch (command) {
     case CommandId::NewTab:
         newTab();
@@ -1741,7 +1762,7 @@ void Workspace::run(CommandId command) {
         Q_EMIT moveToNewWindow(current_);
         break;
     case CommandId::SplitEditor:
-        split();
+        countSplit("command", [this] { split(); });
         break;
     case CommandId::FocusLeft:
     case CommandId::FocusRight:
@@ -1757,7 +1778,7 @@ void Workspace::run(CommandId command) {
         break;
     case CommandId::MoveTabToOtherSide:
         if (!isSplit()) {
-            showOn(document, false);
+            countSplit("command", [this, document] { showOn(document, false); });
             break;
         }
         [[fallthrough]];
@@ -1918,6 +1939,59 @@ void Workspace::run(CommandId command) {
         break;
     case CommandId::FullScreen:
         Q_EMIT fullScreenWanted();
+        break;
+    }
+}
+
+void Workspace::countSidebarFind() {
+    count_use("sidebar_find_open");
+}
+
+void Workspace::countSplit(const char* source, const std::function<void()>& open) {
+    const bool before = isSplit();
+    open();
+    if (!before && isSplit()) {
+        count_use("split_open", {{"kind", "tabs"}, {"source", source}});
+    }
+}
+
+void Workspace::countHelpSearch(const QString& query, const HelpArticle* article, int position) {
+    HelpBook::instance().count(query, services_.settings.keymap(), "palette", article, position);
+}
+
+void Workspace::countCommand(CommandId command) {
+    const Document* const document = this->document();
+    switch (command) {
+    case CommandId::Palette:
+        if (picker_ == nullptr) {
+            count_use("palette_open", {{"kind", "palette"}});
+        }
+        break;
+    case CommandId::GoToLine:
+        count_use("palette_open", {{"kind", "go_to_line"}});
+        break;
+    case CommandId::PickLanguage:
+        if (picker_ == nullptr) {
+            count_use("palette_open", {{"kind", "language"}});
+        }
+        break;
+    case CommandId::Shortcuts:
+        if (picker_ == nullptr) {
+            count_use("screen_view", {{"screen", "Keyboard Shortcuts"}});
+        }
+        break;
+    case CommandId::PreviewToSide:
+        if (document != nullptr && !document->previewName().isEmpty() && !document->isRemote() &&
+            document->previewMode() != Document::Beside) {
+            count_use("split_open", {{"kind", "preview"}, {"source", "command"}});
+        }
+        break;
+    case CommandId::GitBlame:
+        if (git_ != nullptr) {
+            count_use("git_blame", {{"on", !git_->blameShown()}});
+        }
+        break;
+    default:
         break;
     }
 }

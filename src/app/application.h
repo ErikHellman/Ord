@@ -6,6 +6,7 @@
 #include "help.h"
 #include "settings.h"
 #include "storage.h"
+#include "telemetry.h"
 #include "theme.h"
 #include "workspace.h"
 
@@ -64,7 +65,10 @@ public:
     static EditorView* editorOf(const QQuickWindow* window);
 
     Storage& storage() { return storage_; }
+    Telemetry& telemetry() { return telemetry_; }
     Q_INVOKABLE void quit();
+    // For the counts. The first page counts with the window.
+    Q_INVOKABLE void settingsPageShown(int page);
     void showSettings();
     void showHelp(const QString& article);
     // Of the component, with the program and the desktop. It is gone when it closes.
@@ -106,6 +110,7 @@ private:
     Storage storage_;
     Git git_;
     Settings settings_;
+    Telemetry telemetry_;
     Theme theme_;
     PortalFileChooser chooser_;
     std::unique_ptr<QQmlComponent> component_;

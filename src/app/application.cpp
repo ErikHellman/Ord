@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "application.h"
 
+#include "count_use.h"
 #include "desktop_settings.h"
 #include "editor_view.h"
 #include "window_frame.h"
@@ -24,7 +25,8 @@ namespace ord {
 using namespace Qt::StringLiterals;
 
 Application::Application(DesktopSettings& desktop)
-    : desktop_(desktop), settings_(Settings::userFile()), theme_(desktop.isDark()) {
+    : desktop_(desktop), settings_(Settings::userFile()), telemetry_(settings_, Telemetry::setup()),
+      theme_(desktop.isDark()) {
     connect(&desktop_, &DesktopSettings::changed, this, &Application::updateTheme);
     connect(&settings_, &Settings::changed, this, &Application::updateTheme);
     storage_.whenRemote([this](Remotes& remotes) {
@@ -191,6 +193,9 @@ void Application::openFolder(const std::filesystem::path& folder, Workspace* fro
             front_ = window.window.get();
             return;
         }
+    }
+    if (!place) {
+        count_use("folder_open");
     }
     if (from != nullptr && from->folder() == nullptr && from->count() == 1 &&
         from->document()->unused()) {
@@ -399,7 +404,16 @@ QQuickWindow* Application::makeWindow(const QString& file, std::unique_ptr<QQuic
     return window.get();
 }
 
+void Application::settingsPageShown(int page) {
+    if (page == 1) {
+        count_use("screen_view", {{"screen", "Settings Shortcuts"}});
+    }
+}
+
 void Application::showSettings() {
+    if (settings_window_ == nullptr) {
+        count_use("screen_view", {{"screen", "Settings"}});
+    }
     makeWindow(u"SettingsWindow.qml"_s, settings_window_);
 }
 
@@ -408,14 +422,24 @@ void Application::showHelp(const QString& article) {
         help_ = std::make_unique<Help>(settings_);
         // In the window that had the keyboard last
         connect(help_.get(), &Help::commandWanted, this, [this](CommandId id) {
-            if (Workspace* const workspace = workspaceOf(front_)) {
+            Workspace* const workspace = workspaceOf(front_);
+            const auto command = std::ranges::find(commands(), id, &Command::id);
+            count_use("help_command", {{"command", command->name}, {"ran", workspace != nullptr}});
+            if (workspace != nullptr) {
                 front_->requestActivate();
                 workspace->run(id);
             }
         });
     }
     help_->open(article);
-    makeWindow(u"HelpWindow.qml"_s, help_window_);
+    if (help_window_ != nullptr) {
+        makeWindow(u"HelpWindow.qml"_s, help_window_);
+        return;
+    }
+    count_use("screen_view", {{"screen", "Help"}});
+    if (const QQuickWindow* const window = makeWindow(u"HelpWindow.qml"_s, help_window_)) {
+        connect(window, &QObject::destroyed, help_.get(), &Help::endSearch);
+    }
 }
 
 bool Application::eventFilter(QObject* object, QEvent* event) {

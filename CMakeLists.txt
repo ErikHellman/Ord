@@ -6,6 +6,12 @@ project(ord VERSION 0.5.0 LANGUAGES C CXX DESCRIPTION "A beautiful and fast text
 option(ORD_WERROR "Treat warnings as errors" ON)
 option(ORD_BENCH_HOOKS "Build the benchmark driver into ord (inactive unless ORD_BENCH is set)" ON)
 option(ORD_FUZZ "Build the fuzz tests (Clang only)" OFF)
+# Only the packages of the project have a key, so that they can send crash reports and usage counts.
+# A build without it has no code for that. See docs/privacy.md.
+set(ORD_VAKA_KEY "" CACHE STRING "The key for Vaka, or empty")
+set(ORD_VAKA_ENDPOINT "https://vaka.hellman.cloud" CACHE STRING "The server of Vaka")
+set(ORD_VAKA_ENVIRONMENT "development" CACHE STRING "production, development or debug")
+set(ORD_PACKAGE "other" CACHE STRING "arch, fedora or ubuntu for a package")
 set(ORD_SANITIZE "" CACHE STRING "Value for -fsanitize=, for example address,undefined")
 
 set(CMAKE_CXX_STANDARD 26)
