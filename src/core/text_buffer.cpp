@@ -7,25 +7,110 @@
 
 namespace ord {
 
+std::size_t moved(std::size_t offset, const Change& change) {
+    if (offset <= change.offset) {
+        return offset;
+    }
+    if (offset < change.offset + change.removed) {
+        return change.offset + change.inserted;
+    }
+    return offset - change.removed + change.inserted;
+}
+
 void TextBuffer::replace(std::size_t offset, std::size_t count, std::string_view with) {
     offset = std::min(offset, text_.size());
     count = std::min(count, text_.size() - offset);
-    if (count == 0 && with.empty()) {
-        return;
+    const Edit single{.offset = offset, .removed = count, .inserted = with};
+    edit({&single, 1});
+}
+
+Change TextBuffer::edit(std::span<const Edit> edits, Selections before) {
+    const bool nothing = std::ranges::all_of(
+        edits, [](const Edit& edit) { return edit.removed == 0 && edit.inserted.empty(); });
+    if (nothing) {
+        return {};
     }
+    const bool merge = continues_step(edits);
 
-    const Text before = text_;
-    auto [left, rest] = detail::split(text_.root_, offset);
-    const detail::Tree right = detail::split(rest, count).right;
-    text_ = Text(detail::concat(append(std::move(left), with), right));
-
-    const Change change{.offset = offset, .removed = count, .inserted = with.size()};
+    const Text old = text_;
+    detail::Tree done; // the new text before `rest`
+    detail::Tree rest = text_.root_;
+    std::size_t rest_offset = 0; // of `rest` in the old text
+    Selections after;
+    std::size_t inserted = 0;
+    for (const Edit& edit : edits) {
+        auto [unchanged, tail] = detail::split(rest, edit.offset - rest_offset);
+        done = append(detail::concat(done, unchanged), edit.inserted);
+        rest = detail::split(tail, edit.removed).right;
+        rest_offset = edit.offset + edit.removed;
+        inserted += edit.inserted.size();
+        const std::size_t end = done ? done->bytes : 0;
+        after.push_back({.anchor = end, .caret = end});
+    }
+    const std::size_t start = edits.front().offset;
+    const Change change{.offset = start,
+                        .removed = rest_offset - start,
+                        .inserted = (done ? done->bytes : 0) - start};
+    text_ = Text(detail::concat(done, rest));
     steps_.resize(done_);
-    if (!merge(change, with)) {
-        steps_.push_back({.before = before, .after = text_, .change = change});
+
+    if (merge) {
+        // The change that has the effect of the step so far, and then of this edit.
+        Step& last = steps_.back();
+        const Change first = last.change;
+        const std::size_t offset = std::min(first.offset, change.offset);
+        const std::size_t end =
+            std::max(first.offset + first.inserted, change.offset + change.removed);
+        last.change = {.offset = offset,
+                       .removed = end - first.inserted + first.removed - offset,
+                       .inserted = end - change.removed + change.inserted - offset};
+        last.after = text_;
+        last.selections_after = std::move(after);
+    } else {
+        steps_.push_back({.before = old,
+                          .after = text_,
+                          .change = change,
+                          .selections_before = std::move(before),
+                          .selections_after = std::move(after)});
         done_ = steps_.size();
     }
     sealed_ = false;
+    inserting_ = inserted > 0;
+    return change;
+}
+
+// Typing goes on where the last insertion ended. Deletes go on at the place of the last delete.
+bool TextBuffer::continues_step(std::span<const Edit> edits) const {
+    if (sealed_ || done_ == 0 || steps_[done_ - 1].selections_after.size() != edits.size()) {
+        return false;
+    }
+    const Selections& places = steps_[done_ - 1].selections_after;
+    const auto all = [&](auto condition) {
+        for (std::size_t i = 0; i < edits.size(); ++i) {
+            if (!condition(edits[i], places[i].caret)) {
+                return false;
+            }
+        }
+        return true;
+    };
+    if (inserting_) {
+        return all([](const Edit& edit, std::size_t place) {
+            return edit.removed == 0 && edit.offset == place && !edit.inserted.contains('\n');
+        });
+    }
+    return all([](const Edit& edit, std::size_t place) {
+               return edit.inserted.empty() && edit.offset + edit.removed == place;
+           }) ||
+           all([](const Edit& edit, std::size_t place) {
+               return edit.inserted.empty() && edit.offset == place;
+           });
+}
+
+void TextBuffer::set_selections_after(Selections after) {
+    if (done_ > 0) {
+        steps_[done_ - 1].selections_after = std::move(after);
+        sealed_ = true;
+    }
 }
 
 detail::Tree TextBuffer::append(detail::Tree tree, std::string_view content) {
@@ -62,47 +147,27 @@ detail::Tree TextBuffer::append(detail::Tree tree, std::string_view content) {
     return tree;
 }
 
-bool TextBuffer::merge(const Change& change, std::string_view content) {
-    if (sealed_ || done_ == 0) {
-        return false;
-    }
-    Step& last = steps_.back();
-    Change& total = last.change;
-    const bool typing = change.removed == 0 && total.inserted > 0 &&
-                        change.offset == total.offset + total.inserted && !content.contains('\n');
-    const bool only_erased = change.inserted == 0 && total.inserted == 0;
-    const bool backspace = only_erased && change.offset + change.removed == total.offset;
-    const bool forward_delete = only_erased && change.offset == total.offset;
-    if (!typing && !backspace && !forward_delete) {
-        return false;
-    }
-    total.offset = std::min(total.offset, change.offset);
-    total.removed += change.removed;
-    total.inserted += change.inserted;
-    last.after = text_;
-    return true;
-}
-
-std::optional<Change> TextBuffer::undo() {
+std::optional<TextBuffer::Restored> TextBuffer::undo() {
     if (!can_undo()) {
         return std::nullopt;
     }
     const Step& step = steps_[--done_];
     text_ = step.before;
     sealed_ = true;
-    return Change{.offset = step.change.offset,
-                  .removed = step.change.inserted,
-                  .inserted = step.change.removed};
+    return Restored{.change = {.offset = step.change.offset,
+                               .removed = step.change.inserted,
+                               .inserted = step.change.removed},
+                    .selections = step.selections_before};
 }
 
-std::optional<Change> TextBuffer::redo() {
+std::optional<TextBuffer::Restored> TextBuffer::redo() {
     if (!can_redo()) {
         return std::nullopt;
     }
     const Step& step = steps_[done_++];
     text_ = step.after;
     sealed_ = true;
-    return step.change;
+    return Restored{.change = step.change, .selections = step.selections_after};
 }
 
 } // namespace ord

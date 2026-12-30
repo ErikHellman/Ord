@@ -7,10 +7,15 @@ add_executable(ord_core_tests encoding_test.cpp file_test.cpp recovery_test.cpp 
 target_link_libraries(ord_core_tests PRIVATE ord_core ord_options GTest::gtest_main)
 gtest_discover_tests(ord_core_tests)
 
-# The editor view without QML, on the offscreen platform.
-qt_add_executable(ord_view_tests desktop_settings_test.cpp editor_view_test.cpp
-    ${PROJECT_SOURCE_DIR}/src/app/desktop_settings.cpp ${PROJECT_SOURCE_DIR}/src/app/desktop_settings.h
-    ${PROJECT_SOURCE_DIR}/src/app/editor_view.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_view.h
+# The parts of the window without QML, on the offscreen platform.
+set(app_sources desktop_settings document editor_view storage text_layouts)
+list(TRANSFORM app_sources PREPEND ${PROJECT_SOURCE_DIR}/src/app/)
+set(app_headers ${app_sources})
+list(TRANSFORM app_sources APPEND .cpp)
+list(TRANSFORM app_headers APPEND .h)
+qt_add_executable(ord_view_tests desktop_settings_test.cpp document_test.cpp editor_view_test.cpp
+    ${app_sources} ${app_headers}
+    ${PROJECT_SOURCE_DIR}/src/app/editor_input.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_paint.cpp
     ${PROJECT_SOURCE_DIR}/src/app/startup_trace.cpp)
 target_include_directories(ord_view_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
 target_link_libraries(ord_view_tests PRIVATE ord_core ord_options GTest::gtest Qt6::DBus Qt6::Quick)

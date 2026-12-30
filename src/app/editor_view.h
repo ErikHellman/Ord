@@ -2,54 +2,73 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
-#include "core/file.h"
-#include "core/text_buffer.h"
+#include "document.h"
+#include "text_layouts.h"
 
 #include <QColor>
 #include <QFont>
+#include <QPointer>
 #include <QQuickItem>
-#include <QTextLayout>
 #include <QTimer>
 #include <QVariantAnimation>
 #include <qqmlregistration.h>
 
 #include <atomic>
-#include <future>
-#include <map>
 #include <memory>
-#include <thread>
 
 namespace ord {
 
-using LoadedFile = std::expected<Text, std::error_code>;
-
-// Shows and edits one document. Only the visible lines are converted to UTF-16,
-// laid out and given to the scene graph. Lines do not wrap.
+// Shows and edits one document. Only the visible lines are converted to UTF-16, laid out and
+// given to the scene graph.
+//
+// The scroll position is the first visible block and the part of it that is hidden, not a
+// height from the start of the text. So wrapped lines need no layout until they are visible.
 class EditorView : public QQuickItem {
     Q_OBJECT
     QML_ELEMENT
+    Q_PROPERTY(ord::Document* document READ document WRITE setDocument NOTIFY documentChanged FINAL)
     Q_PROPERTY(QFont font READ font WRITE setFont NOTIFY fontChanged FINAL)
-    Q_PROPERTY(QColor textColor MEMBER text_color_ WRITE setTextColor NOTIFY colorsChanged FINAL)
-    Q_PROPERTY(QColor caretColor MEMBER caret_color_ WRITE setCaretColor NOTIFY colorsChanged FINAL)
-    Q_PROPERTY(QColor selectionColor MEMBER selection_color_ WRITE setSelectionColor NOTIFY
-                   colorsChanged FINAL)
-    Q_PROPERTY(QString error READ error NOTIFY errorChanged FINAL)
+    Q_PROPERTY(bool wrap READ wrap WRITE setWrap NOTIFY wrapChanged FINAL)
+    Q_PROPERTY(
+        bool lineNumbers READ lineNumbers WRITE setLineNumbers NOTIFY lineNumbersChanged FINAL)
+    Q_PROPERTY(double bottomInset MEMBER bottom_inset_ WRITE setBottomInset NOTIFY
+                   bottomInsetChanged FINAL)
+    Q_PROPERTY(QColor textColor MEMBER text_color_ NOTIFY colorsChanged FINAL)
+    Q_PROPERTY(QColor caretColor MEMBER caret_color_ NOTIFY colorsChanged FINAL)
+    Q_PROPERTY(QColor selectionColor MEMBER selection_color_ NOTIFY colorsChanged FINAL)
+    Q_PROPERTY(QColor currentLineColor MEMBER current_line_color_ NOTIFY colorsChanged FINAL)
+    Q_PROPERTY(QColor gutterColor MEMBER gutter_color_ NOTIFY colorsChanged FINAL)
+    // For a scroll bar: the line at the top and the visible lines, as parts of all lines.
+    Q_PROPERTY(double scrollPosition READ scrollPosition NOTIFY scrolled FINAL)
+    Q_PROPERTY(double visiblePart READ visiblePart NOTIFY scrolled FINAL)
 
 public:
     explicit EditorView(QQuickItem* parent = nullptr);
+    ~EditorView() override;
 
-    // Shows the file when it is loaded. Waits a moment for it, so that a small file
-    // is in the first frame.
-    void open(std::future<LoadedFile> file);
+    Document* document() const { return document_; }
+    void setDocument(Document* document);
+    // Shows a text in a document of its own. For tests.
     void setText(Text text);
 
-    const TextBuffer& buffer() const { return buffer_; }
-    std::size_t caret() const { return caret_; }
-    std::size_t anchor() const { return anchor_; }
+    const TextBuffer& buffer() const { return document_->buffer(); }
+    const Text& text() const { return layouts_.text(); }
+
+    // The main caret. The other ones are only in selections().
+    std::size_t caret() const { return carets_[primary_].caret; }
+    std::size_t anchor() const { return carets_[primary_].anchor; }
+    Selections selections() const;
     void setCaret(std::size_t offset, bool select = false);
-    double scrollY() const { return scroll_y_; }
+    void setSelections(const Selections& selections, std::size_t primary);
+
+    double scrollY() const; // exact if no line wraps
     void scrollTo(double x, double y);
-    double lineHeight() const { return line_height_; }
+    void scrollBy(double dx, double dy);
+    Q_INVOKABLE void scrollToPart(double position);
+    double scrollPosition() const;
+    double visiblePart() const;
+    double lineHeight() const { return layouts_.rowHeight(); }
+    double textLeft() const { return gutter_width_; }
 
     // Number of the last edit, and of the last edit that is in the scene graph. The
     // second one is written by the render thread. 0 means no document yet.
@@ -58,17 +77,23 @@ public:
 
     QFont font() const { return font_; }
     void setFont(const QFont& font);
-    void setTextColor(const QColor& color);
-    void setCaretColor(const QColor& color);
-    void setSelectionColor(const QColor& color);
-    QString error() const { return error_; }
+    bool wrap() const { return wrap_; }
+    void setWrap(bool wrap);
+    bool lineNumbers() const { return line_numbers_; }
+    void setLineNumbers(bool shown);
+    void setBottomInset(double inset);
 
     QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
 
 Q_SIGNALS:
+    void documentChanged();
     void fontChanged();
+    void wrapChanged();
+    void lineNumbersChanged();
+    void bottomInsetChanged();
     void colorsChanged();
-    void errorChanged();
+    void scrolled();
+    void selectionChanged();
 
 protected:
     void componentComplete() override;
@@ -82,86 +107,117 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void mouseUngrabEvent() override;
     void wheelEvent(QWheelEvent* event) override;
     void focusInEvent(QFocusEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;
 
 private:
-    struct Line {
-        std::unique_ptr<QTextLayout> layout;
-        std::uint64_t id = 0; // unique for each layout, to find its scene graph node
+    struct Caret : Selection {
+        double wanted_x = -1; // kept by up and down, or -1
+        // At the end of a wrapped row, and not at the start of the next one.
+        bool row_end = false;
     };
-    struct Selection {
+    struct Place {
+        std::size_t offset = 0;
+        bool row_end = false;
+    };
+    struct RowId {
+        BlockId block;
+        int row = 0;
+        bool operator==(const RowId&) const = default;
+    };
+    struct TextRange {
         std::size_t begin;
         std::size_t end;
     };
-    enum class Unit : std::uint8_t { Character, Word };
+    enum class Unit : std::uint8_t { Character, Word, Line };
 
-    void show(const LoadedFile& file);
+    // Document
+    void load();
+    void storeState() const;
+    void restoreState();
+    void showTop(std::size_t offset, double hidden);
+    void documentEdited(const Text& old, const Change& change);
     void updateMetrics();
-    void dropLayouts();
+    void updateWidths();
 
-    // Lines and positions. A column is a UTF-16 index in a line.
-    std::string lineBytes(std::size_t line) const;
-    const Line& layoutOf(std::size_t line) const;
-    int columnOf(std::size_t line, std::size_t offset) const;
-    std::size_t offsetOf(std::size_t line, int column) const;
-    std::size_t offsetAt(QPointF point) const;
+    // Places. All coordinates are in the item.
+    RowId rowOf(const Caret& caret) const;
+    std::optional<RowId> rowFrom(RowId row, std::ptrdiff_t rows) const;
+    Place placeAt(QPointF point) const;
+    Place placeInRow(RowId row, double x) const;
+    double xOf(const Caret& caret) const; // in the text, without the scroll position
+    // The top of a block, or nothing if it is far outside of the view.
+    std::optional<double> topOf(BlockId id) const;
+    std::optional<QRectF> caretRect(const Caret& caret) const; // without the glide
+    QPointF caretPoint() const;
     std::size_t step(std::size_t from, bool forward, Unit unit) const;
-    QRectF caretRect() const; // in item coordinates, without the glide
-    std::pair<std::size_t, std::size_t> visibleLines() const;
+    TextRange unitAt(std::size_t offset, Unit unit) const;
 
-    Selection selection() const;
-    void selectWordAt(std::size_t offset);
-    void moveCaret(std::size_t offset, bool select);
-    void moveVertically(std::ptrdiff_t lines, bool select);
-    void replaceSelection(std::string_view with);
+    // Carets
+    void normalizeCarets();
+    template <typename Target>
+    void moveCarets(bool select, Target target);
+    void moveVertically(std::ptrdiff_t rows, bool select);
+    void caretsMoved(QPointF before);
+    void replaceSelections(std::string_view with);
     void erase(bool forward, Unit unit);
-    // Updates caret and layouts after `change` was made to `old`.
-    void edited(const Text& old, const Change& change, QPointF caret_before);
-    void caretMoved(QPointF before);
+    void copy(bool cut);
+    void paste(const QString& content);
+    void restore(bool redo);
+    void offerPrimarySelection() const;
+    void dragTo(QPointF point);
     void restartBlink();
     void ensureCaretVisible();
-    double maxScrollY() const;
+    void moveTop(double dy);
+    void commitComposition();
+    void scrollChanged();
     bool handleShortcut(QKeyEvent* event);
     bool handleMotion(QKeyEvent* event);
 
-    TextBuffer buffer_;
-    std::size_t caret_ = 0;
-    std::size_t anchor_ = 0;
-    double wanted_x_ = -1; // column kept by up and down, or -1
+    QPointer<Document> document_;
+    std::unique_ptr<Document> own_document_; // of setText()
+    TextLayouts layouts_;
+    std::vector<Caret> carets_{Caret{}}; // ascending, without overlap, never empty
+    std::size_t primary_ = 0;
     std::uint64_t revision_ = 0;
     std::atomic<std::uint64_t> drawn_revision_ = 0;
-
-    mutable std::map<std::size_t, Line> lines_; // layouts of lines near the view
-    mutable std::uint64_t next_line_id_ = 1;
 
     QFont font_;
     QColor text_color_ = Qt::black;
     QColor caret_color_ = Qt::black;
     QColor selection_color_ = Qt::lightGray;
-    double line_height_ = 20;
-    double baseline_ = 15;
+    QColor current_line_color_ = Qt::transparent;
+    QColor gutter_color_ = Qt::gray;
+    bool wrap_ = false;
+    bool line_numbers_ = false;
+    double bottom_inset_ = 0;
+    double gutter_width_ = 0;
+    int gutter_digits_ = 0;
+
+    BlockId top_;           // the first visible block
+    double top_hidden_ = 0; // height of its part above the view
+    double top_canvas_ = 0; // its place in the scene graph, which stays while it scrolls
     double scroll_x_ = 0;
-    double scroll_y_ = 0;
 
     QString preedit_;
     int preedit_caret_ = 0;
-    QList<QTextLayout::FormatRange> preedit_formats_;
 
     QVariantAnimation caret_glide_; // from the old caret position (as an offset) to 0
-    QVariantAnimation wheel_glide_;
+    QVariantAnimation line_glide_;  // the same for the highlight of the current line
+    QVariantAnimation wheel_glide_; // the height that is scrolled so far
+    double wheel_done_ = 0;
     double wheel_target_ = 0;
-    QTimer blink_;
-    int blinks_left_ = 0;
-    bool caret_on_ = true;
+    QVariantAnimation blink_;
 
-    QPointF last_double_click_;
+    // While a mouse button is held
+    Unit drag_unit_ = Unit::Character;
+    std::optional<TextRange> drag_origin_;
+    QPointF drag_point_;
+    QTimer drag_scroll_;
+    QPointF last_double_click_{-100, -100};
     qulonglong last_double_click_time_ = 0;
-
-    QString error_;
-    std::future<LoadedFile> file_;
-    std::jthread waiter_; // waits for a file that takes long to load
 };
 
 } // namespace ord

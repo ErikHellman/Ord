@@ -2,524 +2,219 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "editor_view.h"
 
-#include "core/utf8.h"
-#include "startup_trace.h"
-
-#include <QClipboard>
-#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QQuickWindow>
-#include <QSGRectangleNode>
-#include <QSGTextNode>
 #include <QStyleHints>
 
 #include <algorithm>
-#include <chrono>
 #include <cmath>
-#include <unordered_map>
 
 namespace ord {
 namespace {
 
-using namespace std::chrono_literals;
-
-constexpr auto first_frame_wait = 40ms;
 constexpr int caret_glide_ms = 90;
+constexpr int line_glide_ms = 160;
 constexpr int wheel_glide_ms = 120;
-constexpr double caret_width = 2;
+constexpr int blink_ms = 1100;
 constexpr int blink_count = 10; // then the caret stays on and the window is idle
-constexpr double lines_per_wheel_step = 3;
-constexpr int cached_lines = 32; // on each side of the visible ones
-
-// A longer line shows only its first part. Phase 0 has no layout of partial lines.
-constexpr std::size_t max_line_bytes = 16'384;
-
-// Lines are placed relative to an origin near the view, because the scene graph
-// uses 32-bit floats, which are not exact enough for a million lines.
-constexpr std::size_t origin_step = 4096;
-
-struct LineNode {
-    QSGTransformNode* transform;
-    bool visible;
-};
-
-class ViewNode : public QSGNode {
-public:
-    ViewNode() {
-        appendChildNode(&selection);
-        appendChildNode(&text);
-        for (QSGNode* node : std::initializer_list<QSGNode*>{&selection, &text}) {
-            node->setFlag(OwnedByParent, false);
-        }
-    }
-
-    QSGNode selection;
-    QSGTransformNode text; // holds the scroll position
-    std::unordered_map<std::uint64_t, LineNode> lines;
-    QSGRectangleNode* caret = nullptr;
-
-    std::size_t origin = 0;
-    QColor text_color;
-};
-
-QMatrix4x4 translation(double x, double y) {
-    QMatrix4x4 matrix;
-    matrix.translate(static_cast<float>(x), static_cast<float>(y));
-    return matrix;
-}
-
-QString to_qstring(std::string_view bytes) {
-    return QString::fromStdU16String(utf8::to_utf16(bytes));
-}
-
-bool is_printable(const QString& text) {
-    return !text.isEmpty() && (text.at(0).isPrint() || text.at(0).isSurrogate());
-}
+constexpr double weakest_caret = 0.25;
+constexpr double caret_width = 2;
+constexpr int fewest_gutter_digits = 3;
+constexpr double empty_rows_at_end = 2;
+constexpr double jump_height = 20'000; // a longer way is not laid out line by line
 
 } // namespace
 
-EditorView::EditorView(QQuickItem* parent) : QQuickItem(parent) {
+EditorView::EditorView(QQuickItem* parent)
+    : QQuickItem(parent), own_document_(std::make_unique<Document>()) {
     setFlag(ItemHasContents);
     setFlag(ItemAcceptsInputMethod);
     setFlag(ItemClipsChildrenToShape);
     setClip(true);
-    setAcceptedMouseButtons(Qt::LeftButton);
+    setAcceptedMouseButtons(Qt::LeftButton | Qt::MiddleButton);
     setCursor(Qt::IBeamCursor);
     font_.setFamily(QStringLiteral("monospace"));
     font_.setPixelSize(15);
 
-    caret_glide_.setDuration(caret_glide_ms);
-    caret_glide_.setEasingCurve(QEasingCurve::OutCubic);
-    caret_glide_.setEndValue(QPointF());
-    connect(&caret_glide_, &QVariantAnimation::valueChanged, this, &QQuickItem::update);
-
+    for (auto [glide, duration] :
+         {std::pair(&caret_glide_, caret_glide_ms), std::pair(&line_glide_, line_glide_ms)}) {
+        glide->setDuration(duration);
+        glide->setEasingCurve(QEasingCurve::OutCubic);
+        glide->setEndValue(QPointF());
+        connect(glide, &QVariantAnimation::valueChanged, this, &QQuickItem::update);
+    }
     wheel_glide_.setDuration(wheel_glide_ms);
     wheel_glide_.setEasingCurve(QEasingCurve::OutCubic);
-    connect(&wheel_glide_, &QVariantAnimation::valueChanged, this,
-            [this](const QVariant& value) { scrollTo(scroll_x_, value.toDouble()); });
-
-    connect(&blink_, &QTimer::timeout, this, [this] {
-        caret_on_ = !caret_on_;
-        if (caret_on_ && --blinks_left_ <= 0) {
-            blink_.stop();
-        }
-        update();
+    connect(&wheel_glide_, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+        const double step = value.toDouble() - wheel_done_;
+        wheel_done_ = value.toDouble();
+        scrollBy(0, step);
     });
+
+    blink_.setDuration(blink_ms);
+    blink_.setLoopCount(blink_count);
+    blink_.setKeyValues(
+        {{0, 1.0}, {0.4, 1.0}, {0.55, weakest_caret}, {0.85, weakest_caret}, {1, 1.0}});
+    connect(&blink_, &QVariantAnimation::valueChanged, this, &QQuickItem::update);
+
+    drag_scroll_.setInterval(16);
+    connect(&drag_scroll_, &QTimer::timeout, this, [this] {
+        const double above = std::min(0.0, drag_point_.y());
+        const double below = std::max(0.0, drag_point_.y() - height());
+        scrollBy(0, (above + below) / 4);
+        dragTo(drag_point_);
+    });
+    connect(this, &EditorView::colorsChanged, this, &QQuickItem::update);
+    setDocument(nullptr);
+}
+
+EditorView::~EditorView() {
+    if (document_ != nullptr) {
+        document_->disconnect(this);
+    }
 }
 
 // ---------------------------------------------------------------- document
 
-void EditorView::open(std::future<LoadedFile> file) {
-    file_ = std::move(file);
-    if (file_.wait_for(first_frame_wait) == std::future_status::ready) {
-        show(file_.get());
+void EditorView::setDocument(Document* document) {
+    if (document == nullptr) {
+        document = own_document_.get();
+    }
+    if (document == document_) {
         return;
     }
-    // The destructor joins this thread, so `this` stays valid in it.
-    waiter_ = std::jthread([this] {
-        file_.wait();
-        QMetaObject::invokeMethod(this, [this] { show(file_.get()); }, Qt::QueuedConnection);
-    });
-}
-
-void EditorView::show(const LoadedFile& file) {
-    trace::mark("file_shown");
-    if (file) {
-        setText(*file);
-    } else {
-        error_ = QString::fromLocal8Bit(file.error().message());
-        Q_EMIT errorChanged();
-        setText({});
+    if (document_ != nullptr) {
+        storeState();
+        document_->disconnect(this);
     }
+    commitComposition();
+    document_ = document;
+    connect(document, &Document::loadedChanged, this, &EditorView::load);
+    connect(document, &Document::edited, this, &EditorView::documentEdited);
+    connect(document, &Document::selectionsRestored, this, [this](const Selections& selections) {
+        if (!selections.empty()) {
+            carets_.clear();
+            for (const Selection& selection : selections) {
+                carets_.push_back(Caret{selection});
+            }
+            primary_ = carets_.size() - 1;
+        }
+    });
+    connect(document, &QObject::destroyed, this, [this] { setDocument(nullptr); });
+    load();
+    Q_EMIT documentChanged();
 }
 
 void EditorView::setText(Text text) {
-    buffer_ = TextBuffer(std::move(text));
-    caret_ = 0;
-    anchor_ = 0;
-    scroll_x_ = 0;
-    scroll_y_ = 0;
-    ++revision_;
-    dropLayouts();
-    restartBlink();
+    auto document = std::make_unique<Document>();
+    document->create(std::move(text));
+    setDocument(document.get());
+    own_document_ = std::move(document);
 }
 
-void EditorView::replaceSelection(std::string_view with) {
-    const QPointF before = caretRect().topLeft();
-    const auto [begin, end] = selection();
-    const Text old = buffer_.snapshot();
-    buffer_.replace(begin, end - begin, with);
-    edited(old, {.offset = begin, .removed = end - begin, .inserted = with.size()}, before);
-}
-
-void EditorView::edited(const Text& old, const Change& change, QPointF caret_before) {
-    caret_ = change.offset + change.inserted;
-    anchor_ = caret_;
-    wanted_x_ = -1;
-    ++revision_;
-
-    // Keep the layouts of all other lines, so that a key press lays out one line.
-    const std::size_t first = old.line_of(change.offset);
-    const std::size_t old_last = old.line_of(change.offset + change.removed);
-    const std::size_t new_last = buffer_.text().line_of(caret_);
-    std::map<std::size_t, Line> kept;
-    for (auto& [number, line] : lines_) {
-        if (number < first) {
-            kept.emplace(number, std::move(line));
-        } else if (number > old_last) {
-            kept.emplace(number - old_last + new_last, std::move(line));
-        }
-    }
-    lines_ = std::move(kept);
-    ensureCaretVisible();
-    caretMoved(caret_before);
-}
-
-void EditorView::erase(bool forward, Unit unit) {
-    if (caret_ == anchor_) {
-        anchor_ = step(caret_, forward, unit);
-        if (anchor_ == caret_) {
-            return;
-        }
-    }
-    replaceSelection({});
-}
-
-// ---------------------------------------------------------------- lines and positions
-
-void EditorView::updateMetrics() {
-    const double ratio = window() != nullptr ? window()->effectiveDevicePixelRatio() : 1;
-    const auto snap = [ratio](double value) { return std::round(value * ratio) / ratio; };
-    const QFontMetricsF metrics(font_);
-    line_height_ = snap((metrics.ascent() + metrics.descent()) * 1.3);
-    baseline_ =
-        snap(((line_height_ - metrics.ascent() - metrics.descent()) / 2) + metrics.ascent());
-    dropLayouts();
-}
-
-void EditorView::dropLayouts() {
-    lines_.clear();
-    update();
-}
-
-std::string EditorView::lineBytes(std::size_t line) const {
-    const Text& text = buffer_.text();
-    const std::size_t start = text.line_start(line);
-    return text.substr(start, std::min(text.line_end(line) - start, max_line_bytes));
-}
-
-const EditorView::Line& EditorView::layoutOf(std::size_t line) const {
-    Line& entry = lines_[line];
-    if (entry.layout) {
-        return entry;
-    }
-    entry.id = next_line_id_++;
-    entry.layout = std::make_unique<QTextLayout>(to_qstring(lineBytes(line)), font_);
-    if (!preedit_.isEmpty() && line == buffer_.text().line_of(caret_)) {
-        entry.layout->setPreeditArea(columnOf(line, caret_), preedit_);
-        entry.layout->setFormats(preedit_formats_);
-    }
-    QTextOption option;
-    option.setWrapMode(QTextOption::NoWrap);
-    option.setTabStopDistance(QFontMetricsF(font_).horizontalAdvance(u' ') * 4);
-    entry.layout->setTextOption(option);
-    entry.layout->setCacheEnabled(true);
-    entry.layout->beginLayout();
-    QTextLine text_line = entry.layout->createLine();
-    text_line.setLineWidth(1e7);
-    text_line.setPosition(QPointF(0, baseline_ - text_line.ascent()));
-    entry.layout->endLayout();
-    return entry;
-}
-
-int EditorView::columnOf(std::size_t line, std::size_t offset) const {
-    const std::size_t start = buffer_.text().line_start(line);
-    const std::string bytes = lineBytes(line);
-    const std::size_t length = std::min(offset - start, bytes.size());
-    return static_cast<int>(utf8::utf16_length(std::string_view(bytes).substr(0, length)));
-}
-
-std::size_t EditorView::offsetOf(std::size_t line, int column) const {
-    return buffer_.text().line_start(line) +
-           utf8::byte_offset(lineBytes(line), static_cast<std::size_t>(std::max(column, 0)));
-}
-
-std::size_t EditorView::offsetAt(QPointF point) const {
-    const double row = std::floor((point.y() + scroll_y_) / line_height_);
-    if (row < 0) {
-        return 0;
-    }
-    const auto line = static_cast<std::size_t>(row);
-    if (line >= buffer_.text().line_count()) {
-        return buffer_.text().size();
-    }
-    return offsetOf(line, layoutOf(line).layout->lineAt(0).xToCursor(point.x() + scroll_x_));
-}
-
-std::size_t EditorView::step(std::size_t from, bool forward, Unit unit) const {
-    const Text& text = buffer_.text();
-    const std::size_t line = text.line_of(from);
-    const int column = columnOf(line, from);
-    const QTextLayout& layout = *layoutOf(line).layout;
-    const auto mode = unit == Unit::Word ? QTextLayout::SkipWords : QTextLayout::SkipCharacters;
-    if (forward) {
-        if (from >= text.line_end(line) || column >= layout.text().size()) {
-            return line + 1 < text.line_count() ? text.line_start(line + 1) : text.size();
-        }
-        return offsetOf(line, layout.nextCursorPosition(column, mode));
-    }
-    if (column == 0) {
-        return line > 0 ? text.line_end(line - 1) : 0;
-    }
-    return offsetOf(line, layout.previousCursorPosition(column, mode));
-}
-
-QRectF EditorView::caretRect() const {
-    const std::size_t line = buffer_.text().line_of(caret_);
-    const int column = columnOf(line, caret_) + preedit_caret_;
-    const double x = layoutOf(line).layout->lineAt(0).cursorToX(column);
-    const double height = std::round(line_height_ * 0.84);
-    return {x - scroll_x_,
-            (static_cast<double>(line) * line_height_) + ((line_height_ - height) / 2) - scroll_y_,
-            caret_width, height};
-}
-
-std::pair<std::size_t, std::size_t> EditorView::visibleLines() const {
-    const std::size_t count = buffer_.text().line_count();
-    const auto first = static_cast<std::size_t>(std::max(0.0, scroll_y_ / line_height_));
-    const auto last =
-        static_cast<std::size_t>(std::max(0.0, (scroll_y_ + height()) / line_height_));
-    return {std::min(first, count - 1), std::min(last, count - 1)};
-}
-
-// ---------------------------------------------------------------- caret, selection, scroll
-
-EditorView::Selection EditorView::selection() const {
-    return {.begin = std::min(caret_, anchor_), .end = std::max(caret_, anchor_)};
-}
-
-void EditorView::setCaret(std::size_t offset, bool select) {
-    wanted_x_ = -1;
-    moveCaret(std::min(offset, buffer_.text().size()), select);
-}
-
-void EditorView::moveCaret(std::size_t offset, bool select) {
-    const QPointF before = caretRect().topLeft();
-    buffer_.seal_undo_step();
-    caret_ = offset;
-    if (!select) {
-        anchor_ = offset;
-    }
-    ensureCaretVisible();
-    caretMoved(before);
-}
-
-void EditorView::moveVertically(std::ptrdiff_t lines, bool select) {
-    const std::size_t line = buffer_.text().line_of(caret_);
-    const auto last = static_cast<std::ptrdiff_t>(buffer_.text().line_count() - 1);
-    const std::ptrdiff_t target = static_cast<std::ptrdiff_t>(line) + lines;
-    if (target < 0 || target > last) {
-        setCaret(target < 0 ? 0 : buffer_.text().size(), select);
-        return;
-    }
-    const double x = wanted_x_ >= 0 ? wanted_x_ : caretRect().x() + scroll_x_;
-    const auto to = static_cast<std::size_t>(target);
-    moveCaret(offsetOf(to, layoutOf(to).layout->lineAt(0).xToCursor(x)), select);
-    wanted_x_ = x;
-}
-
-void EditorView::selectWordAt(std::size_t offset) {
-    const std::size_t line = buffer_.text().line_of(offset);
-    const QTextLayout& layout = *layoutOf(line).layout;
-    const int column = columnOf(line, offset);
-    const int begin = layout.previousCursorPosition(
-        std::min(column + 1, static_cast<int>(layout.text().size())), QTextLayout::SkipWords);
-    int end = layout.nextCursorPosition(begin, QTextLayout::SkipWords);
-    while (end > begin + 1 && layout.text().at(end - 1).isSpace()) {
-        --end;
-    }
-    setCaret(offsetOf(line, begin));
-    setCaret(offsetOf(line, end), true);
-}
-
-void EditorView::caretMoved(QPointF before) {
-    // The caret starts the glide where it is now drawn, also in the middle of a glide.
-    const QPointF rest = caret_glide_.state() == QAbstractAnimation::Running
-                             ? caret_glide_.currentValue().toPointF()
-                             : QPointF();
-    const QPointF distance = before + rest - caretRect().topLeft();
+void EditorView::load() {
     caret_glide_.stop();
-    if (!distance.isNull() && std::abs(distance.y()) < height()) {
-        caret_glide_.setStartValue(distance);
-        caret_glide_.start();
+    line_glide_.stop();
+    wheel_glide_.stop();
+    preedit_.clear();
+    preedit_caret_ = 0;
+    if (document_->loaded()) {
+        layouts_.setText(document_->text());
+        ++revision_;
+    } else {
+        layouts_.setText({});
+        revision_ = 0;
     }
+    updateWidths();
+    restoreState();
     restartBlink();
     updateInputMethod();
     update();
+    Q_EMIT selectionChanged();
+    Q_EMIT scrolled();
 }
 
-void EditorView::restartBlink() {
-    caret_on_ = true;
-    blinks_left_ = blink_count;
-    const int period = QGuiApplication::styleHints()->cursorFlashTime();
-    if (hasActiveFocus() && period > 0) {
-        blink_.start(period / 2);
-    } else {
-        blink_.stop();
+void EditorView::storeState() const {
+    if (!document_->loaded() || revision_ == 0) {
+        return;
     }
+    ViewState& state = document_->view;
+    state.selections = selections();
+    state.primary = primary_;
+    const int row = static_cast<int>(top_hidden_ / lineHeight());
+    const QTextLayout& layout = *layouts_.at(top_).layout;
+    state.top = layouts_.offsetOf(top_, layout.lineAt(row).textStart());
+    state.top_hidden = top_hidden_ - (row * lineHeight());
+    state.scroll_x = scroll_x_;
+}
+
+void EditorView::restoreState() {
+    const ViewState& state = document_->view;
+    carets_.clear();
+    for (const Selection& selection : state.selections) {
+        carets_.push_back(Caret{{.anchor = std::min(selection.anchor, text().size()),
+                                 .caret = std::min(selection.caret, text().size())}});
+    }
+    if (carets_.empty()) {
+        carets_.emplace_back();
+    }
+    primary_ = std::min(state.primary, carets_.size() - 1);
+    normalizeCarets();
+    scroll_x_ = state.scroll_x;
+    showTop(state.top, state.top_hidden);
+}
+
+void EditorView::showTop(std::size_t offset, double hidden) {
+    offset = std::min(offset, text().size());
+    top_ = layouts_.blockOf(offset);
+    const QTextLine row =
+        layouts_.at(top_).layout->lineForTextPosition(layouts_.columnOf(top_, offset));
+    top_hidden_ = (std::max(0, row.lineNumber()) * lineHeight()) + hidden;
+    top_canvas_ = 0;
+    moveTop(0);
+}
+
+void EditorView::documentEdited(const Text& /*old*/, const Change& change) {
+    const std::size_t top = layouts_.at(top_).begin;
+    layouts_.edited(document_->text(), change);
+    top_ = layouts_.blockOf(moved(top, change));
+    top_hidden_ = std::min(top_hidden_, layouts_.height(top_));
+    for (Caret& caret : carets_) {
+        caret = Caret{{.anchor = moved(caret.anchor, change), .caret = moved(caret.caret, change)}};
+    }
+    normalizeCarets();
+    ++revision_;
+    updateWidths();
+    moveTop(0);
+    update();
+    Q_EMIT selectionChanged();
+    Q_EMIT scrolled();
+}
+
+// ---------------------------------------------------------------- metrics
+
+void EditorView::updateMetrics() {
+    const std::size_t top = layouts_.at(top_).begin;
+    layouts_.setFont(font_, window() != nullptr ? window()->effectiveDevicePixelRatio() : 1);
+    gutter_digits_ = 0;
+    updateWidths();
+    showTop(top, 0);
+    updateInputMethod(Qt::ImCursorRectangle);
     update();
 }
 
-double EditorView::maxScrollY() const {
-    const double content = static_cast<double>(buffer_.text().line_count()) * line_height_;
-    return std::max(0.0, content + (2 * line_height_) - height());
-}
-
-void EditorView::scrollTo(double x, double y) {
-    x = std::max(0.0, x);
-    y = std::clamp(y, 0.0, maxScrollY());
-    if (x != scroll_x_ || y != scroll_y_) {
-        scroll_x_ = x;
-        scroll_y_ = y;
-        updateInputMethod(Qt::ImCursorRectangle);
-        update();
-    }
-}
-
-void EditorView::ensureCaretVisible() {
-    if (width() <= 0 || height() <= 0) {
-        return;
-    }
-    const QRectF rect = caretRect();
-    double x = scroll_x_;
-    double y = scroll_y_;
-    const double margin_x = std::min(40.0, width() / 4);
-    if (rect.left() < 0) {
-        x += rect.left() - margin_x;
-    } else if (rect.right() > width()) {
-        x += rect.right() - width() + margin_x;
-    }
-    const double line_top = rect.center().y() - (line_height_ / 2);
-    if (line_top < 0) {
-        y += line_top;
-    } else if (line_top + line_height_ > height()) {
-        y += line_top + line_height_ - height();
-    }
-    if (x != scroll_x_ || y != scroll_y_) {
-        wheel_glide_.stop();
-        scrollTo(x, y);
-    }
-}
-
-// ---------------------------------------------------------------- drawing
-
-QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {
-    // Runs on the render thread while the GUI thread waits.
-    auto* root = static_cast<ViewNode*>(old);
-    if (root == nullptr) {
-        root = new ViewNode;
-        root->caret = window()->createRectangleNode();
-        root->appendChildNode(root->caret);
-    }
-    if (revision_ == 0) { // no document yet
-        root->caret->setRect({});
-        return root;
-    }
-
-    const auto [first, last] = visibleLines();
-    const std::size_t keep_from = first > cached_lines ? first - cached_lines : 0;
-    std::erase_if(lines_, [&, last = last](const auto& entry) {
-        return entry.first < keep_from || entry.first > last + cached_lines;
-    });
-
-    if (root->text_color != text_color_) {
-        root->text_color = text_color_;
-        for (const auto& [id, node] : root->lines) {
-            delete node.transform;
+void EditorView::updateWidths() {
+    if (line_numbers_) {
+        const auto digits = static_cast<int>(std::to_string(text().line_count()).size());
+        if (std::max(digits, fewest_gutter_digits) != gutter_digits_) {
+            gutter_digits_ = std::max(digits, fewest_gutter_digits);
+            gutter_width_ = std::ceil((gutter_digits_ + 3) * layouts_.characterWidth());
         }
-        root->lines.clear();
+    } else {
+        gutter_digits_ = 0;
+        gutter_width_ = 0;
     }
-    for (auto& [id, node] : root->lines) {
-        node.visible = false;
-    }
-
-    root->origin = first / origin_step * origin_step;
-    const double ratio = window()->effectiveDevicePixelRatio();
-    const auto snap = [ratio](double value) { return std::round(value * ratio) / ratio; };
-    const double origin_y = static_cast<double>(root->origin) * line_height_;
-    const QMatrix4x4 scroll = translation(-snap(scroll_x_), -snap(scroll_y_ - origin_y));
-    if (root->text.matrix() != scroll) {
-        root->text.setMatrix(scroll);
-    }
-
-    while (QSGNode* child = root->selection.firstChild()) {
-        delete child;
-    }
-    const auto [begin, end] = selection();
-
-    for (std::size_t number = first; number <= last; ++number) {
-        const Line& line = layoutOf(number);
-        const double y = static_cast<double>(number - root->origin) * line_height_;
-
-        LineNode& node = root->lines[line.id];
-        if (node.transform == nullptr) {
-            node.transform = new QSGTransformNode;
-            QSGTextNode* text = window()->createTextNode();
-            text->setColor(text_color_);
-            text->setRenderType(
-                static_cast<QSGTextNode::RenderType>(QQuickWindow::textRenderType()));
-            text->addTextLayout({}, line.layout.get());
-            node.transform->appendChildNode(text);
-            root->text.appendChildNode(node.transform);
-        }
-        node.visible = true;
-        if (const QMatrix4x4 place = translation(0, y); node.transform->matrix() != place) {
-            node.transform->setMatrix(place);
-        }
-
-        if (begin == end) {
-            continue;
-        }
-        const Text& text = buffer_.text();
-        const std::size_t line_begin = text.line_start(number);
-        const std::size_t line_end = text.line_end(number);
-        if (end < line_begin || begin > line_end) {
-            continue;
-        }
-        const QTextLine row = line.layout->lineAt(0);
-        const double left = begin <= line_begin ? 0 : row.cursorToX(columnOf(number, begin));
-        double right = row.cursorToX(columnOf(number, std::min(end, line_end)));
-        if (end > line_end) {
-            right += line_height_ * 0.3; // shows that the line break is selected
-        }
-        QSGRectangleNode* highlight = window()->createRectangleNode();
-        highlight->setColor(selection_color_);
-        highlight->setRect(QRectF(snap(left - scroll_x_), snap(y + origin_y - scroll_y_),
-                                  right - left, line_height_));
-        root->selection.appendChildNode(highlight);
-    }
-
-    std::erase_if(root->lines, [](const auto& entry) {
-        if (!entry.second.visible) {
-            delete entry.second.transform;
-        }
-        return !entry.second.visible;
-    });
-
-    QRectF caret;
-    if (caret_on_ && hasActiveFocus()) {
-        caret = caretRect();
-        if (caret_glide_.state() == QAbstractAnimation::Running) {
-            caret.translate(caret_glide_.currentValue().toPointF());
-        }
-    }
-    root->caret->setRect(caret);
-    root->caret->setColor(caret_color_);
-
-    if (drawn_revision_.exchange(revision_) == 0) {
-        trace::mark("text_in_scene");
-    }
-    return root;
+    layouts_.setWrap(width() - gutter_width_ - layouts_.characterWidth(), wrap_);
 }
 
 void EditorView::componentComplete() {
@@ -529,8 +224,18 @@ void EditorView::componentComplete() {
 
 void EditorView::geometryChange(const QRectF& now, const QRectF& before) {
     QQuickItem::geometryChange(now, before);
-    scrollTo(scroll_x_, scroll_y_);
+    if (now.size() == before.size()) {
+        return;
+    }
+    // The first visible text stays, also when it wraps in another way.
+    const int row = static_cast<int>(top_hidden_ / lineHeight());
+    const std::size_t top =
+        layouts_.offsetOf(top_, layouts_.at(top_).layout->lineAt(row).textStart());
+    const double hidden = top_hidden_ - (row * lineHeight());
+    updateWidths();
+    showTop(top, hidden);
     update();
+    Q_EMIT scrolled();
 }
 
 void EditorView::itemChange(ItemChange change, const ItemChangeData& data) {
@@ -550,315 +255,425 @@ void EditorView::setFont(const QFont& font) {
     }
 }
 
-void EditorView::setTextColor(const QColor& color) {
-    text_color_ = color;
-    Q_EMIT colorsChanged();
-    update();
+void EditorView::setWrap(bool wrap) {
+    if (wrap != wrap_) {
+        const std::size_t top = layouts_.at(top_).begin;
+        wrap_ = wrap;
+        scroll_x_ = 0;
+        updateWidths();
+        showTop(top, 0);
+        update();
+        Q_EMIT wrapChanged();
+        Q_EMIT scrolled();
+    }
 }
 
-void EditorView::setCaretColor(const QColor& color) {
-    caret_color_ = color;
-    Q_EMIT colorsChanged();
-    update();
+void EditorView::setLineNumbers(bool shown) {
+    if (shown != line_numbers_) {
+        const std::size_t top = layouts_.at(top_).begin;
+        line_numbers_ = shown;
+        updateWidths();
+        showTop(top, 0);
+        update();
+        Q_EMIT lineNumbersChanged();
+    }
 }
 
-void EditorView::setSelectionColor(const QColor& color) {
-    selection_color_ = color;
-    Q_EMIT colorsChanged();
-    update();
+void EditorView::setBottomInset(double inset) {
+    if (inset != bottom_inset_) {
+        bottom_inset_ = inset;
+        moveTop(0);
+        update();
+        Q_EMIT bottomInsetChanged();
+    }
 }
 
-// ---------------------------------------------------------------- input
+// ---------------------------------------------------------------- places
 
-bool EditorView::handleMotion(QKeyEvent* event) {
-    struct Motion {
-        QKeySequence::StandardKey move;
-        QKeySequence::StandardKey select;
-        std::size_t (*target)(const EditorView&);
-    };
-    static constexpr auto line_edge = [](const EditorView& view, bool end) {
-        const Text& text = view.buffer_.text();
-        const std::size_t line = text.line_of(view.caret_);
-        return end ? text.line_end(line) : text.line_start(line);
-    };
-    static constexpr std::array motions{
-        Motion{QKeySequence::MoveToNextWord, QKeySequence::SelectNextWord,
-               [](const EditorView& v) { return v.step(v.caret_, true, Unit::Word); }},
-        Motion{QKeySequence::MoveToPreviousWord, QKeySequence::SelectPreviousWord,
-               [](const EditorView& v) { return v.step(v.caret_, false, Unit::Word); }},
-        Motion{QKeySequence::MoveToStartOfLine, QKeySequence::SelectStartOfLine,
-               [](const EditorView& v) { return line_edge(v, false); }},
-        Motion{QKeySequence::MoveToEndOfLine, QKeySequence::SelectEndOfLine,
-               [](const EditorView& v) { return line_edge(v, true); }},
-        Motion{QKeySequence::MoveToStartOfDocument, QKeySequence::SelectStartOfDocument,
-               [](const EditorView&) { return std::size_t{0}; }},
-        Motion{QKeySequence::MoveToEndOfDocument, QKeySequence::SelectEndOfDocument,
-               [](const EditorView& v) { return v.buffer_.text().size(); }},
-    };
-    for (const Motion& motion : motions) {
-        const bool select = event->matches(motion.select);
-        if (select || event->matches(motion.move)) {
-            setCaret(motion.target(*this), select);
-            return true;
+EditorView::RowId EditorView::rowOf(const Caret& caret) const {
+    const BlockId id = layouts_.blockOf(caret.caret);
+    const QTextLayout& layout = *layouts_.at(id).layout;
+    const bool primary = &caret == &carets_[primary_];
+    const int column = layouts_.columnOf(id, caret.caret) + (primary ? preedit_caret_ : 0);
+    const QTextLine line = layout.lineForTextPosition(column);
+    const int row = line.isValid() ? line.lineNumber() : layout.lineCount() - 1;
+    if (caret.row_end && layout.lineAt(row).textStart() == column) {
+        if (row > 0) {
+            return {.block = id, .row = row - 1};
+        }
+        if (id.part > 0) {
+            const BlockId before{.line = id.line, .part = id.part - 1};
+            return {.block = before, .row = layouts_.at(before).rows() - 1};
         }
     }
-
-    const bool select = event->modifiers().testFlag(Qt::ShiftModifier);
-    if ((event->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier)) != 0) {
-        return false;
-    }
-    const auto page =
-        std::max<std::ptrdiff_t>(1, static_cast<std::ptrdiff_t>(height() / line_height_) - 1);
-    switch (event->key()) {
-    case Qt::Key_Left:
-        // Without Shift, a selection collapses to its edge.
-        setCaret(select || caret_ == anchor_ ? step(caret_, false, Unit::Character)
-                                             : selection().begin,
-                 select);
-        return true;
-    case Qt::Key_Right:
-        setCaret(select || caret_ == anchor_ ? step(caret_, true, Unit::Character)
-                                             : selection().end,
-                 select);
-        return true;
-    case Qt::Key_Up:
-        moveVertically(-1, select);
-        return true;
-    case Qt::Key_Down:
-        moveVertically(1, select);
-        return true;
-    case Qt::Key_PageUp:
-        moveVertically(-page, select);
-        return true;
-    case Qt::Key_PageDown:
-        moveVertically(page, select);
-        return true;
-    default:
-        return false;
-    }
+    return {.block = id, .row = row};
 }
 
-bool EditorView::handleShortcut(QKeyEvent* event) {
-    const auto [begin, end] = selection();
-    if (event->matches(QKeySequence::SelectAll)) {
-        caret_ = 0;
-        anchor_ = 0;
-        setCaret(buffer_.text().size(), true);
-    } else if (event->matches(QKeySequence::Copy) || event->matches(QKeySequence::Cut)) {
-        if (begin != end) {
-            QGuiApplication::clipboard()->setText(
-                to_qstring(buffer_.text().substr(begin, end - begin)));
-            if (event->matches(QKeySequence::Cut)) {
-                buffer_.seal_undo_step();
-                replaceSelection({});
+std::optional<EditorView::RowId> EditorView::rowFrom(RowId row, std::ptrdiff_t rows) const {
+    std::ptrdiff_t target = row.row + rows;
+    BlockId block = row.block;
+    while (target < 0) {
+        const auto before = layouts_.previous(block);
+        if (!before) {
+            return std::nullopt;
+        }
+        block = *before;
+        target += layouts_.at(block).rows();
+    }
+    while (target >= layouts_.at(block).rows()) {
+        target -= layouts_.at(block).rows();
+        const auto after = layouts_.next(block);
+        if (!after) {
+            return std::nullopt;
+        }
+        block = *after;
+    }
+    return RowId{.block = block, .row = static_cast<int>(target)};
+}
+
+EditorView::Place EditorView::placeInRow(RowId row, double x) const {
+    const TextLayouts::Block& block = layouts_.at(row.block);
+    const QTextLine line = block.layout->lineAt(row.row);
+    const int column = line.xToCursor(x);
+    const std::size_t offset = layouts_.offsetOf(row.block, column);
+    const bool last_row = row.row + 1 == block.rows();
+    const bool end = column == line.textStart() + line.textLength();
+    const bool goes_on =
+        !last_row || (offset == block.end && layouts_.blockOf(offset) != row.block);
+    return {.offset = offset, .row_end = end && goes_on};
+}
+
+EditorView::Place EditorView::placeAt(QPointF point) const {
+    const int first = static_cast<int>(top_hidden_ / lineHeight());
+    const double y = point.y() + top_hidden_ - (first * lineHeight());
+    const auto rows = static_cast<std::ptrdiff_t>(std::floor(y / lineHeight()));
+    const auto row = rowFrom({.block = top_, .row = first}, rows);
+    if (!row) {
+        return {.offset = rows < 0 ? 0 : text().size()};
+    }
+    return placeInRow(*row, point.x() - gutter_width_ + scroll_x_);
+}
+
+double EditorView::xOf(const Caret& caret) const {
+    const RowId row = rowOf(caret);
+    const bool primary = &caret == &carets_[primary_];
+    const int column = layouts_.columnOf(row.block, caret.caret) + (primary ? preedit_caret_ : 0);
+    return layouts_.at(row.block).layout->lineAt(row.row).cursorToX(column);
+}
+
+std::optional<double> EditorView::topOf(BlockId id) const {
+    double y = -top_hidden_;
+    BlockId block = top_;
+    if (id < block) {
+        while (y > -height()) {
+            const auto before = layouts_.previous(block);
+            if (!before) {
+                break;
+            }
+            block = *before;
+            y -= layouts_.height(block);
+            if (block == id) {
+                return y;
             }
         }
-    } else if (event->matches(QKeySequence::Paste)) {
-        buffer_.seal_undo_step();
-        replaceSelection(QGuiApplication::clipboard()->text().toStdString());
-        buffer_.seal_undo_step();
-    } else if (event->matches(QKeySequence::Undo) || event->matches(QKeySequence::Redo)) {
-        const QPointF before = caretRect().topLeft();
-        const Text old = buffer_.snapshot();
-        const auto change = event->matches(QKeySequence::Undo) ? buffer_.undo() : buffer_.redo();
-        if (change) {
-            edited(old, *change, before);
+        return std::nullopt;
+    }
+    while (block != id) {
+        y += layouts_.height(block);
+        const auto after = layouts_.next(block);
+        if (!after || y > height()) {
+            return std::nullopt;
         }
-    } else if (event->matches(QKeySequence::DeleteStartOfWord)) {
-        erase(false, Unit::Word);
-    } else if (event->matches(QKeySequence::DeleteEndOfWord)) {
-        erase(true, Unit::Word);
+        block = *after;
+    }
+    return y;
+}
+
+std::optional<QRectF> EditorView::caretRect(const Caret& caret) const {
+    const RowId row = rowOf(caret);
+    const auto top = topOf(row.block);
+    if (!top) {
+        return std::nullopt;
+    }
+    const double caret_height = std::round(lineHeight() * 0.84);
+    return QRectF(gutter_width_ + xOf(caret) - scroll_x_,
+                  *top + (row.row * lineHeight()) + ((lineHeight() - caret_height) / 2),
+                  caret_width, caret_height);
+}
+
+// Where the main caret is drawn. Far away if it is not near the view.
+QPointF EditorView::caretPoint() const {
+    const auto rect = caretRect(carets_[primary_]);
+    return rect ? rect->topLeft() : QPointF(0, 1e6);
+}
+
+std::size_t EditorView::step(std::size_t from, bool forward, Unit unit) const {
+    const BlockId id = layouts_.blockOf(from);
+    const TextLayouts::Block& block = layouts_.at(id);
+    const auto mode = unit == Unit::Word ? QTextLayout::SkipWords : QTextLayout::SkipCharacters;
+    const int column = layouts_.columnOf(id, from);
+    if (forward) {
+        if (from >= block.end) {
+            return id.line + 1 < text().line_count() ? text().line_start(id.line + 1)
+                                                     : text().size();
+        }
+        return layouts_.offsetOf(id, block.layout->nextCursorPosition(column, mode));
+    }
+    if (column > 0) {
+        return layouts_.offsetOf(id, block.layout->previousCursorPosition(column, mode));
+    }
+    if (id.part > 0) {
+        const BlockId before{.line = id.line, .part = id.part - 1};
+        const QTextLayout& layout = *layouts_.at(before).layout;
+        const auto end = static_cast<int>(layout.text().size());
+        return layouts_.offsetOf(before, layout.previousCursorPosition(end, mode));
+    }
+    return id.line > 0 ? text().line_end(id.line - 1) : 0;
+}
+
+EditorView::TextRange EditorView::unitAt(std::size_t offset, Unit unit) const {
+    if (unit == Unit::Character) {
+        return {.begin = offset, .end = offset};
+    }
+    if (unit == Unit::Line) {
+        const std::size_t line = text().line_of(offset);
+        return {.begin = text().line_start(line),
+                .end =
+                    line + 1 < text().line_count() ? text().line_start(line + 1) : text().size()};
+    }
+    const BlockId id = layouts_.blockOf(offset);
+    const QTextLayout& layout = *layouts_.at(id).layout;
+    const int column = layouts_.columnOf(id, offset);
+    const int begin = layout.previousCursorPosition(
+        std::min(column + 1, static_cast<int>(layout.text().size())), QTextLayout::SkipWords);
+    int end = layout.nextCursorPosition(begin, QTextLayout::SkipWords);
+    while (end > begin + 1 && layout.text().at(end - 1).isSpace()) {
+        --end;
+    }
+    return {.begin = layouts_.offsetOf(id, begin), .end = layouts_.offsetOf(id, end)};
+}
+
+// ---------------------------------------------------------------- scroll
+
+double EditorView::scrollY() const {
+    return (static_cast<double>(top_.line) * lineHeight()) + top_hidden_;
+}
+
+void EditorView::scrollTo(double x, double y) {
+    scrollBy(x - scroll_x_, y - scrollY());
+}
+
+void EditorView::scrollBy(double dx, double dy) {
+    const double x = wrap_ ? 0 : std::max(0.0, scroll_x_ + dx);
+    const std::tuple before(scroll_x_, top_, top_hidden_);
+    scroll_x_ = x;
+    moveTop(dy);
+    if (before != std::tuple(scroll_x_, top_, top_hidden_)) {
+        scrollChanged();
+    }
+}
+
+void EditorView::scrollChanged() {
+    updateInputMethod(Qt::ImCursorRectangle);
+    update();
+    Q_EMIT scrolled();
+}
+
+void EditorView::moveTop(double dy) {
+    double hidden = top_hidden_ + dy;
+    if (std::abs(dy) > jump_height) {
+        const auto lines = static_cast<std::ptrdiff_t>(dy / lineHeight());
+        const auto target = static_cast<std::ptrdiff_t>(top_.line) + lines;
+        const auto last = static_cast<std::ptrdiff_t>(text().line_count() - 1);
+        top_ = {.line = static_cast<std::size_t>(std::clamp<std::ptrdiff_t>(target, 0, last))};
+        top_canvas_ = 0;
+        hidden = target < 0 ? 0 : hidden - (static_cast<double>(lines) * lineHeight());
+    }
+    const auto up = [&] {
+        while (hidden < 0) {
+            const auto before = layouts_.previous(top_);
+            if (!before) {
+                hidden = 0;
+                return;
+            }
+            top_ = *before;
+            hidden += layouts_.height(top_);
+            top_canvas_ -= layouts_.height(top_);
+        }
+    };
+    up();
+    while (hidden >= layouts_.height(top_)) {
+        const auto after = layouts_.next(top_);
+        if (!after) {
+            break;
+        }
+        hidden -= layouts_.height(top_);
+        top_canvas_ += layouts_.height(top_);
+        top_ = *after;
+    }
+
+    // The end of the text does not go up further than some rows above the lower edge.
+    double bottom = -hidden;
+    std::optional<BlockId> block = top_;
+    while (block && bottom < height()) {
+        bottom += layouts_.height(*block);
+        block = layouts_.next(*block);
+    }
+    if (!block) {
+        const double end = bottom + (empty_rows_at_end * lineHeight()) + bottom_inset_;
+        if (end < height()) {
+            hidden -= height() - end;
+            up();
+        }
+    }
+    top_hidden_ = hidden;
+}
+
+double EditorView::scrollPosition() const {
+    const double inside = top_hidden_ / layouts_.height(top_);
+    return (static_cast<double>(top_.line) + (top_.part == 0 ? inside : 0)) /
+           static_cast<double>(text().line_count());
+}
+
+double EditorView::visiblePart() const {
+    return height() / lineHeight() / static_cast<double>(text().line_count());
+}
+
+void EditorView::scrollToPart(double position) {
+    const double lines = std::clamp(position, 0.0, 1.0) * static_cast<double>(text().line_count());
+    const auto line = std::min(static_cast<std::size_t>(lines), text().line_count() - 1);
+    top_ = {.line = line};
+    top_canvas_ = 0;
+    top_hidden_ = (lines - static_cast<double>(line)) * layouts_.height(top_);
+    moveTop(0);
+    scrollChanged();
+}
+
+void EditorView::ensureCaretVisible() {
+    if (width() <= 0 || height() <= 0) {
+        return;
+    }
+    const Caret& caret = carets_[primary_];
+    const RowId row = rowOf(caret);
+    const auto top = topOf(row.block);
+    const double lowest = std::max(lineHeight(), height() - bottom_inset_);
+    if (!top) { // far away, so it comes to the middle
+        top_ = row.block;
+        top_hidden_ = row.row * lineHeight();
+        top_canvas_ = 0;
+        moveTop(-std::floor(height() / lineHeight() / 2) * lineHeight());
+        wheel_glide_.stop();
+        scrollChanged();
     } else {
-        return false;
+        const double y = *top + (row.row * lineHeight());
+        const double dy = y < 0 ? y : y + lineHeight() > lowest ? y + lineHeight() - lowest : 0.0;
+        if (dy != 0) {
+            wheel_glide_.stop();
+            scrollBy(0, dy);
+        }
     }
-    return true;
+    if (!wrap_) {
+        const double x = xOf(caret) - scroll_x_;
+        const double room = width() - gutter_width_;
+        const double margin = std::min(40.0, room / 4);
+        if (x < 0) {
+            scrollBy(x - margin, 0);
+        } else if (x + caret_width > room) {
+            scrollBy(x + caret_width - room + margin, 0);
+        }
+    }
 }
 
-void EditorView::keyPressEvent(QKeyEvent* event) {
-    if (revision_ == 0 || handleShortcut(event) || handleMotion(event)) {
-        return;
-    }
-    switch (event->key()) {
-    case Qt::Key_Backspace:
-        erase(false, Unit::Character);
-        return;
-    case Qt::Key_Delete:
-        erase(true, Unit::Character);
-        return;
-    case Qt::Key_Return:
-    case Qt::Key_Enter:
-        replaceSelection("\n");
-        return;
-    case Qt::Key_Tab:
-        replaceSelection("\t");
-        return;
-    default:
-        break;
-    }
-    // AltGr can arrive as Ctrl+Alt, so only one of them alone means a shortcut.
-    const Qt::KeyboardModifiers modifiers =
-        event->modifiers() & (Qt::ControlModifier | Qt::AltModifier);
-    const bool shortcut = modifiers == Qt::ControlModifier || modifiers == Qt::AltModifier;
-    if (!shortcut && is_printable(event->text())) {
-        replaceSelection(event->text().toStdString());
-        return;
-    }
-    event->ignore();
+// ---------------------------------------------------------------- carets
+
+Selections EditorView::selections() const {
+    return {carets_.begin(), carets_.end()};
 }
 
-void EditorView::inputMethodEvent(QInputMethodEvent* event) {
-    if (revision_ == 0) {
-        event->ignore();
+void EditorView::setCaret(std::size_t offset, bool select) {
+    offset = std::min(offset, text().size());
+    const QPointF before = caretPoint();
+    const std::size_t anchor = select ? carets_[primary_].anchor : offset;
+    carets_ = {Caret{{.anchor = anchor, .caret = offset}}};
+    primary_ = 0;
+    document_->sealUndoStep();
+    caretsMoved(before);
+}
+
+void EditorView::setSelections(const Selections& selections, std::size_t primary) {
+    if (selections.empty()) {
         return;
     }
-    const QPointF before = caretRect().topLeft();
-    const std::size_t line = buffer_.text().line_of(caret_);
-    preedit_.clear();
-    preedit_caret_ = 0;
-    preedit_formats_.clear();
-    lines_.erase(line);
+    const QPointF before = caretPoint();
+    carets_.clear();
+    for (const Selection& selection : selections) {
+        carets_.push_back(Caret{{.anchor = std::min(selection.anchor, text().size()),
+                                 .caret = std::min(selection.caret, text().size())}});
+    }
+    primary_ = std::min(primary, carets_.size() - 1);
+    normalizeCarets();
+    document_->sealUndoStep();
+    caretsMoved(before);
+}
 
-    if (event->replacementLength() > 0) {
-        // The range is relative to the caret, in UTF-16 units, within the line.
-        const int column = columnOf(line, caret_) + event->replacementStart();
-        anchor_ = offsetOf(line, column);
-        caret_ = offsetOf(line, column + event->replacementLength());
+// Sorts the carets, and makes one of those that touch each other.
+void EditorView::normalizeCarets() {
+    if (carets_.size() < 2) {
+        return;
     }
-    if (!event->commitString().isEmpty() || event->replacementLength() > 0) {
-        replaceSelection(event->commitString().toStdString());
+    const std::size_t place = carets_[primary_].caret;
+    std::ranges::stable_sort(
+        carets_, {}, [](const Caret& caret) { return std::pair(caret.begin(), caret.end()); });
+    std::vector<Caret> merged;
+    for (const Caret& caret : carets_) {
+        if (merged.empty() || caret.begin() > merged.back().end() ||
+            (caret.begin() == merged.back().end() && !caret.empty() && !merged.back().empty())) {
+            merged.push_back(caret);
+            continue;
+        }
+        Caret& last = merged.back();
+        const bool forward = last.empty() ? caret.caret >= caret.anchor : last.caret > last.anchor;
+        const std::size_t begin = last.begin();
+        const std::size_t end = std::max(last.end(), caret.end());
+        if (begin != last.begin() || end != last.end()) {
+            last = Caret{{.anchor = forward ? begin : end, .caret = forward ? end : begin}};
+        }
     }
+    carets_ = std::move(merged);
+    primary_ = 0;
+    while (primary_ + 1 < carets_.size() && carets_[primary_].end() < place) {
+        ++primary_;
+    }
+}
 
-    if (!event->preeditString().isEmpty()) {
-        if (caret_ != anchor_) {
-            replaceSelection({});
-        }
-        preedit_ = event->preeditString();
-        preedit_caret_ = static_cast<int>(preedit_.size());
-        const std::size_t caret_line = buffer_.text().line_of(caret_);
-        const int column = columnOf(caret_line, caret_);
-        for (const QInputMethodEvent::Attribute& attribute : event->attributes()) {
-            if (attribute.type == QInputMethodEvent::Cursor) {
-                preedit_caret_ = attribute.start;
-            } else if (attribute.type == QInputMethodEvent::TextFormat) {
-                preedit_formats_.append(
-                    {.start = column + attribute.start,
-                     .length = attribute.length,
-                     .format = attribute.value.value<QTextFormat>().toCharFormat()});
-            }
-        }
-        lines_.erase(caret_line);
-    }
-    ++revision_;
+void EditorView::caretsMoved(QPointF before) {
     ensureCaretVisible();
-    caretMoved(before);
-}
-
-QVariant EditorView::inputMethodQuery(Qt::InputMethodQuery query) const {
-    if (query == Qt::ImEnabled) {
-        return true;
+    // The caret starts the glide where it is now drawn, also in the middle of a glide.
+    for (auto* glide : {&caret_glide_, &line_glide_}) {
+        const QPointF rest = glide->state() == QAbstractAnimation::Running
+                                 ? glide->currentValue().toPointF()
+                                 : QPointF();
+        const QPointF distance = before + rest - caretPoint();
+        glide->stop();
+        if (!distance.isNull() && std::abs(distance.y()) < height()) {
+            glide->setStartValue(distance);
+            glide->start();
+        }
     }
-    if (query == Qt::ImFont) {
-        return font_;
-    }
-    if (query == Qt::ImHints) {
-        return static_cast<int>(Qt::ImhMultiLine);
-    }
-    if (revision_ == 0) {
-        return QQuickItem::inputMethodQuery(query);
-    }
-    const std::size_t line = buffer_.text().line_of(caret_);
-    const auto [begin, end] = selection();
-    switch (query) {
-    case Qt::ImCursorRectangle:
-        return caretRect();
-    case Qt::ImSurroundingText:
-        return to_qstring(lineBytes(line));
-    case Qt::ImCursorPosition:
-        return columnOf(line, caret_);
-    case Qt::ImAnchorPosition:
-        return columnOf(line, std::clamp(anchor_, buffer_.text().line_start(line),
-                                         buffer_.text().line_end(line)));
-    case Qt::ImCurrentSelection:
-        return to_qstring(buffer_.text().substr(begin, std::min(end - begin, max_line_bytes)));
-    default:
-        return QQuickItem::inputMethodQuery(query);
-    }
-}
-
-void EditorView::mousePressEvent(QMouseEvent* event) {
-    forceActiveFocus(Qt::MouseFocusReason);
-    if (revision_ == 0) {
-        return;
-    }
-    if (!preedit_.isEmpty()) {
-        QGuiApplication::inputMethod()->commit();
-    }
-    const auto interval =
-        static_cast<qulonglong>(QGuiApplication::styleHints()->mouseDoubleClickInterval());
-    const bool triple = event->timestamp() - last_double_click_time_ < interval &&
-                        (event->position() - last_double_click_).manhattanLength() < 6;
-    if (triple) {
-        const std::size_t line = buffer_.text().line_of(offsetAt(event->position()));
-        setCaret(buffer_.text().line_start(line));
-        setCaret(line + 1 < buffer_.text().line_count() ? buffer_.text().line_start(line + 1)
-                                                        : buffer_.text().size(),
-                 true);
-        setKeepMouseGrab(false);
-        return;
-    }
-    setKeepMouseGrab(true);
-    setCaret(offsetAt(event->position()), event->modifiers().testFlag(Qt::ShiftModifier));
-}
-
-void EditorView::mouseMoveEvent(QMouseEvent* event) {
-    if (keepMouseGrab()) {
-        setCaret(offsetAt(event->position()), true);
-    }
-}
-
-void EditorView::mouseReleaseEvent(QMouseEvent* /*event*/) {
-    setKeepMouseGrab(false);
-}
-
-void EditorView::mouseDoubleClickEvent(QMouseEvent* event) {
-    if (revision_ == 0) {
-        return;
-    }
-    last_double_click_ = event->position();
-    last_double_click_time_ = event->timestamp();
-    selectWordAt(offsetAt(event->position()));
-}
-
-void EditorView::wheelEvent(QWheelEvent* event) {
-    if (!event->pixelDelta().isNull()) { // touchpad: follow the fingers
-        wheel_glide_.stop();
-        scrollTo(scroll_x_ - event->pixelDelta().x(), scroll_y_ - event->pixelDelta().y());
-        return;
-    }
-    const QPointF steps = QPointF(event->angleDelta()) / 120.0;
-    if (steps.x() != 0) {
-        scrollTo(scroll_x_ - (steps.x() * lines_per_wheel_step * line_height_), scroll_y_);
-    }
-    if (steps.y() != 0) {
-        const bool running = wheel_glide_.state() == QAbstractAnimation::Running;
-        const double from = running ? wheel_target_ : scroll_y_;
-        wheel_target_ =
-            std::clamp(from - (steps.y() * lines_per_wheel_step * line_height_), 0.0, maxScrollY());
-        wheel_glide_.stop();
-        wheel_glide_.setStartValue(scroll_y_);
-        wheel_glide_.setEndValue(wheel_target_);
-        wheel_glide_.start();
-    }
-}
-
-void EditorView::focusInEvent(QFocusEvent* event) {
-    QQuickItem::focusInEvent(event);
+    document_->view.selections = selections();
+    document_->view.primary = primary_;
     restartBlink();
+    updateInputMethod();
+    update();
+    Q_EMIT selectionChanged();
 }
 
-void EditorView::focusOutEvent(QFocusEvent* event) {
-    QQuickItem::focusOutEvent(event);
-    restartBlink();
+void EditorView::restartBlink() {
+    blink_.stop();
+    if (hasActiveFocus() && QGuiApplication::styleHints()->cursorFlashTime() > 0) {
+        blink_.start();
+    }
+    update();
 }
 
 } // namespace ord

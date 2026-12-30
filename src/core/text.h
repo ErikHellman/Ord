@@ -47,6 +47,10 @@ public:
     bool empty() const noexcept { return size() == 0; }
     std::size_t line_count() const noexcept;
 
+    // True for a copy that was not edited since. Costs nothing, but texts that were made in
+    // different ways are different, also with the same content.
+    bool same_as(const Text& other) const noexcept { return root_ == other.root_; }
+
     // First byte of `line`, which must be less than line_count().
     std::size_t line_start(std::size_t line) const;
     // End of `line` without its line break ("\n" or "\r\n").
@@ -56,6 +60,8 @@ public:
 
     // The longest contiguous run that starts at `offset`. Empty only at the end.
     std::string_view run_at(std::size_t offset) const;
+    // The longest contiguous run that ends at `offset`. Empty only at the start.
+    std::string_view run_before(std::size_t offset) const;
     std::string substr(std::size_t offset, std::size_t count) const;
     std::string str() const { return substr(0, size()); }
 
@@ -68,6 +74,14 @@ private:
 
     detail::Tree root_;
 };
+
+// The same part at the start and at the end of two texts, in bytes. The parts do not overlap,
+// and do not end inside a character.
+struct CommonParts {
+    std::size_t prefix = 0;
+    std::size_t suffix = 0;
+};
+CommonParts common_parts(const Text& a, const Text& b);
 
 namespace detail {
 

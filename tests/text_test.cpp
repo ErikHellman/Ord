@@ -50,3 +50,19 @@ TEST(Text, SplitsLargeContentIntoBoundedPieces) {
     EXPECT_EQ(text.substr(across, 10), content.substr(across, 10));
     EXPECT_EQ(text.substr(content.size() - 2, 99), content.substr(content.size() - 2));
 }
+
+TEST(CommonParts, FindsStartAndEnd) {
+    const auto parts = [](std::string_view a, std::string_view b) {
+        const ord::CommonParts same = ord::common_parts(Text(a), Text(b));
+        return std::pair(same.prefix, same.suffix);
+    };
+    using Parts = std::pair<std::size_t, std::size_t>;
+    EXPECT_EQ(parts("", "abc"), Parts(0, 0));
+    EXPECT_EQ(parts("same", "same"), Parts(4, 0));
+    EXPECT_EQ(parts("one two three", "one 2 three"), Parts(4, 6));
+    EXPECT_EQ(parts("aaa", "aaaaa"), Parts(3, 0));
+    EXPECT_EQ(parts("x\u00E9", "x\u00E8"), Parts(1, 0)); // the same first byte
+    EXPECT_EQ(parts("\u00E9y", "\u0129y"), Parts(0, 1)); // the same last byte
+    const std::string large(100'000, 'x');
+    EXPECT_EQ(parts(large + "1" + large, large + "2" + large), Parts(100'000, 100'000));
+}

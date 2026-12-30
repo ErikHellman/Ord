@@ -5,6 +5,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <random>
 #include <thread>
 
@@ -42,13 +43,13 @@ TEST(TextBuffer, UndoesAndRedoes) {
     buffer.seal_undo_step();
     buffer.replace(0, 2, "vXY");
     EXPECT_EQ(buffer.text().str(), "vXYse!");
-    EXPECT_EQ(buffer.undo(), (Change{.offset = 0, .removed = 3, .inserted = 2}));
+    EXPECT_EQ(buffer.undo()->change, (Change{.offset = 0, .removed = 3, .inserted = 2}));
     EXPECT_EQ(buffer.text().str(), "base!");
     buffer.undo();
     EXPECT_EQ(buffer.text().str(), "base");
     EXPECT_FALSE(buffer.can_undo());
     buffer.redo();
-    EXPECT_EQ(buffer.redo(), (Change{.offset = 0, .removed = 2, .inserted = 3}));
+    EXPECT_EQ(buffer.redo()->change, (Change{.offset = 0, .removed = 2, .inserted = 3}));
     EXPECT_EQ(buffer.text().str(), "vXYse!");
     EXPECT_FALSE(buffer.redo());
 
@@ -79,6 +80,57 @@ TEST(TextBuffer, GroupsTypingAndDeletesIntoSteps) {
     buffer.insert(1, "y");
     buffer.undo();
     EXPECT_EQ(buffer.text().str(), "x");
+}
+
+TEST(TextBuffer, EditsSeveralPlacesAsOneStep) {
+    TextBuffer buffer(Text("a1 a2 a3"));
+    const ord::Selections before{{.anchor = 0, .caret = 1}, {.anchor = 7, .caret = 6}};
+    const std::array edits{ord::Edit{.offset = 0, .removed = 1, .inserted = "bcd"},
+                           ord::Edit{.offset = 6, .removed = 1, .inserted = ""}};
+    EXPECT_EQ(buffer.edit(edits, before), (Change{.offset = 0, .removed = 7, .inserted = 8}));
+    EXPECT_EQ(buffer.text().str(), "bcd1 a2 3");
+    const auto undone = buffer.undo();
+    EXPECT_EQ(buffer.text().str(), "a1 a2 a3");
+    EXPECT_EQ(undone->selections, before);
+    const auto redone = buffer.redo();
+    EXPECT_EQ(buffer.text().str(), "bcd1 a2 3");
+    EXPECT_EQ(redone->selections,
+              (ord::Selections{{.anchor = 3, .caret = 3}, {.anchor = 8, .caret = 8}}));
+}
+
+TEST(TextBuffer, GroupsTypingAtSeveralPlaces) {
+    TextBuffer buffer(Text("x\ny\n"));
+    const auto type = [&](std::size_t first, std::size_t second) {
+        const std::array edits{ord::Edit{.offset = first, .inserted = "a"},
+                               ord::Edit{.offset = second, .inserted = "a"}};
+        buffer.edit(edits);
+    };
+    type(0, 2);
+    type(1, 4);
+    EXPECT_EQ(buffer.text().str(), "aax\naay\n");
+    type(0, 4); // another place
+    EXPECT_EQ(buffer.undo()->change, (Change{.offset = 0, .removed = 6, .inserted = 4}));
+    EXPECT_EQ(buffer.text().str(), "aax\naay\n");
+    EXPECT_EQ(buffer.undo()->change, (Change{.offset = 0, .removed = 6, .inserted = 2}));
+    EXPECT_EQ(buffer.text().str(), "x\ny\n");
+    EXPECT_FALSE(buffer.can_undo());
+}
+
+TEST(TextBuffer, KnowsAnUneditedCopy) {
+    TextBuffer buffer(Text("text"));
+    const Text saved = buffer.snapshot();
+    buffer.insert(0, "a");
+    EXPECT_FALSE(buffer.text().same_as(saved));
+    buffer.undo();
+    EXPECT_TRUE(buffer.text().same_as(saved));
+}
+
+TEST(TextBuffer, MovesOffsets) {
+    const Change change{.offset = 5, .removed = 3, .inserted = 10};
+    EXPECT_EQ(ord::moved(5, change), 5U);
+    EXPECT_EQ(ord::moved(6, change), 15U);
+    EXPECT_EQ(ord::moved(8, change), 15U);
+    EXPECT_EQ(ord::moved(9, change), 16U);
 }
 
 TEST(TextBuffer, InsertsMoreThanOneChunk) {

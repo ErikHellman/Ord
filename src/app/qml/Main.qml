@@ -135,7 +135,7 @@ Window {
                 Text {
                     anchors.centerIn: parent
                     visible: text !== ""
-                    text: editor.error
+                    text: editor.document ? editor.document.error : ""
                     color: root.quietColor
                     textFormat: Text.PlainText
                 }

@@ -218,7 +218,7 @@ TEST_F(View, DrawsTextSelectionAndNothingForAnEmptyFile) {
         }
         return pixels;
     };
-    view->setCaretColor(Qt::white);
+    view->setProperty("caretColor", QColor(Qt::white));
     view->setText({});
     EXPECT_EQ(ink(), 0);
     view->setText(Text("some text"));
@@ -229,22 +229,208 @@ TEST_F(View, DrawsTextSelectionAndNothingForAnEmptyFile) {
     EXPECT_GT(ink(), plain * 2);
 }
 
-TEST_F(View, LoadsAFileThatArrivesLate) {
-    std::promise<ord::LoadedFile> promise;
-    view->open(promise.get_future());
-    EXPECT_EQ(view->revision(), 0U);
-    promise.set_value(Text("late"));
-    for (int i = 0; i < 100 && view->revision() == 0; ++i) {
-        QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents, 20);
+namespace {
+
+std::string numbered_lines(int count) {
+    std::string lines;
+    for (int i = 0; i < count; ++i) {
+        lines += "line " + std::to_string(i) + "\n";
     }
-    EXPECT_EQ(text(), "late");
+    return lines;
 }
 
-TEST_F(View, ShowsWhyAFileCannotBeRead) {
-    std::promise<ord::LoadedFile> promise;
-    promise.set_value(std::unexpected(std::make_error_code(std::errc::permission_denied)));
-    view->open(promise.get_future());
-    EXPECT_FALSE(view->error().isEmpty());
+} // namespace
+
+TEST_F(View, WrapsLinesAndMovesByRows) {
+    std::string words;
+    for (int i = 0; i < 100; ++i) {
+        words += "word ";
+    }
+    view->setText(Text(words + "\nlast"));
+    view->setWrap(true);
+    key(Qt::Key_Down);
+    const std::size_t second_row = view->caret();
+    EXPECT_GT(second_row, 10U);
+    EXPECT_LT(second_row, 100U);
+    key(Qt::Key_End);
+    const std::size_t row_end = view->caret();
+    EXPECT_GT(row_end, second_row);
+    EXPECT_LE(row_end, 2 * second_row);
+    key(Qt::Key_End); // stays
+    EXPECT_EQ(view->caret(), row_end);
+    key(Qt::Key_Home);
+    EXPECT_EQ(view->caret(), second_row);
+    key(Qt::Key_End, Qt::ControlModifier);
+    EXPECT_EQ(view->caret(), words.size() + 5);
+    key(Qt::Key_Up);
+    EXPECT_LT(view->caret(), words.size());
+    mouse(QEvent::MouseButtonPress, {0, 0});
+    mouse(QEvent::MouseButtonRelease, {0, 0});
+}
+
+TEST_F(View, KeepsTheTopWhenWrappingChanges) {
+    std::string lines;
+    for (std::size_t i = 0; i < 300; ++i) {
+        lines += std::to_string(i) + std::string(i % 7 * 30, 'x') + "\n";
+    }
+    view->setText(Text(lines));
+    view->scrollTo(0, 120 * view->lineHeight());
+    const auto top = [this] {
+        mouse(QEvent::MouseButtonPress, {0, 1});
+        mouse(QEvent::MouseButtonRelease, {0, 1});
+        return view->text().line_of(view->caret());
+    };
+    EXPECT_EQ(top(), 120U);
+    view->setWrap(true);
+    EXPECT_EQ(top(), 120U);
+    view->setWidth(250);
+    EXPECT_EQ(top(), 120U);
+    view->setWrap(false);
+    EXPECT_EQ(top(), 120U);
+}
+
+TEST_F(View, ShowsAndEditsVeryLongLines) {
+    std::string line;
+    while (line.size() < 1'000'000) {
+        line += "åäö {\"key\": 12345}, ";
+    }
+    view->setText(Text(line));
+    window.grabWindow();
+    key(Qt::Key_End, Qt::ControlModifier);
+    type(QStringLiteral("!"));
+    EXPECT_EQ(view->text().size(), line.size() + 1);
+    key(Qt::Key_Up);
+    EXPECT_LT(view->caret(), line.size());
+    EXPECT_GT(view->caret(), line.size() - 200);
+    // To the left over the edge between two parts, one character each.
+    const std::size_t edge = ord::TextLayouts::part_size * 20;
+    view->setCaret(edge + 10);
+    for (int i = 0; i < 30; ++i) {
+        const std::size_t before = view->caret();
+        key(Qt::Key_Left);
+        EXPECT_LT(view->caret(), before);
+        EXPECT_GE(view->caret() + 2, before);
+    }
+    for (int i = 0; i < 30; ++i) {
+        const std::size_t before = view->caret();
+        key(Qt::Key_Right);
+        EXPECT_GT(view->caret(), before);
+        EXPECT_LE(view->caret(), before + 2);
+    }
+    // Down and up again through the rows of several parts.
+    view->setCaret(edge);
+    for (int i = 0; i < 400; ++i) {
+        key(Qt::Key_Down);
+    }
+    EXPECT_GT(view->caret(), edge + ord::TextLayouts::part_size);
+    for (int i = 0; i < 400; ++i) {
+        key(Qt::Key_Up);
+    }
+    EXPECT_NEAR(static_cast<double>(view->caret()), static_cast<double>(edge), 60);
+    window.grabWindow();
+}
+
+TEST_F(View, EditsWithSeveralCarets) {
+    view->setText(Text("one\ntwo\nthree"));
+    view->setSelections(
+        {{.anchor = 0, .caret = 0}, {.anchor = 4, .caret = 4}, {.anchor = 8, .caret = 8}}, 2);
+    type(QStringLiteral("- "));
+    EXPECT_EQ(text(), "- one\n- two\n- three");
+    key(Qt::Key_Right, Qt::ControlModifier | Qt::ShiftModifier);
+    type(QStringLiteral("x"));
+    EXPECT_EQ(text(), "- x\n- x\n- x");
+    key(Qt::Key_Z, Qt::ControlModifier);
+    EXPECT_EQ(text(), "- one\n- two\n- three");
+    EXPECT_EQ(view->selections().size(), 3U);
+    key(Qt::Key_Escape);
+    EXPECT_EQ(view->selections().size(), 1U);
+    key(Qt::Key_Z, Qt::ControlModifier);
+    EXPECT_EQ(text(), "one\ntwo\nthree");
+    EXPECT_EQ(view->selections().size(), 3U);
+}
+
+TEST_F(View, PastesOneLineForEachCaret) {
+    view->setText(Text("a:\nb:"));
+    view->setSelections({{.anchor = 2, .caret = 2}, {.anchor = 5, .caret = 5}}, 0);
+    QGuiApplication::clipboard()->setText(QStringLiteral("1\r\n22"));
+    key(Qt::Key_V, Qt::ControlModifier);
+    EXPECT_EQ(text(), "a:1\nb:22");
+    type(QStringLiteral("."));
+    EXPECT_EQ(text(), "a:1.\nb:22.");
+    key(Qt::Key_Backspace);
+    key(Qt::Key_A, Qt::ControlModifier);
+    key(Qt::Key_V, Qt::ControlModifier);
+    EXPECT_EQ(text(), "1\n22");
+}
+
+TEST_F(View, JoinsCaretsThatMeet) {
+    view->setText(Text("ab"));
+    view->setSelections({{.anchor = 0, .caret = 0}, {.anchor = 1, .caret = 1}}, 1);
+    key(Qt::Key_Backspace);
+    EXPECT_EQ(text(), "b");
+    EXPECT_EQ(view->selections().size(), 1U);
+}
+
+TEST_F(View, AddsAndRemovesCaretsWithTheMouse) {
+    view->setText(Text("one\ntwo"));
+    mouse(QEvent::MouseButtonPress, {0, row(0)});
+    mouse(QEvent::MouseButtonRelease, {0, row(0)});
+    mouse(QEvent::MouseButtonPress, {0, row(1)}, Qt::AltModifier);
+    mouse(QEvent::MouseButtonRelease, {0, row(1)}, Qt::AltModifier);
+    EXPECT_EQ(view->selections().size(), 2U);
+    mouse(QEvent::MouseButtonPress, {0, row(1)}, Qt::AltModifier);
+    mouse(QEvent::MouseButtonRelease, {0, row(1)}, Qt::AltModifier);
+    EXPECT_EQ(view->selections().size(), 1U);
+}
+
+TEST_F(View, HomeGoesToTheTextAndThenToTheLine) {
+    view->setText(Text("    code"));
+    key(Qt::Key_End);
+    key(Qt::Key_Home);
+    EXPECT_EQ(view->caret(), 4U);
+    key(Qt::Key_Home);
+    EXPECT_EQ(view->caret(), 0U);
+}
+
+TEST_F(View, KeepsPlaceAndSelectionOfEachDocument) {
+    ord::Document first;
+    ord::Document second;
+    first.create(Text(numbered_lines(500)));
+    second.create(Text("other"));
+    view->setDocument(&first);
+    view->setCaret(3000);
+    key(Qt::Key_Right, Qt::ShiftModifier);
+    const double scroll = view->scrollY();
+    EXPECT_GT(scroll, 0);
+    view->setDocument(&second);
+    EXPECT_EQ(view->caret(), 0U);
+    EXPECT_EQ(view->scrollY(), 0);
+    type(QStringLiteral("x"));
+    view->setDocument(&first);
+    EXPECT_EQ(selection(), std::pair(std::size_t{3000}, std::size_t{3001}));
+    EXPECT_EQ(view->scrollY(), scroll);
+    EXPECT_EQ(second.text().str(), "xother");
+}
+
+TEST_F(View, DrawsLineNumbersBesideTheText) {
+    view->setText(Text(numbered_lines(5)));
+    const auto ink_at_the_left = [this] {
+        const QImage image = window.grabWindow();
+        int pixels = 0;
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < static_cast<int>(view->textLeft()); ++x) {
+                pixels += image.pixelColor(x, y) != QColor(Qt::white) ? 1 : 0;
+            }
+        }
+        return pixels;
+    };
+    EXPECT_EQ(view->textLeft(), 0);
+    view->setLineNumbers(true);
+    EXPECT_GT(view->textLeft(), 20);
+    EXPECT_GT(ink_at_the_left(), 20);
+    mouse(QEvent::MouseButtonPress, {2, row(1)}); // selects the line
+    mouse(QEvent::MouseButtonRelease, {2, row(1)});
+    EXPECT_EQ(selection(), std::pair(std::size_t{7}, std::size_t{14}));
 }
 
 int main(int argc, char** argv) {

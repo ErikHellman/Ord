@@ -3,6 +3,7 @@
 #include "desktop_settings.h"
 #include "editor_view.h"
 #include "startup_trace.h"
+#include "storage.h"
 #include "warm_up.h"
 #include "window_frame.h"
 
@@ -83,9 +84,9 @@ int main(int argc, char** argv) {
         options.file != nullptr
             ? std::async(std::launch::async,
                          [path = std::string(options.file)] {
-                             auto text = ord::load_file(path);
+                             auto content = ord::load_file(path);
                              ord::trace::mark("file_loaded");
-                             return text;
+                             return content;
                          })
             : std::async(std::launch::deferred, [] { return ord::LoadedFile(); });
 
@@ -100,6 +101,7 @@ int main(int argc, char** argv) {
     const QGuiApplication application(argc, argv);
     ord::trace::mark("application");
     warm_up.applicationCreated();
+    ord::Storage storage;
     ord::DesktopSettings settings;
     if (options.dark.has_value()) {
         settings.forceDark(*options.dark);
@@ -145,11 +147,13 @@ int main(int argc, char** argv) {
     }
 
     auto* editor = window->property("editor").value<ord::EditorView*>();
-    if (file.wait_for(std::chrono::seconds(0)) == std::future_status::deferred) {
-        editor->setText({});
+    ord::Document document(&storage);
+    if (options.file == nullptr) {
+        document.create();
     } else {
-        editor->open(std::move(file));
+        document.open(options.file, std::move(file));
     }
+    editor->setDocument(&document);
 
     if (ord::trace::enabled()) {
         // On the render thread, directly after the frame is given to the compositor.

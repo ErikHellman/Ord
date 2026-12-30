@@ -1,0 +1,327 @@
+// SPDX-FileCopyrightText: 2026 The Ord authors
+// SPDX-License-Identifier: Apache-2.0
+#include "document.h"
+
+#include "startup_trace.h"
+#include "storage.h"
+
+#include <QCoreApplication>
+#include <QPointer>
+
+#include <chrono>
+
+namespace ord {
+namespace {
+
+using namespace std::chrono_literals;
+
+constexpr auto first_frame_wait = 40ms;
+constexpr auto recovery_delay = 5s;
+constexpr auto recovery_delay_large = 30s;
+constexpr std::size_t large_text = 50'000'000;
+
+} // namespace
+
+Document::Document(Storage* storage, QObject* parent) : QObject(parent), storage_(storage) {
+    recovery_timer_.setSingleShot(true);
+    connect(&recovery_timer_, &QTimer::timeout, this, &Document::keepRecovery);
+}
+
+Document::~Document() = default;
+
+template <typename Work, typename Then>
+void Document::inBackground(Work work, Then then) {
+    storage_->run([work = std::move(work), then = std::move(then),
+                   self = QPointer<Document>(this)]() mutable {
+        // The pointer is only read on the thread of the document.
+        auto result = std::make_shared<decltype(work())>(work());
+        QMetaObject::invokeMethod(
+            QCoreApplication::instance(),
+            [self = std::move(self), then = std::move(then), result] mutable {
+                if (self) {
+                    then(*result);
+                }
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+// ---------------------------------------------------------------- open
+
+void Document::create(Text text) {
+    buffer_ = TextBuffer(std::move(text));
+    saved_text_ = {};
+    loaded_ = true;
+    updateModified();
+    Q_EMIT loadedChanged();
+}
+
+void Document::open(const std::filesystem::path& file) {
+    setFile(file);
+    inBackground([file] { return load_file(file); },
+                 [this](const LoadedFile& content) { show(content); });
+}
+
+void Document::open(const std::filesystem::path& file, std::future<LoadedFile> content) {
+    setFile(file);
+    content_ = std::move(content);
+    if (content_.wait_for(first_frame_wait) == std::future_status::ready) {
+        show(content_.get());
+        return;
+    }
+    // The destructor joins this thread, so `this` stays valid in it.
+    waiter_ = std::jthread([this] {
+        content_.wait();
+        QMetaObject::invokeMethod(this, [this] { show(content_.get()); }, Qt::QueuedConnection);
+    });
+}
+
+void Document::show(const LoadedFile& content) {
+    trace::mark("file_shown");
+    if (content) {
+        format_ = content->format;
+        stamp_ = content->stamp;
+        buffer_ = TextBuffer(content->text);
+    } else if (content.error() != std::errc::no_such_file_or_directory) {
+        error_ = QString::fromLocal8Bit(content.error().message());
+        Q_EMIT errorChanged();
+        return;
+    }
+    saved_text_ = buffer_.text();
+    saved_format_ = format_;
+    loaded_ = true;
+    Q_EMIT formatChanged();
+    Q_EMIT loadedChanged();
+}
+
+void Document::recover(const std::string& id, const RecoveryCopy& copy) {
+    setFile(copy.file);
+    format_ = copy.format;
+    saved_format_ = copy.format;
+    stamp_ = copy.stamp;
+    buffer_ = TextBuffer(copy.text);
+    view.selections = {{.anchor = copy.caret, .caret = copy.caret}};
+    recovered_ = true;
+    recovery_id_ = id;
+    loaded_ = true;
+    updateModified();
+    Q_EMIT formatChanged();
+    Q_EMIT loadedChanged();
+}
+
+void Document::setFile(const std::filesystem::path& file) {
+    if (file != file_) {
+        file_ = file;
+        Q_EMIT fileChanged();
+    }
+}
+
+QString Document::name() const {
+    return file_.empty() ? tr("Untitled") : QString::fromStdString(file_.filename().string());
+}
+
+QString Document::path() const {
+    return QString::fromStdString(file_.string());
+}
+
+// ---------------------------------------------------------------- edit
+
+void Document::edit(std::span<const Edit> edits, Selections before) {
+    const Text old = buffer_.snapshot();
+    const Change change = buffer_.edit(edits, std::move(before));
+    if (change != Change{}) {
+        textChanged(old, change);
+    }
+}
+
+void Document::undo() {
+    const Text old = buffer_.snapshot();
+    if (const auto restored = buffer_.undo()) {
+        textChanged(old, restored->change);
+        Q_EMIT selectionsRestored(restored->selections);
+    }
+}
+
+void Document::redo() {
+    const Text old = buffer_.snapshot();
+    if (const auto restored = buffer_.redo()) {
+        textChanged(old, restored->change);
+        Q_EMIT selectionsRestored(restored->selections);
+    }
+}
+
+void Document::textChanged(const Text& old, const Change& change) {
+    updateModified();
+    Q_EMIT edited(old, change);
+}
+
+void Document::setFormat(TextFormat format) {
+    if (format.line_ending != format_.line_ending) {
+        const Text plain = with_plain_line_breaks(text());
+        const CommonParts same = common_parts(text(), plain);
+        if (same.prefix != text().size() || plain.size() != text().size()) {
+            const std::string changed =
+                plain.substr(same.prefix, plain.size() - same.prefix - same.suffix);
+            const Edit whole{.offset = same.prefix,
+                             .removed = text().size() - same.prefix - same.suffix,
+                             .inserted = changed};
+            buffer_.seal_undo_step();
+            edit({&whole, 1}, {});
+        }
+    }
+    if (format != format_) {
+        format_ = format;
+        updateModified();
+        Q_EMIT formatChanged();
+    }
+}
+
+void Document::updateModified() {
+    const bool untouched =
+        (text().same_as(saved_text_) && !recovered_ && format_ == saved_format_) ||
+        (file_.empty() && text().empty());
+    if (modified_ == untouched) {
+        modified_ = !untouched;
+        Q_EMIT modifiedChanged();
+    }
+    if (untouched) {
+        discardRecovery();
+    } else if (storage_ != nullptr && !recovery_timer_.isActive()) {
+        recovery_timer_.start(text().size() < large_text ? recovery_delay : recovery_delay_large);
+    }
+}
+
+// ---------------------------------------------------------------- save
+
+void Document::save(IfChanged if_changed) {
+    write(file_, if_changed == IfChanged::Ask ? std::optional(stamp_) : std::nullopt);
+}
+
+void Document::saveAs(const std::filesystem::path& file) {
+    // The file dialog has asked about a file that exists.
+    write(file, std::nullopt);
+}
+
+void Document::write(const std::filesystem::path& file, std::optional<FileStamp> expected) {
+    buffer_.seal_undo_step();
+    ++saves_;
+    // This text gets saved, also if the user goes on typing.
+    inBackground([file, expected, text = text(),
+                  format = format_] { return save_file(file, text, format, expected); },
+                 [this, file, text = text(),
+                  format = format_](const std::expected<FileStamp, SaveError>& stamp) {
+                     --saves_;
+                     if (!stamp) {
+                         Q_EMIT saveFailed(stamp.error());
+                         return;
+                     }
+                     stamp_ = *stamp;
+                     saved_text_ = text;
+                     saved_format_ = format;
+                     recovered_ = false;
+                     setFile(file);
+                     updateModified();
+                     Q_EMIT saved();
+                 });
+}
+
+void Document::revert() {
+    if (!file_.empty()) {
+        reload(false);
+    }
+}
+
+void Document::checkDisk() {
+    if (loaded_ && !file_.empty() && !modified_ && saves_ == 0) {
+        reload(true);
+    }
+}
+
+void Document::reload(bool only_if_changed) {
+    struct Result {
+        LoadedFile content;
+        CommonParts same;
+        bool changed = true;
+    };
+    inBackground(
+        [file = file_, old = stamp_, text = text(), only_if_changed] {
+            const FileStamp now = stamp_of(file);
+            // A file that is gone stays open. The next save makes it again.
+            if (only_if_changed && (now == old || now == FileStamp{})) {
+                return Result{
+                    .content = std::unexpected(std::error_code()), .same = {}, .changed = false};
+            }
+            Result result{.content = load_file(file), .same = {}};
+            if (result.content) {
+                result.same = common_parts(text, result.content->text);
+            }
+            return result;
+        },
+        [this, text = text(), only_if_changed](const Result& result) {
+            if (!result.changed || !text.same_as(this->text())) {
+                return; // edited since
+            }
+            if (result.content) {
+                replaceBy(*result.content, result.same);
+            } else if (!only_if_changed) {
+                Q_EMIT saveFailed(
+                    {.kind = SaveError::Kind::System, .code = result.content.error()});
+            }
+        });
+}
+
+void Document::replaceBy(const FileContent& content, CommonParts same) {
+    buffer_.seal_undo_step();
+    const std::string changed =
+        content.text.substr(same.prefix, content.text.size() - same.prefix - same.suffix);
+    const Edit difference{.offset = same.prefix,
+                          .removed = text().size() - same.prefix - same.suffix,
+                          .inserted = changed};
+    const Text old = buffer_.snapshot();
+    const Change change = buffer_.edit({&difference, 1});
+    buffer_.seal_undo_step();
+    stamp_ = content.stamp;
+    format_ = content.format;
+    saved_format_ = content.format;
+    saved_text_ = buffer_.text();
+    recovered_ = false;
+    updateModified();
+    if (change != Change{}) {
+        Q_EMIT edited(old, change);
+    }
+    Q_EMIT formatChanged();
+}
+
+// ---------------------------------------------------------------- recovery
+
+void Document::keepRecovery() {
+    recovery_timer_.stop();
+    if (storage_ == nullptr || !modified_) {
+        return;
+    }
+    if (recovery_id_.empty()) {
+        recovery_id_ = RecoveryStore::new_id();
+    }
+    buffer_.seal_undo_step();
+    const Selections& selections = view.selections;
+    storage_->run([store = storage_->recovery(), id = recovery_id_,
+                   copy = RecoveryCopy{.file = file_,
+                                       .title = {},
+                                       .format = format_,
+                                       .stamp = stamp_,
+                                       .caret = selections.empty() ? 0 : selections.front().caret,
+                                       .text = text()}] {
+        // There is no better place for the text, so a failure has no other effect.
+        std::ignore = store.write(id, copy);
+    });
+}
+
+void Document::discardRecovery() {
+    recovery_timer_.stop();
+    if (storage_ != nullptr && !recovery_id_.empty()) {
+        storage_->run([store = storage_->recovery(), id = recovery_id_] { store.remove(id); });
+        recovery_id_.clear();
+    }
+}
+
+} // namespace ord

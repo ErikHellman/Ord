@@ -258,6 +258,23 @@ std::string_view Text::run_at(std::size_t offset) const {
     return {};
 }
 
+std::string_view Text::run_before(std::size_t offset) const {
+    for (const detail::Node* node = root_.get(); node != nullptr && offset > 0;) {
+        const std::size_t before = node->left ? node->left->bytes : 0;
+        if (offset <= before) {
+            node = node->left.get();
+            continue;
+        }
+        offset -= before;
+        if (offset <= node->piece.size) {
+            return node->piece.view().substr(0, offset);
+        }
+        offset -= node->piece.size;
+        node = node->right.get();
+    }
+    return {};
+}
+
 std::string Text::substr(std::size_t offset, std::size_t count) const {
     offset = std::min(offset, size());
     count = std::min(count, size() - offset);
@@ -270,6 +287,49 @@ std::string Text::substr(std::size_t offset, std::size_t count) const {
         count -= run.size();
     }
     return out;
+}
+
+CommonParts common_parts(const Text& a, const Text& b) {
+    const std::size_t shorter = std::min(a.size(), b.size());
+    const auto in_character = [](const Text& text, std::size_t offset) {
+        const std::string_view run = text.run_at(offset);
+        return !run.empty() && (static_cast<unsigned char>(run.front()) & 0xC0U) == 0x80U;
+    };
+
+    CommonParts same;
+    while (same.prefix < shorter) {
+        const std::string_view left = a.run_at(same.prefix);
+        const std::string_view right = b.run_at(same.prefix);
+        const std::size_t length = std::min(left.size(), right.size());
+        const auto [end, other] = std::ranges::mismatch(left.substr(0, length), right);
+        const auto equal = static_cast<std::size_t>(end - left.begin());
+        same.prefix += equal;
+        if (equal < length) {
+            break;
+        }
+    }
+    while (same.prefix > 0 && (in_character(a, same.prefix) || in_character(b, same.prefix))) {
+        --same.prefix;
+    }
+
+    const std::size_t most = shorter - same.prefix;
+    while (same.suffix < most) {
+        const std::string_view left = a.run_before(a.size() - same.suffix);
+        const std::string_view right = b.run_before(b.size() - same.suffix);
+        const std::size_t length = std::min({left.size(), right.size(), most - same.suffix});
+        std::size_t equal = 0;
+        while (equal < length && left[left.size() - 1 - equal] == right[right.size() - 1 - equal]) {
+            ++equal;
+        }
+        same.suffix += equal;
+        if (equal < length) {
+            break;
+        }
+    }
+    while (same.suffix > 0 && in_character(a, a.size() - same.suffix)) {
+        --same.suffix;
+    }
+    return same;
 }
 
 bool Text::valid() const {

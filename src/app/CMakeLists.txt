@@ -24,12 +24,15 @@ endforeach()
 target_include_directories(ord_wayland_protocols SYSTEM PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/protocols)
 target_link_libraries(ord_wayland_protocols PUBLIC PkgConfig::WaylandClient)
 
-qt_add_executable(ord main.cpp startup_trace.cpp startup_trace.h warm_up.cpp warm_up.h)
+qt_add_executable(ord main.cpp startup_trace.cpp startup_trace.h storage.cpp storage.h
+    text_layouts.cpp text_layouts.h warm_up.cpp warm_up.h)
 qt_add_qml_module(ord
     URI Ord
     NO_PLUGIN
     QML_FILES qml/Main.qml qml/Shadow.qml qml/WindowButton.qml
-    SOURCES desktop_settings.cpp desktop_settings.h editor_view.cpp editor_view.h window_frame.cpp window_frame.h)
+    SOURCES desktop_settings.cpp desktop_settings.h document.cpp document.h
+        editor_input.cpp editor_paint.cpp editor_view.cpp editor_view.h
+        window_frame.cpp window_frame.h)
 target_include_directories(ord PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(ord PRIVATE
     QT_NO_CAST_FROM_ASCII QT_NO_CAST_TO_ASCII QT_NO_KEYWORDS
