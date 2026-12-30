@@ -78,20 +78,16 @@ bool write_all(int fd, std::string_view bytes) {
     return true;
 }
 
-std::expected<void, SaveError> write_text(int fd, const Text& text, TextFormat format) {
+std::expected<void, SaveError> write_content(int fd, const WriteContent& write) {
     int code = 0;
-    const auto encoded = encode_text(text, format, [&](std::string_view part) {
+    const auto written = write([&](std::string_view part) {
         code = write_all(fd, part) ? 0 : errno;
         return code == 0;
     });
-    if (!encoded) {
-        return std::unexpected(
-            SaveError{.kind = SaveError::Kind::Unencodable, .offset = encoded.error().offset});
-    }
     if (code != 0) {
         return system_error(code);
     }
-    return {};
+    return written;
 }
 
 bool copy_attributes(int from, int to) {
@@ -203,16 +199,15 @@ std::expected<FileStamp, SaveError> finish(int fd) {
 }
 
 std::expected<FileStamp, SaveError> write_in_place(const std::filesystem::path& target,
-                                                   const Text& text, TextFormat format) {
+                                                   const WriteContent& write) {
     // A dry run finds a character without a code, and the size that the disk must have.
     std::size_t size = 0;
-    const auto encoded = encode_text(text, format, [&](std::string_view part) {
+    const auto counted = write([&](std::string_view part) {
         size += part.size();
         return true;
     });
-    if (!encoded) {
-        return std::unexpected(
-            SaveError{.kind = SaveError::Kind::Unencodable, .offset = encoded.error().offset});
+    if (!counted) {
+        return std::unexpected(counted.error());
     }
     const Descriptor file(::open(target.c_str(), O_WRONLY | O_CLOEXEC));
     if (file.get() < 0) {
@@ -223,7 +218,7 @@ std::expected<FileStamp, SaveError> write_in_place(const std::filesystem::path& 
         (errno == ENOSPC || errno == EDQUOT || errno == EFBIG)) {
         return system_error(errno);
     }
-    if (const auto written = write_text(file.get(), text, format); !written) {
+    if (const auto written = write_content(file.get(), write); !written) {
         return std::unexpected(written.error());
     }
     if (::ftruncate(file.get(), static_cast<off_t>(size)) != 0) {
@@ -248,6 +243,22 @@ FileStamp stamp_of(const std::filesystem::path& path) {
 std::expected<FileStamp, SaveError> save_file(const std::filesystem::path& path, const Text& text,
                                               TextFormat format,
                                               const std::optional<FileStamp>& expected) {
+    return save_content(
+        path,
+        [&](const PutBytes& put) -> std::expected<void, SaveError> {
+            const auto encoded = encode_text(text, format, put);
+            if (!encoded) {
+                return std::unexpected(SaveError{.kind = SaveError::Kind::Unencodable,
+                                                 .offset = encoded.error().offset});
+            }
+            return {};
+        },
+        expected);
+}
+
+std::expected<FileStamp, SaveError> save_content(const std::filesystem::path& path,
+                                                 const WriteContent& write,
+                                                 const std::optional<FileStamp>& expected) {
     const std::filesystem::path target = follow_links(path);
     const std::filesystem::path folder =
         target.has_parent_path() ? target.parent_path() : std::filesystem::path(".");
@@ -273,20 +284,20 @@ std::expected<FileStamp, SaveError> save_file(const std::filesystem::path& path,
     }
 
     if (exists && old.st_nlink > 1) {
-        return write_in_place(target, text, format);
+        return write_in_place(target, write);
     }
     TemporaryFile file(folder, exists);
     if (file.get() < 0) {
         const int code = errno;
-        return exists ? write_in_place(target, text, format) : system_error(code);
+        return exists ? write_in_place(target, write) : system_error(code);
     }
     if (exists) {
         const Descriptor original(::open(target.c_str(), O_RDONLY | O_CLOEXEC));
         if (original.get() < 0 || !copy_metadata(original.get(), old, file.get())) {
-            return write_in_place(target, text, format);
+            return write_in_place(target, write);
         }
     }
-    if (const auto written = write_text(file.get(), text, format); !written) {
+    if (const auto written = write_content(file.get(), write); !written) {
         return std::unexpected(written.error());
     }
     const auto stamp = finish(file.get());

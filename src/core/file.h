@@ -8,7 +8,9 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <optional>
+#include <string_view>
 #include <system_error>
 
 namespace ord {
@@ -56,5 +58,13 @@ struct SaveError {
 std::expected<FileStamp, SaveError> save_file(const std::filesystem::path& path, const Text& text,
                                               TextFormat format,
                                               const std::optional<FileStamp>& expected = {});
+
+// The same for any content. `write` gives all bytes to `put`, in parts, and stops if that returns
+// false. It can run twice, and must give the same bytes each time.
+using PutBytes = std::function<bool(std::string_view)>;
+using WriteContent = std::function<std::expected<void, SaveError>(const PutBytes& put)>;
+std::expected<FileStamp, SaveError> save_content(const std::filesystem::path& path,
+                                                 const WriteContent& write,
+                                                 const std::optional<FileStamp>& expected = {});
 
 } // namespace ord
