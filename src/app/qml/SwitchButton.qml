@@ -14,7 +14,7 @@ Rectangle {
     height: 24
     radius: 12
     color: on ? Theme.accent : Theme.surface3
-    border { width: activeFocus ? 2 : 1; color: activeFocus ? Theme.focus : on ? Theme.accent : Theme.line }
+    border { width: activeFocus ? 2 : Theme.outline; color: activeFocus ? Theme.focus : on ? Theme.accent : Theme.line }
     activeFocusOnTab: true
     Behavior on color { ColorAnimation { duration: Theme.quick } }
     Keys.onSpacePressed: toggled(!on)

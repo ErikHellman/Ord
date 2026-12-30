@@ -28,8 +28,8 @@ Rectangle {
     height: 28
     radius: 14
     color: Theme.surface2
-    border.color: Theme.line
-    opacity: (resting || weak) && !pointerNear && !menuOpen ? 0.35 : 1
+    border { color: Theme.line; width: Theme.outline }
+    opacity: !Theme.highContrast && ((resting && Theme.moves) || weak) && !pointerNear && !menuOpen ? 0.35 : 1
 
     property bool resting: false
     Behavior on opacity { NumberAnimation { duration: bar.resting ? Theme.medium : Theme.quick } }

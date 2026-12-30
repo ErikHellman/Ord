@@ -74,7 +74,7 @@ FocusScope {
         radius: 10
         visible: page.file.notice !== ""
         color: Theme.surface2
-        border.color: Theme.line
+        border { color: Theme.line; width: Theme.outline }
         Text {
             id: words
             anchors { fill: parent; leftMargin: 12; rightMargin: 12 }

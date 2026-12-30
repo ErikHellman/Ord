@@ -82,7 +82,7 @@ FocusScope {
         height: 28
         radius: 14
         color: Theme.surface2
-        border.color: Theme.line
+        border { color: Theme.line; width: Theme.outline }
         property bool resting: false
         readonly property bool pointerNear: pointer.hovered && pointer.point.position.y > page.height - 76
             && Math.abs(pointer.point.position.x - page.width / 2) < width / 2 + 40

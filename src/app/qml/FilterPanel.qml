@@ -61,7 +61,7 @@ FocusScope {
         height: Math.min(parts.height + 20, panel.height - y - 8)
         radius: 14
         color: Theme.surface
-        border.color: Theme.line
+        border { color: Theme.line; width: Theme.outline }
         clip: true
         transformOrigin: Item.TopRight
         NumberAnimation on opacity { from: 0; to: 1; duration: Theme.quick }

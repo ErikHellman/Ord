@@ -66,7 +66,7 @@ Rectangle {
             height: column.height + 44
             radius: 20
             color: Theme.surface
-            border.color: Theme.line
+            border { color: Theme.line; width: Theme.outline }
             focus: true
             Component.onCompleted: {
                 if (loader.question.input) {
@@ -166,7 +166,7 @@ Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 18; height: 18; radius: 5
                         color: keep.on ? Theme.accent : Theme.surface2
-                        border { width: keep.activeFocus ? 2 : 1; color: keep.activeFocus ? Theme.focus : Theme.line }
+                        border { width: keep.activeFocus ? 2 : Theme.outline; color: keep.activeFocus ? Theme.focus : Theme.line }
                         Icon {
                             anchors.centerIn: parent
                             width: 14; height: 14

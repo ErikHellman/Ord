@@ -38,7 +38,7 @@ Rectangle {
     height: 40 + (kind === 0 ? 0 : Math.min(old.contentHeight, 180) + 10)
     radius: 16
     color: Theme.surface2
-    border.color: Theme.line
+    border { color: Theme.line; width: Theme.outline }
     clip: true
     NumberAnimation on opacity { from: 0; to: 1; duration: Theme.quick }
     readonly property color ink: [Theme.ok, Theme.accentInk, Theme.danger][kind]

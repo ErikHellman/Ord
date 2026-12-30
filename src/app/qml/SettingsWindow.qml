@@ -96,7 +96,7 @@ Window {
                     anchors.fill: parent
                     radius: 20
                     color: Theme.surface
-                    border.color: Theme.line
+                    border { color: Theme.line; width: Theme.outline }
                 }
                 component Page: FocusScope {
                     property int number
@@ -166,7 +166,7 @@ Window {
                         height: words.height + 40
                         radius: 20
                         color: Theme.surface
-                        border.color: Theme.line
+                        border { color: Theme.line; width: Theme.outline }
                         Column {
                             id: words
                             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 20 }

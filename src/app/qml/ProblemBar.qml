@@ -16,7 +16,7 @@ Rectangle {
     height: Math.max(42, words.height + 22)
     radius: 14
     color: Theme.surface2
-    border.color: Theme.line
+    border { color: Theme.line; width: Theme.outline }
 
     Text {
         id: words

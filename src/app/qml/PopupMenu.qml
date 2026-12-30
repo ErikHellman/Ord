@@ -55,7 +55,7 @@ Item {
         height: Math.min(space, column.height + 12)
         radius: 12
         color: Theme.surface
-        border.color: Theme.line
+        border { color: Theme.line; width: Theme.outline }
         transformOrigin: below ? Item.Top : Item.Bottom
         NumberAnimation on opacity { from: 0; to: 1; duration: Theme.quick }
         NumberAnimation on scale { from: 0.96; to: 1; duration: Theme.quickMove; easing.type: Easing.OutCubic }

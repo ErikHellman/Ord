@@ -50,7 +50,7 @@ FocusScope {
         color: Theme.surface
         // The side with the keyboard has an edge, if there are two.
         readonly property bool marked: pane.workspace.isSplit && pane.side.active
-        border { width: marked ? 1.5 : 1; color: marked ? Qt.alpha(Theme.accent, 0.75) : Theme.line }
+        border { width: Math.max(marked ? 1.5 : 1, Theme.outline); color: marked ? Qt.alpha(Theme.accent, 0.75) : Theme.line }
 
         EditorView {
             id: editor
@@ -248,7 +248,7 @@ FocusScope {
         radius: 20
         color: Theme.surface
         readonly property bool marked: paper.marked && pane.alone
-        border { width: marked ? 1.5 : 1; color: marked ? Qt.alpha(Theme.accent, 0.75) : Theme.line }
+        border { width: Math.max(marked ? 1.5 : 1, Theme.outline); color: marked ? Qt.alpha(Theme.accent, 0.75) : Theme.line }
 
         Loader {
             id: previewPage

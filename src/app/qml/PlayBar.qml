@@ -50,7 +50,7 @@ Rectangle {
     height: 44
     radius: 14
     color: Theme.surface2
-    border.color: Theme.line
+    border { color: Theme.line; width: Theme.outline }
 
     IconButton {
         id: play

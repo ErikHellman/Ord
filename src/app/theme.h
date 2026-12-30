@@ -75,6 +75,9 @@ class Theme : public QObject {
     Q_PROPERTY(int mediumMove READ mediumMove NOTIFY motionChanged FINAL)
     // Springs have no duration, so they ask for this.
     Q_PROPERTY(bool moves READ moves NOTIFY motionChanged FINAL)
+    Q_PROPERTY(bool highContrast READ highContrast NOTIFY contrastChanged FINAL)
+    // The width of the lines around panels
+    Q_PROPERTY(int outline READ outline NOTIFY contrastChanged FINAL)
     Q_PROPERTY(int motion READ motionLevel NOTIFY motionChanged FINAL)
     Q_PROPERTY(QColor canvas READ canvas NOTIFY changed FINAL)
     Q_PROPERTY(QColor surface READ surface NOTIFY changed FINAL)
@@ -109,6 +112,7 @@ public:
     void setDark(bool dark);
     bool highContrast() const { return high_contrast_; }
     void setHighContrast(bool high);
+    int outline() const { return high_contrast_ ? 2 : 1; }
     static std::span<const char* const> names(); // Honey is the first one.
     // Honey, if there is no theme with this name
     void setName(const QString& name);
@@ -153,6 +157,7 @@ public:
 Q_SIGNALS:
     void changed();
     void motionChanged();
+    void contrastChanged();
 
 private:
     void changePalette();

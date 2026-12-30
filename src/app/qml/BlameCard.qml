@@ -34,7 +34,7 @@ Rectangle {
     height: Math.min(content.height + 28, editor.height - 12)
     radius: 16
     color: Theme.surface
-    border.color: Theme.line
+    border { color: Theme.line; width: Theme.outline }
     clip: true
     NumberAnimation on opacity { from: 0; to: 1; duration: Theme.quick }
 

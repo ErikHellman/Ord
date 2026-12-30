@@ -93,8 +93,11 @@ void Theme::setMotion(Motion motion) {
 }
 
 void Theme::setHighContrast(bool high) {
-    high_contrast_ = high;
-    changePalette();
+    if (high != high_contrast_) {
+        high_contrast_ = high;
+        Q_EMIT contrastChanged();
+        changePalette();
+    }
 }
 
 void Theme::setName(const QString& name) {

@@ -74,7 +74,7 @@ FocusScope {
         anchors.fill: parent
         radius: 20
         color: Qt.tint(Theme.canvas, Qt.alpha(Theme.surface, 0.55))
-        border.color: Theme.line
+        border { color: Theme.line; width: Theme.outline }
     }
     Item {
         id: header

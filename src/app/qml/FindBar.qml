@@ -16,7 +16,7 @@ Rectangle {
     height: search.replaceOpen ? 74 : 40
     radius: 12
     color: Theme.surface2
-    border.color: Theme.line
+    border { color: Theme.line; width: Theme.outline }
     clip: true
     Behavior on height { enabled: Theme.moves; SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.3 } }
 

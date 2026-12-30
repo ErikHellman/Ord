@@ -11,7 +11,7 @@ Rectangle {
     height: 20
     radius: 5
     color: Theme.surface
-    border.color: Theme.line
+    border { color: Theme.line; width: Theme.outline }
     Text {
         id: cap
         anchors.centerIn: parent

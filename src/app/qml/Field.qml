@@ -21,7 +21,7 @@ Rectangle {
     height: 28
     radius: 8
     color: Theme.surface
-    border { color: input.activeFocus ? Theme.focus : Theme.line; width: input.activeFocus ? 2 : 1 }
+    border { color: input.activeFocus ? Theme.focus : Theme.line; width: input.activeFocus ? 2 : Theme.outline }
 
     TextInput {
         id: input

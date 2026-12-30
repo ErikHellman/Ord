@@ -20,8 +20,8 @@ Rectangle {
     height: 28
     radius: 14
     color: Theme.surface2
-    border.color: Theme.line
-    opacity: (resting || (pane.workspace.isSplit && !pane.side.active)) && !near.hovered ? 0.35 : 1
+    border { color: Theme.line; width: Theme.outline }
+    opacity: !Theme.highContrast && ((resting && Theme.moves) || (pane.workspace.isSplit && !pane.side.active)) && !near.hovered ? 0.35 : 1
     Behavior on opacity { NumberAnimation { duration: Theme.quick } }
     HoverHandler { id: near; margin: 40 }
     Row {

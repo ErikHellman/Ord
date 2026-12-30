@@ -118,7 +118,7 @@ Flickable {
             height: sample.height + 22
             radius: 10
             color: Theme.currentLine
-            border.color: Theme.line
+            border { color: Theme.line; width: Theme.outline }
             clip: true
             Row {
                 id: sample
