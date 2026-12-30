@@ -273,8 +273,8 @@ std::optional<std::uint64_t> parse_offset(std::string_view text) {
         base = 16;
     }
     std::uint64_t value = 0;
-    const char* const end = text.data() + text.size();
-    const auto [stopped, error] = std::from_chars(text.data(), end, value, base);
+    const char* const end = std::to_address(text.end());
+    const auto [stopped, error] = std::from_chars(std::to_address(text.begin()), end, value, base);
     return !text.empty() && error == std::errc() && stopped == end ? std::optional(value)
                                                                    : std::nullopt;
 }

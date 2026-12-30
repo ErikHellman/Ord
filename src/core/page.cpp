@@ -103,7 +103,7 @@ std::int32_t color_of(std::string_view text) {
         return text.size() == 6 ? static_cast<std::int32_t>(value) : -1;
     }
     if (text.starts_with("rgb")) {
-        std::int32_t color = 0;
+        std::uint32_t color = 0;
         const std::size_t open = text.find('(');
         if (open == std::string_view::npos) {
             return -1;
@@ -114,14 +114,14 @@ std::int32_t color_of(std::string_view text) {
             if (!part) {
                 return -1;
             }
-            color = (color << 8) | static_cast<std::int32_t>(std::clamp(*part, 0.F, 255.F));
+            color = (color << 8U) | static_cast<std::uint32_t>(std::clamp(*part, 0.F, 255.F));
             if (text.starts_with(',')) {
                 text.remove_prefix(1);
             }
         }
         // A color that nobody can see, such as rgba(0, 0, 0, 0), is none.
         const auto alpha = number(text.starts_with('/') ? text.substr(1) : text);
-        return alpha && *alpha == 0 ? -1 : color;
+        return alpha && *alpha == 0 ? -1 : static_cast<std::int32_t>(color);
     }
     const auto* const found = std::ranges::find(names, text, &Name::name);
     return found != names.end() ? found->color : -1;
@@ -167,7 +167,7 @@ bool has(const PageBuilder::Attributes& attributes, std::string_view name) {
                                [name](const auto& attribute) { return attribute.first == name; });
 }
 
-std::string bullet(std::size_t depth) {
+std::string_view bullet(std::size_t depth) {
     return depth % 3 == 0 ? "•" : depth % 3 == 1 ? "◦" : "▪";
 }
 
@@ -277,32 +277,33 @@ std::vector<PageBlock>& PageBuilder::sink() {
 }
 
 PageBlock& PageBuilder::block() {
-    if (!block_) {
-        block_.emplace();
-        block_->line = line_;
-        block_->card = card_;
-        block_->align = top().align;
-        block_->container = top().container;
-        for (const Element& element : elements_ | std::views::reverse) {
-            if (element.tag == "pre") {
-                block_->kind = PageBlock::Kind::Code;
-                block_->language = element.language;
-                break;
-            }
-            if (element.tag.size() == 2 && element.tag[0] == 'h' && element.tag[1] >= '1' &&
-                element.tag[1] <= '6') {
-                block_->kind = PageBlock::Kind::Heading;
-                block_->level = static_cast<std::uint8_t>(element.tag[1] - '0');
-                break;
-            }
-            if (one_of(element.tag, block_tags)) {
-                block_->tight = element.tag == "li" || element.tag == "div" ||
-                                element.tag == "dt" || element.tag == "dd";
-                break;
-            }
+    if (block_) {
+        return *block_;
+    }
+    PageBlock& made = block_.emplace();
+    made.line = line_;
+    made.card = card_;
+    made.align = top().align;
+    made.container = top().container;
+    for (const Element& element : elements_ | std::views::reverse) {
+        if (element.tag == "pre") {
+            made.kind = PageBlock::Kind::Code;
+            made.language = element.language;
+            break;
+        }
+        if (element.tag.size() == 2 && element.tag[0] == 'h' && element.tag[1] >= '1' &&
+            element.tag[1] <= '6') {
+            made.kind = PageBlock::Kind::Heading;
+            made.level = static_cast<std::uint8_t>(element.tag[1] - '0');
+            break;
+        }
+        if (one_of(element.tag, block_tags)) {
+            made.tight = element.tag == "li" || element.tag == "div" || element.tag == "dt" ||
+                         element.tag == "dd";
+            break;
         }
     }
-    return *block_;
+    return made;
 }
 
 void PageBuilder::end_block() {
@@ -534,7 +535,7 @@ void PageBuilder::open(std::string_view tag, const Attributes& attributes) {
     } else if (tag == "ul") {
         ++element.depth;
     } else if (tag == "li") {
-        std::string marker = bullet(std::max<std::size_t>(element.depth, 1) - 1);
+        std::string marker(bullet(std::max<std::size_t>(element.depth, 1) - 1));
         for (Element& list : elements_ | std::views::reverse) {
             if (list.tag == "ol" || list.tag == "ul") {
                 if (list.number >= 0) {
@@ -762,12 +763,16 @@ void PageBuilder::find_alert() {
          {"[!important]", Alert::Important},
          {"[!warning]", Alert::Warning},
          {"[!caution]", Alert::Caution}}};
-    if (!block_ || block_->container < 0 || block_->kind != PageBlock::Kind::Paragraph ||
-        (!sink().empty() && sink().back().container == block_->container)) {
+    if (!block_) {
         return;
     }
-    PageContainer& quote = page_.containers[static_cast<std::size_t>(block_->container)];
-    const std::string text = lower(trimmed(block_->text.text));
+    PageBlock& block = *block_;
+    if (block.container < 0 || block.kind != PageBlock::Kind::Paragraph ||
+        (!sink().empty() && sink().back().container == block.container)) {
+        return;
+    }
+    PageContainer& quote = page_.containers[static_cast<std::size_t>(block.container)];
+    const std::string text = lower(trimmed(block.text.text));
     const auto* const found =
         std::ranges::find(kinds, text, &std::pair<std::string_view, Alert>::first);
     if (quote.kind == PageContainer::Kind::Quote && found != kinds.end()) {

@@ -159,7 +159,7 @@ Part read_part(std::string_view text) {
         }
         if (line[0] == ' ' || line[0] == '\t') {
             if (!part.headers.empty()) {
-                part.headers.back().value += " ";
+                part.headers.back().value += ' ';
                 part.headers.back().value += trim(line);
             }
         } else if (colon != std::string_view::npos) {
@@ -259,7 +259,7 @@ std::optional<chrono::sys_seconds> read_date(std::string_view text) {
         }
         return result;
     };
-    const auto number = [&word]() -> int {
+    const auto number = [&word] -> int {
         const std::string_view digits = word();
         int value = -1;
         const auto [end, error] =

@@ -80,8 +80,12 @@ std::optional<FrontMatter> read_front_matter(std::string_view text) {
             const std::string_view more =
                 without_quotes(words.starts_with("- ") ? trimmed(words.substr(2)) : words);
             const bool begins = value.empty() || value == "|" || value == ">";
-            value = begins ? std::string(more)
-                           : value + (words.starts_with("- ") ? ", " : " ") + std::string(more);
+            if (begins) {
+                value.clear();
+            } else {
+                value += words.starts_with("- ") ? ", " : " ";
+            }
+            value += more;
             continue;
         }
         result.values.emplace_back(section +

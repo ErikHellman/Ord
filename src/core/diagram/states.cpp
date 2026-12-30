@@ -152,7 +152,7 @@ private:
         }
         if (const std::size_t colon = text.find(':');
             colon != std::string_view::npos && !text.substr(colon).starts_with(":::")) {
-            const std::size_t index = static_cast<std::size_t>(state(text.substr(0, colon)));
+            const auto index = static_cast<std::size_t>(state(text.substr(0, colon)));
             std::string& now = states_[index].text;
             const std::string more(trim(text.substr(colon + 1)));
             now = described_.contains(index) ? now + "<br>" + more : more;

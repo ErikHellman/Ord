@@ -372,7 +372,7 @@ public:
     Layout(std::vector<Node>& nodes, std::vector<Edge>& edges) : nodes_(nodes), edges_(edges) {
         children_.resize(nodes.size() + 1);
         for (std::size_t i = 0; i < nodes.size(); ++i) {
-            children_[static_cast<std::size_t>(nodes[i].parent + 1)].push_back(static_cast<int>(i));
+            childrenOf(nodes[i].parent).push_back(static_cast<int>(i));
         }
         routes_.resize(edges.size());
         // Each edge belongs to the innermost group around both of its ends.
@@ -420,8 +420,13 @@ private:
         return all;
     }
 
+    // -1 for those without a group
+    std::vector<int>& childrenOf(int group) {
+        return children_[static_cast<std::size_t>(group) + 1];
+    }
+
     DiagramSize level(int group, Direction direction, int depth) {
-        const std::vector<int>& children = children_[static_cast<std::size_t>(group + 1)];
+        const std::vector<int>& children = childrenOf(group);
         const bool sideways = is_sideways(direction);
         std::vector<Item> items;
         std::map<int, int> places;
@@ -475,13 +480,13 @@ private:
     // From places in a group to places in the diagram
     void move(int group, DiagramPoint by) {
         offsets_[group] = by;
-        for (const int child : children_[static_cast<std::size_t>(group + 1)]) {
+        for (const int child : childrenOf(group)) {
             Node& node = nodes_[static_cast<std::size_t>(child)];
             node.center.x += by.x;
             node.center.y += by.y;
             if (node.group) {
                 double inside = 0; // what is narrower than its title is in the middle
-                for (const int each : children_[static_cast<std::size_t>(child + 1)]) {
+                for (const int each : childrenOf(child)) {
                     const Node& inner = nodes_[static_cast<std::size_t>(each)];
                     inside = std::max(inside, inner.center.x + (inner.size.width / 2));
                 }

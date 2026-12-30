@@ -393,9 +393,11 @@ private:
         case Place::Colors:
             for (const char c : text) {
                 if (c == ';') {
-                    colors_.push_back(has_color_ ? (std::clamp(color_[0], 0, 255) << 16) |
-                                                       (std::clamp(color_[1], 0, 255) << 8) |
-                                                       std::clamp(color_[2], 0, 255)
+                    const auto part = [this](std::size_t i) {
+                        return static_cast<std::uint32_t>(std::clamp(color_.at(i), 0, 255));
+                    };
+                    colors_.push_back(has_color_ ? static_cast<std::int32_t>(
+                                                       (part(0) << 16U) | (part(1) << 8U) | part(2))
                                                  : -1);
                     color_ = {};
                     has_color_ = false;
@@ -527,9 +529,7 @@ private:
         } else if (word == "cb" || word == "highlight" || word == "chcbpat") {
             const std::int32_t back = color(value);
             style.background = back == 0xFFFFFF ? -1 : back;
-        } else if (word == "v") {
-            now_.hidden = on;
-        } else if (word == "deleted") {
+        } else if (word == "v" || word == "deleted") {
             now_.hidden = on;
         } else if (word == "plain") {
             const std::int32_t link = style.link;
