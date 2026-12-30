@@ -30,15 +30,14 @@ QVariant Picker::data(const QModelIndex& index, int role) const {
     if (!index.isValid() || index.row() >= count()) {
         return {};
     }
-    const Row& row = rows_[static_cast<std::size_t>(index.row())];
-    const Entry& entry = entries_[row.entry];
+    const Entry& entry = entries_[rows_[static_cast<std::size_t>(index.row())].entry];
     switch (role) {
     case Qt::DisplayRole:
         return entry.title;
     case TitleRole:
-        return row.title;
+        return marked(entry, false);
     case DetailRole:
-        return row.detail;
+        return marked(entry, true);
     case KeysRole:
         return entry.keys;
     case CheckedRole:
@@ -55,59 +54,65 @@ QHash<int, QByteArray> Picker::roleNames() const {
             {KeysRole, "keys"},        {CheckedRole, "checked"}, {SectionRole, "section"}};
 }
 
+// Keys are found by their name too, and words can be in the title and in the detail.
+static void all_words(const Picker::Entry& entry, QString& text) {
+    text.resize(0); // keeps its memory
+    text.append(entry.title).append(u' ').append(entry.detail).append(u' ');
+    for (qsizetype i = 0; i < entry.keys.size(); ++i) {
+        text.append(i > 0 ? u"+" : u"").append(entry.keys.at(i));
+    }
+}
+
+// Only for the rows on the screen.
+QString Picker::marked(const Entry& entry, bool detail) const {
+    const QString& text = detail ? entry.detail : entry.title;
+    const FuzzyQuery query(found_);
+    const auto title = query.match(entry.title);
+    if (title) {
+        return marked_html(text, detail ? QList<qsizetype>() : title->places);
+    }
+    QString words;
+    all_words(entry, words);
+    const auto both = query.match(words);
+    QList<qsizetype> places;
+    const qsizetype begin = detail ? entry.title.size() + 1 : 0;
+    for (const qsizetype place : both ? both->places : QList<qsizetype>()) {
+        if (place >= begin && place < begin + text.size()) {
+            places.append(place - begin);
+        }
+    }
+    return marked_html(text, places);
+}
+
 void Picker::find() {
     beginResetModel();
     rows_.clear();
     const QString query = text_.trimmed();
+    found_ = query;
+    const FuzzyQuery fuzzy(query);
+    QString words;
     for (std::size_t i = 0; i < entries_.size() && message_.isEmpty(); ++i) {
         const Entry& entry = entries_[i];
-        Row row{.entry = i, .title = {}, .detail = {}};
         if (query.isEmpty()) {
-            if (entry.only_found) {
-                continue;
+            if (!entry.only_found) {
+                rows_.push_back({.entry = i});
             }
-            row.title = entry.title.toHtmlEscaped();
-            row.detail = entry.detail.toHtmlEscaped();
-            rows_.push_back(std::move(row));
             continue;
         }
-        const auto title = fuzzy_match(query, entry.title);
-        // Keys are found by their name too, and words can be in the title and in the detail.
-        const QString more = entry.detail + u' ' + entry.keys.join(u'+');
-        const auto both = title ? std::nullopt : fuzzy_match(query, entry.title + u' ' + more);
-        if (title) {
-            row.score = title->score + in_title;
-            row.title = marked_html(entry.title, title->places);
-        } else if (both) {
-            row.score = both->score;
-            QList<qsizetype> in_name;
-            QList<qsizetype> in_detail;
-            const qsizetype detail = entry.title.size() + 1;
-            for (const qsizetype place : both->places) {
-                if (place < entry.title.size()) {
-                    in_name.append(place);
-                } else if (place >= detail && place < detail + entry.detail.size()) {
-                    in_detail.append(place - detail);
-                }
-            }
-            row.title = marked_html(entry.title, in_name);
-            row.detail = marked_html(entry.detail, in_detail);
+        auto score = fuzzy.score(entry.title);
+        if (score) {
+            *score += in_title;
+        } else {
+            all_words(entry, words);
+            score = fuzzy.score(words);
         }
         const bool complete = std::ranges::any_of(entry.names, [&](const QString& name) {
             return name.compare(query, Qt::CaseInsensitive) == 0;
         });
-        if (complete) {
-            row.score += complete_name;
-        }
-        if (title || both || complete) {
-            row.score += entry.document ? is_document : 0;
-            if (row.title.isEmpty()) {
-                row.title = entry.title.toHtmlEscaped();
-            }
-            if (row.detail.isEmpty()) {
-                row.detail = entry.detail.toHtmlEscaped();
-            }
-            rows_.push_back(std::move(row));
+        if (score || complete) {
+            rows_.push_back({.entry = i,
+                             .score = score.value_or(0) + (complete ? complete_name : 0) +
+                                      (entry.document ? is_document : 0)});
         }
     }
     if (!query.isEmpty() && !sections()) { // the keys stay in their groups

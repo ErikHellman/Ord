@@ -103,16 +103,16 @@ Q_SIGNALS:
 private:
     struct Row {
         std::size_t entry;
-        QString title; // HTML
-        QString detail;
         int score = 0;
     };
     void find();
+    QString marked(const Entry& entry, bool detail) const; // HTML
 
     Mode mode_;
     QString hint_;
     std::vector<Entry> entries_;
     std::vector<Row> rows_;
+    QString found_; // the query of rows_
     QString text_;
     QString message_;
     bool failed_ = false;

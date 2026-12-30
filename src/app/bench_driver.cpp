@@ -4,6 +4,7 @@
 
 #include "editor_view.h"
 #include "startup_trace.h"
+#include "workspace.h"
 
 #include <QCoreApplication>
 #include <QGuiApplication>
@@ -455,6 +456,18 @@ public:
 } // namespace
 
 std::unique_ptr<BenchDriver> BenchDriver::create(QQuickWindow* window, EditorView* editor) {
+    // A large file asks how it opens. The benchmarks edit it.
+    if (auto* workspace = window->property("workspace").value<Workspace*>();
+        workspace != nullptr && qEnvironmentVariableIsSet("ORD_BENCH_EDIT")) {
+        QObject::connect(
+            workspace, &Workspace::questionChanged, workspace,
+            [workspace] {
+                if (!workspace->question().isEmpty()) {
+                    workspace->answer(1, {});
+                }
+            },
+            Qt::QueuedConnection);
+    }
     const QByteArray scenario = qgetenv("ORD_BENCH");
     if (scenario == "startup") {
         window->create();

@@ -27,18 +27,55 @@ bool starts_word(QStringView text, qsizetype at) {
            (before.isLower() && here.isUpper());
 }
 
-// The best way to find the letters of one word: score[i][j] is that of the first i + 1 letters
-// with the last one at j.
-std::optional<FuzzyMatch> match_word(QStringView word, QStringView text) {
-    const auto letters = static_cast<std::size_t>(word.size());
-    const auto width = static_cast<std::size_t>(text.size());
-    if (letters > width) {
-        return std::nullopt;
+QChar fold(QChar c) {
+    const char16_t code = c.unicode();
+    if (code < 128) { // most names, and much faster
+        return code >= u'A' && code <= u'Z' ? QChar(static_cast<char16_t>(code + 32)) : c;
     }
-    std::vector<int> score(letters * width, none);
-    std::vector<qsizetype> from(letters * width, -1);
+    return c.toCaseFolded();
+}
+
+// Whether all letters are there in their order. It rejects most texts at once.
+bool has_letters(QStringView word, const std::vector<QChar>& text) {
+    qsizetype found = 0;
+    for (const QChar c : text) {
+        if (found < word.size() && c == word.at(found)) {
+            ++found;
+        }
+    }
+    return found == word.size();
+}
+
+struct Scratch { // kept, because one key asks for thousands of texts
+    std::vector<int> score;
+    std::vector<qsizetype> from;
+    std::vector<QChar> folded;
+    std::vector<int> own;
+};
+
+void find_starts(QStringView text, Scratch& scratch) {
+    const auto width = static_cast<std::size_t>(text.size());
+    scratch.own.resize(width);
+    for (std::size_t j = 0; j < width; ++j) {
+        const auto place = static_cast<qsizetype>(j);
+        scratch.own[j] =
+            letter + (starts_word(text, place) ? word_start : 0) + (place == 0 ? first_letter : 0);
+    }
+}
+
+// The best way to find the letters of one word: score[i][j] is that of the first i + 1 letters
+// with the last one at j. The word is folded, and the text is in the scratch. Adds the places if
+// they are wanted.
+std::optional<int> match_word(QStringView word, Scratch& scratch, QList<qsizetype>* places) {
+    auto& [score, from, folded, own] = scratch;
+    const auto letters = static_cast<std::size_t>(word.size());
+    const std::size_t width = folded.size();
+    score.assign(letters * width, none);
+    if (places != nullptr) {
+        from.assign(letters * width, -1);
+    }
     for (std::size_t i = 0; i < letters; ++i) {
-        const QChar wanted = word.at(static_cast<qsizetype>(i)).toCaseFolded();
+        const QChar wanted = word.at(static_cast<qsizetype>(i));
         int best = none; // of the letter before, not directly before this one
         qsizetype best_place = -1;
         for (std::size_t j = i; j < width; ++j) {
@@ -46,21 +83,20 @@ std::optional<FuzzyMatch> match_word(QStringView word, QStringView text) {
                 best = score[((i - 1) * width) + j - 2];
                 best_place = static_cast<qsizetype>(j) - 2;
             }
-            const auto place = static_cast<qsizetype>(j);
-            if (text.at(place).toCaseFolded() != wanted) {
+            if (folded[j] != wanted) {
                 continue;
             }
-            const int own = letter + (starts_word(text, place) ? word_start : 0) +
-                            (place == 0 ? first_letter : 0);
             if (i == 0) {
-                score[j] = own;
+                score[j] = own[j];
                 continue;
             }
-            const int directly = j > 0 ? score[((i - 1) * width) + j - 1] + following : none;
+            const int directly = score[((i - 1) * width) + j - 1] + following;
             const bool follows = directly >= best;
             if (std::max(directly, best) > none / 2) {
-                score[(i * width) + j] = own + (follows ? directly : best);
-                from[(i * width) + j] = follows ? place - 1 : best_place;
+                score[(i * width) + j] = own[j] + (follows ? directly : best);
+                if (places != nullptr) {
+                    from[(i * width) + j] = follows ? static_cast<qsizetype>(j) - 1 : best_place;
+                }
             }
         }
     }
@@ -69,34 +105,66 @@ std::optional<FuzzyMatch> match_word(QStringView word, QStringView text) {
     if (*end <= none / 2) {
         return std::nullopt;
     }
-    FuzzyMatch match{.score = *end, .places = {}};
-    auto place = static_cast<qsizetype>(end - last);
-    for (std::size_t i = letters; i-- > 0;) {
-        match.places.prepend(place);
-        place = from[(i * width) + static_cast<std::size_t>(place)];
+    if (places != nullptr) {
+        auto place = static_cast<qsizetype>(end - last);
+        for (std::size_t i = letters; i-- > 0;) {
+            places->append(place);
+            place = from[(i * width) + static_cast<std::size_t>(place)];
+        }
     }
-    return match;
+    return *end;
 }
 
 } // namespace
 
-std::optional<FuzzyMatch> fuzzy_match(QStringView query, QStringView text) {
-    text = text.first(std::min(text.size(), longest_text));
-    FuzzyMatch all;
+FuzzyQuery::FuzzyQuery(QStringView query) {
     for (const QStringView word : query.split(u' ', Qt::SkipEmptyParts)) {
-        const auto match = match_word(word.first(std::min(word.size(), longest_word)), text);
-        if (!match) {
+        QString folded = word.first(std::min(word.size(), longest_word)).toString();
+        std::ranges::transform(folded, folded.begin(), fold);
+        words_.append(std::move(folded));
+    }
+}
+
+std::optional<int> FuzzyQuery::find(QStringView text, QList<qsizetype>* places) const {
+    text = text.first(std::min(text.size(), longest_text));
+    thread_local Scratch scratch;
+    scratch.folded.resize(static_cast<std::size_t>(text.size()));
+    std::ranges::transform(text, scratch.folded.begin(), fold);
+    if (!std::ranges::all_of(
+            words_, [&](const QString& word) { return has_letters(word, scratch.folded); })) {
+        return std::nullopt;
+    }
+    find_starts(text, scratch);
+    int score = 0;
+    for (const QString& word : words_) {
+        const auto found = match_word(word, scratch, places);
+        if (!found) {
             return std::nullopt;
         }
-        all.score += match->score;
-        all.places += match->places;
+        score += *found;
     }
+    // A shorter text fits better.
+    return words_.isEmpty() ? 0 : score - static_cast<int>(text.size() / 8);
+}
+
+std::optional<int> FuzzyQuery::score(QStringView text) const {
+    return find(text, nullptr);
+}
+
+std::optional<FuzzyMatch> FuzzyQuery::match(QStringView text) const {
+    FuzzyMatch all;
+    const auto score = find(text, &all.places);
+    if (!score) {
+        return std::nullopt;
+    }
+    all.score = *score;
     std::ranges::sort(all.places);
     all.places.erase(std::ranges::unique(all.places).begin(), all.places.end());
-    if (!all.places.isEmpty()) {
-        all.score -= static_cast<int>(text.size() / 8); // a shorter text fits better
-    }
     return all;
+}
+
+std::optional<FuzzyMatch> fuzzy_match(QStringView query, QStringView text) {
+    return FuzzyQuery(query).match(text);
 }
 
 QString marked_html(QStringView text, const QList<qsizetype>& places) {
