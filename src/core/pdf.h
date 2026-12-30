@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "core/pdf_file.h"
+
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -51,6 +53,11 @@ public:
     static void set_library(std::filesystem::path file);
     static std::expected<std::shared_ptr<Pdf>, Error> open(const std::filesystem::path& file,
                                                            const std::string& password = {});
+    // A file in memory with a change that is not saved
+    static std::expected<std::shared_ptr<Pdf>, Error> open(std::shared_ptr<const std::string> bytes,
+                                                           PdfFile::Update change);
+    // Writes the whole file again, which repairs a damaged one. Empty if that fails.
+    std::string rewritten();
     ~Pdf();
     Pdf(const Pdf&) = delete;
     Pdf& operator=(const Pdf&) = delete;
@@ -66,6 +73,8 @@ public:
 private:
     struct Parts;
     explicit Pdf(std::unique_ptr<Parts> parts);
+    static std::expected<std::shared_ptr<Pdf>, Error> start(std::unique_ptr<Parts> parts,
+                                                            const std::string& password);
     std::unique_ptr<Parts> parts_;
     std::vector<Size> pages_;
     bool may_copy_ = true;

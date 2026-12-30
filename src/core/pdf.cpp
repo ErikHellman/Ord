@@ -10,6 +10,7 @@
 #include <fpdf_doc.h>
 #include <fpdf_formfill.h>
 #include <fpdf_progressive.h>
+#include <fpdf_save.h>
 #include <fpdf_text.h>
 #include <fpdfview.h>
 #include <sys/stat.h>
@@ -89,6 +90,7 @@ struct Functions {
     ORD_PDF(FPDFAction_GetFilePath);
     ORD_PDF(FPDFDest_GetDestPageIndex);
     ORD_PDF(FPDFDest_GetLocationInPage);
+    ORD_PDF(FPDF_SaveAsCopy);
 #undef ORD_PDF
 
     Functions() {
@@ -136,6 +138,7 @@ struct Functions {
         ORD_PDF(FPDFAction_GetFilePath);
         ORD_PDF(FPDFDest_GetDestPageIndex);
         ORD_PDF(FPDFDest_GetLocationInPage);
+        ORD_PDF(FPDF_SaveAsCopy);
 #undef ORD_PDF
         if (library) {
             FPDF_LIBRARY_CONFIG config{};
@@ -165,6 +168,40 @@ int read_block(void* from, unsigned long at, unsigned char* to, unsigned long si
     return 1;
 }
 
+// Those of a file in memory with a change that is not saved
+struct Changed {
+    std::shared_ptr<const std::string> bytes;
+    PdfFile::Update change;
+};
+
+int read_changed(void* from, unsigned long at, unsigned char* to, unsigned long size) {
+    const auto& [bytes, change] = *static_cast<Changed*>(from);
+    if (at > bytes->size() + change.added.size() ||
+        size > bytes->size() + change.added.size() - at) {
+        return 0;
+    }
+    const std::size_t here =
+        at < bytes->size() ? std::min<std::size_t>(size, bytes->size() - at) : 0;
+    if (here > 0) {
+        std::copy_n(bytes->data() + at, here, to);
+        for (const auto& [begin, length] : change.erased) {
+            const std::size_t first = std::max<std::size_t>(begin, at);
+            const std::size_t last = std::min<std::size_t>(begin + length, at + here);
+            if (first < last) {
+                std::fill_n(to + (first - at), last - first, static_cast<unsigned char>(' '));
+            }
+        }
+    }
+    if (here < size) {
+        std::copy_n(change.added.data() + (at + here - bytes->size()), size - here, to + here);
+    }
+    return 1;
+}
+
+struct Writer : FPDF_FILEWRITE {
+    std::string bytes;
+};
+
 struct Stopper : IFSDK_PAUSE {
     const std::stop_token* token = nullptr;
 };
@@ -177,8 +214,8 @@ struct Pdf::Parts {
         FPDF_PAGE page;
     };
     int file = -1;
+    Changed changed; // if it is no file
     FPDF_FILEACCESS access{};
-    std::string password;
     FPDF_DOCUMENT document = nullptr;
     FPDF_FORMFILLINFO form_info{};
     FPDF_FORMHANDLE form = nullptr;
@@ -249,6 +286,39 @@ std::expected<std::shared_ptr<Pdf>, Pdf::Error> Pdf::open(const std::filesystem:
     parts->access = {.m_FileLen = static_cast<unsigned long>(about.st_size),
                      .m_GetBlock = read_block,
                      .m_Param = &parts->file};
+    return start(std::move(parts), password);
+}
+
+std::expected<std::shared_ptr<Pdf>, Pdf::Error> Pdf::open(std::shared_ptr<const std::string> bytes,
+                                                          PdfFile::Update change) {
+    const std::scoped_lock lock(one_at_a_time());
+    if (!functions().library) {
+        return std::unexpected(Error::NoLibrary);
+    }
+    auto parts = std::make_unique<Parts>();
+    parts->access = {.m_FileLen = static_cast<unsigned long>(bytes->size() + change.added.size()),
+                     .m_GetBlock = read_changed,
+                     .m_Param = &parts->changed};
+    parts->changed = {.bytes = std::move(bytes), .change = std::move(change)};
+    return start(std::move(parts), {});
+}
+
+std::string Pdf::rewritten() {
+    const std::scoped_lock lock(one_at_a_time());
+    Writer writer;
+    writer.version = 1;
+    writer.WriteBlock = [](FPDF_FILEWRITE* self, const void* data, unsigned long size) -> int {
+        static_cast<Writer*>(self)->bytes.append(static_cast<const char*>(data), size);
+        return 1;
+    };
+    const bool done =
+        functions().FPDF_SaveAsCopy(parts_->document, &writer, FPDF_NO_INCREMENTAL) != 0;
+    return done ? std::move(writer.bytes) : std::string();
+}
+
+std::expected<std::shared_ptr<Pdf>, Pdf::Error> Pdf::start(std::unique_ptr<Parts> parts,
+                                                           const std::string& password) {
+    const Functions& with = functions();
     parts->document =
         with.FPDF_LoadCustomDocument(&parts->access, password.empty() ? nullptr : password.c_str());
     if (parts->document == nullptr) {

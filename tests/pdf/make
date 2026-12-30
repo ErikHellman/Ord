@@ -4,6 +4,7 @@
 """Makes the PDFs for the tests again. The password of locked.pdf is "sesame"."""
 import hashlib
 import pathlib
+import zlib
 
 PADDING = bytes.fromhex("28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A")
 
@@ -96,3 +97,102 @@ ONE = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[4 0 R]/Count 1>>", F
 write("locked.pdf", ONE, "sesame")
 write("no-copy.pdf", ONE, "", rights=-1 - (1 << 4))
 write("empty.pdf", ONE[:4] + [("", b"0 0 1 rg 20 20 100 100 re f")])
+
+# Annotations of other programs, in objects that are packed, with a table that is a stream
+def packed(name, objects, root=1, loose=()):
+    """Writes objects as a new program does. Those in `loose`, and the streams, are not packed."""
+    out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+    places = {}
+    inside = []
+    for number, each in enumerate(objects, 1):
+        if isinstance(each, tuple) or number in loose:
+            places[number] = (1, len(out), 0)
+            if isinstance(each, tuple):
+                data = zlib.compress(each[1])
+                body = (f"<<{each[0]}/Filter/FlateDecode/Length {len(data)}>>\nstream\n".encode() + data
+                        + b"\nendstream")
+            else:
+                body = each.encode()
+            out += f"{number} 0 obj\n".encode() + body + b"\nendobj\n"
+        else:
+            inside.append((number, each))
+    box = len(objects) + 1
+    table = box + 1
+    head = ""
+    body = ""
+    for index, (number, each) in enumerate(inside):
+        places[number] = (2, box, index)
+        head += f"{number} {len(body)} "
+        body += each + "\n"
+    data = zlib.compress((head + body).encode())
+    places[box] = (1, len(out), 0)
+    out += (f"{box} 0 obj\n<</Type/ObjStm/N {len(inside)}/First {len(head)}/Filter/FlateDecode"
+            f"/Length {len(data)}>>\nstream\n").encode() + data + b"\nendstream\nendobj\n"
+    start = len(out)
+    places[table] = (1, start, 0)
+    rows = b"\0" + bytes(5) + b"\xff\xff"
+    for number in range(1, table + 1):
+        kind, place, last = places[number]
+        rows += bytes([kind]) + place.to_bytes(5, "big") + last.to_bytes(2, "big")
+    # With the filter of PNG that takes the row above away
+    before = bytes(8)
+    data = b""
+    for i in range(0, len(rows), 8):
+        row = rows[i:i + 8]
+        data += b"\2" + bytes((a - b) % 256 for a, b in zip(row, before))
+        before = row
+    data = zlib.compress(data)
+    out += (f"{table} 0 obj\n<</Type/XRef/Size {table + 1}/Root {root} 0 R/W[1 5 2]/Filter/FlateDecode"
+            f"/DecodeParms<</Predictor 12/Columns 8>>/Length {len(data)}>>\nstream\n").encode()
+    out += data + f"\nendstream\nendobj\nstartxref\n{start}\n%%EOF\n".encode()
+    (pathlib.Path(__file__).parent / name).write_bytes(out)
+
+
+LOOK = "/Type/XObject/Subtype/Form/BBox"
+packed("annotated.pdf", [
+    "<</Type/Catalog/Pages 2 0 R>>",
+    "<</Type/Pages/Kids[4 0 R]/Count 1/MediaBox[0 0 300 400]>>",
+    FONT,
+    "<</Type/Page/Parent 2 0 R/Contents 5 0 R/Resources<</Font<</F 3 0 R>>>>/Annots 6 0 R>>",
+    ("", b"BT /F 12 Tf 20 360 Td (Some words of a page) Tj ET"),
+    "[7 0 R 8 0 R 9 0 R 10 0 R 11 0 R 12 0 R 14 0 R 16 0 R 18 0 R 19 0 R 21 0 R"
+    "<</Type/Annot/Subtype/Highlight/Rect[20 355 60 372]/QuadPoints[20 372 60 372 20 355 60 355]"
+    "/C[1 1 0]/Contents(not an object)>>]",
+    # 7: a note with a reply, a reply to that, and a card
+    "<</Type/Annot/Subtype/Text/Rect[200 350 220 370]/Contents<FEFF00C5006B0065D83DDE00>/T(Robin)/C[1 0.8 0]"
+    "/Popup 10 0 R>>",
+    "<</Type/Annot/Subtype/Text/Rect[200 350 220 370]/Contents(I agree)/T(Kim)/IRT 7 0 R>>",
+    "<</Type/Annot/Subtype/Text/Rect[200 350 220 370]/Contents(Me too)/T(Robin)/IRT 8 0 R>>",
+    "<</Type/Annot/Subtype/Popup/Rect[230 300 290 370]/Parent 7 0 R>>",
+    "<</Type/Annot/Subtype/Link/Rect[20 100 60 120]/Border[0 0 0]>>",
+    # 12: a drawing with one width
+    "<</Type/Annot/Subtype/Ink/Rect[20 200 80 240]/InkList[[25 205 50 235 75 205]]/C[1 0 0]/BS<</W 4>>"
+    "/AP<</N 13 0 R>>>>",
+    (LOOK + "[20 200 80 240]/Resources<<>>", b"q 1 0 0 RG 4 w 1 J 25 205 m 50 235 l 75 205 l S Q"),
+    # 14: a drawing with pressure
+    "<</Type/Annot/Subtype/Ink/Rect[100 200 160 240]/InkList[[105 205 130 235 155 205]]/C[0 0 1]"
+    "/AP<</N 15 0 R>>>>",
+    (LOOK + "[100 200 160 240]/Resources<<>>",
+     b"0 0 1 RG 2 w 105 205 m 130 235 l S 5 w 130 235 m 155 205 l S"),
+    # 16: a stamp
+    "<</Type/Annot/Subtype/Stamp/Rect[200 200 260 240]/AP<</N 17 0 R>>>>",
+    (LOOK + "[0 0 60 40]/Resources<</Font<</F 3 0 R>>>>", b"0 1 0 rg 0 0 60 40 re f"),
+    # 18: a text box with a line to a place, 19: one with a bold word
+    "<</Type/Annot/Subtype/FreeText/Rect[20 100 120 140]/CL[30 110 60 130]/DA(/Helv 12 Tf 0 g)/Contents(There)>>",
+    "<</Type/Annot/Subtype/FreeText/Rect[140 100 240 140]/DA(/Helv 14 Tf 1 0 0 rg)/Contents(A bold word)"
+    "/BS<</W 0>>/RC(<body><p>A <b>bold</b> word</p></body>)/AP<</N 20 0 R>>>>",
+    (LOOK + "[0 0 100 40]/Resources<</Font<</F 3 0 R>>>>", b"1 0 0 rg BT /F 14 Tf 0 20 Td (A bold word) Tj ET"),
+    # 21: one that is locked
+    "<</Type/Annot/Subtype/Text/Rect[250 350 270 370]/F 128/Contents(Locked)>>",
+], loose=(7,))
+
+write("signed.pdf", [
+    "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[6 0 R]/SigFlags 3>>>>", "<</Type/Pages/Kids[4 0 R]/Count 1>>",
+    FONT, page(5, more="/Annots[6 0 R]"), ("", b"0 0 1 rg 20 20 100 100 re f"),
+    "<</Type/Annot/Subtype/Widget/FT/Sig/T(Signature)/Rect[0 0 0 0]/P 4 0 R/V 7 0 R>>",
+    "<</Type/Sig/Filter/Adobe.PPKLite/SubFilter/adbe.pkcs7.detached/ByteRange[0 10 20 30]/Contents<00>>>"])
+
+TURNED = "/CropBox[20 30 180 270]/Rotate "
+write("turned.pdf", ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[4 0 R 5 0 R 6 0 R 7 0 R]/Count 4>>",
+                     FONT, *(page(8, more=TURNED + str(turn)) for turn in (0, 90, 180, 270)),
+                     ("", b"1 0 0 rg 20 30 10 10 re f")])

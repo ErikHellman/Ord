@@ -7,6 +7,7 @@ pkg_check_modules(TreeSitter REQUIRED IMPORTED_TARGET tree-sitter>=0.25)
 pkg_check_modules(Archive REQUIRED libarchive>=3.6)
 pkg_check_modules(Freetype REQUIRED freetype2)
 pkg_check_modules(Harfbuzz REQUIRED harfbuzz)
+find_package(ZLIB REQUIRED)
 pkg_check_modules(Md4c REQUIRED IMPORTED_TARGET md4c>=0.5)
 
 # The editor core. Must not depend on Qt.
@@ -29,7 +30,8 @@ add_library(ord_core STATIC
     hex_file.cpp hex_file.h file_kind.cpp file_kind.h animated_png.cpp animated_png.h
     indentation.cpp indentation.h
     large_text.cpp large_text.h
-    midi.cpp midi.h office.cpp office.h pdf.cpp pdf.h piped_input.cpp piped_input.h
+    midi.cpp midi.h office.cpp office.h pdf.cpp pdf.h pdf_annotations.cpp pdf_annotations.h pdf_file.cpp pdf_file.h
+    piped_input.cpp piped_input.h
     program/elf.cpp program/mach.cpp program/pe.cpp program/program.cpp program/program.h
     program/reader.h
     language.cpp language.h
@@ -48,5 +50,5 @@ target_include_directories(ord_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(ord_core PRIVATE ord_options PkgConfig::Md4c PkgConfig::PCRE2 PkgConfig::TreeSitter)
 target_include_directories(ord_core SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/pdfium/include ${Archive_INCLUDE_DIRS} ${Freetype_INCLUDE_DIRS}
     ${Harfbuzz_INCLUDE_DIRS})
-target_link_libraries(ord_core PRIVATE ${CMAKE_DL_LIBS})
+target_link_libraries(ord_core PRIVATE ${CMAKE_DL_LIBS} ZLIB::ZLIB)
 add_dependencies(ord_core ord_grammars)
