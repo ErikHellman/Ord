@@ -122,6 +122,8 @@ void Workspace::withdraw(const RemoteQuestion* remote) {
 
 // The path of a file on a host turned out to be a folder.
 void Workspace::openAsFolder(Document* document) {
+    // A copy, because the document goes away.
+    // NOLINTNEXTLINE(performance-unnecessary-copy-initialization)
     const std::filesystem::path folder = document->file();
     if (count() == 1) {
         newTab(); // the window stays

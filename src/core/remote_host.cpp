@@ -18,6 +18,7 @@
 #include <sys/random.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
+#include <tuple>
 #include <unistd.h>
 
 namespace ord {
@@ -775,7 +776,7 @@ SftpResult<void> RemoteHost::copy_into(Sftp& sftp, const std::string& from, cons
         if (const auto source = sftp.open(from, Sftp::Read)) {
             done = sftp.copy(*source, *target);
             copied = done.has_value();
-            static_cast<void>(sftp.close(*source));
+            std::ignore = sftp.close(*source);
         }
     } else if (!from.empty() && &sftp == files_.sftp.get()) {
         copied = run_script("cat < " + for_shell(from) + " > " + for_shell(to));
@@ -829,7 +830,7 @@ SftpResult<FileStamp> RemoteHost::write(Sftp& sftp, const std::string& path, std
         if (!writable) {
             return std::unexpected(writable.error());
         }
-        static_cast<void>(sftp.close(*writable));
+        std::ignore = sftp.close(*writable);
     }
 
     // The new content goes beside the file, or if that is not possible, to another place of the
@@ -854,7 +855,7 @@ SftpResult<FileStamp> RemoteHost::write(Sftp& sftp, const std::string& path, std
     bool keep_copy = false;
     const auto finish = [&](SftpResult<FileStamp> result) {
         if (!copy.empty() && !keep_copy) {
-            static_cast<void>(sftp.remove(copy));
+            std::ignore = sftp.remove(copy);
         }
         if (!result && keep_copy) {
             result.error().message += " (the text is in " + copy + ")";

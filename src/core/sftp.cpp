@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <tuple>
 #include <utility>
 
 namespace ord {
@@ -31,6 +32,8 @@ enum Type : std::uint8_t {
     Attributes = 105,
     Extended = 200
 };
+// The size that they have in a packet
+// NOLINTNEXTLINE(performance-enum-size)
 enum Flag : std::uint32_t { HasSize = 1, HasOwner = 2, HasMode = 4, HasTimes = 8 };
 constexpr std::uint32_t has_more = 0x80000000U;
 
@@ -423,7 +426,7 @@ Sftp::list(const std::vector<std::string>& folders) {
         }
     }
     for (const std::uint32_t number : closes) {
-        static_cast<void>(status(number));
+        std::ignore = status(number);
     }
     if (lost_) {
         return std::unexpected(SftpError{.code = SftpError::Lost, .message = {}});
@@ -523,7 +526,7 @@ SftpResult<void> Sftp::write(const Handle& handle, std::uint64_t at, std::string
             result = status(writes_.front());
             writes_.pop_front();
             if (!result) {
-                static_cast<void>(flush());
+                std::ignore = flush();
                 return result;
             }
         }

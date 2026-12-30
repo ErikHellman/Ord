@@ -17,6 +17,7 @@ namespace ord {
 
 struct SftpError {
     // The numbers of the protocol, and Broken for a host that breaks its rules
+    // NOLINTNEXTLINE(performance-enum-size)
     enum Code : std::uint32_t {
         NoSuchFile = 2,
         NoPermission = 3,
@@ -59,6 +60,7 @@ public:
         SftpAttributes attributes;
     };
     using Handle = std::string;
+    // NOLINTNEXTLINE(performance-enum-size): the size in a packet
     enum Open : std::uint32_t {
         Read = 1,
         Write = 2,

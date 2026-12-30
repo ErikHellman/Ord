@@ -45,7 +45,7 @@ public:
     using Answer = std::function<std::optional<std::string>(const SshQuestion& question,
                                                             const std::function<bool()>& gone)>;
 
-    SshAskServer(std::filesystem::path socket, Answer answer);
+    SshAskServer(const std::filesystem::path& socket, Answer answer);
     ~SshAskServer();
     SshAskServer(const SshAskServer&) = delete;
     SshAskServer& operator=(const SshAskServer&) = delete;

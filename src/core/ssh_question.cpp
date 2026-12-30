@@ -71,7 +71,8 @@ std::string receive_all(int socket) {
 
 bool hung_up(int socket) {
     pollfd state{.fd = socket, .events = 0, .revents = 0};
-    return ::poll(&state, 1, 0) > 0 && (state.revents & (POLLHUP | POLLERR)) != 0;
+    return ::poll(&state, 1, 0) > 0 &&
+           (static_cast<unsigned>(state.revents) & unsigned{POLLHUP | POLLERR}) != 0;
 }
 
 } // namespace
@@ -127,7 +128,7 @@ SshQuestion read_ssh_question(std::string_view prompt, std::string_view hint) {
     return question;
 }
 
-SshAskServer::SshAskServer(std::filesystem::path socket, Answer answer)
+SshAskServer::SshAskServer(const std::filesystem::path& socket, Answer answer)
     : answer_(std::move(answer)) {
     sockaddr_un address{};
     if (!address_of(socket.string(), address)) {

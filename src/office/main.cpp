@@ -154,7 +154,8 @@ int main(int count, char** arguments) {
     const rlimit memory{.rlim_cur = 4ULL << 30U, .rlim_max = 4ULL << 30U};
     setrlimit(RLIMIT_DATA, &memory);
 #endif
-    setenv("SAL_DISABLE_OPENCL", "1", 1); // it looks for a graphics card, and needs much memory
+    // It looks for a graphics card, and needs much memory.
+    setenv("SAL_DISABLE_OPENCL", "1", 1); // NOLINT(concurrency-mt-unsafe): the only thread
     const std::string folder = arguments[1];
     const std::filesystem::path profile = arguments[4];
     if (!forbid_network()) {

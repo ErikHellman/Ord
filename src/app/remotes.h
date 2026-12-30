@@ -29,6 +29,10 @@ class RemoteQuestion : public QObject {
 public:
     RemoteQuestion(SshQuestion question, QString host)
         : question_(std::move(question)), host_(std::move(host)) {}
+    // The thread of the connection could still read the answer.
+    ~RemoteQuestion() override { const std::scoped_lock lock(mutex_); }
+    RemoteQuestion(const RemoteQuestion&) = delete;
+    RemoteQuestion& operator=(const RemoteQuestion&) = delete;
 
     const SshQuestion& question() const { return question_; }
     const QString& host() const { return host_; }
