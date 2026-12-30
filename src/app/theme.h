@@ -85,6 +85,8 @@ class Theme : public QObject {
     Q_PROPERTY(QColor selection READ selection NOTIFY changed FINAL)
     Q_PROPERTY(QColor currentLine READ currentLine NOTIFY changed FINAL)
     Q_PROPERTY(QColor gutter READ gutter NOTIFY changed FINAL)
+    // From Token::SynKeyword to Token::SynEscape
+    Q_PROPERTY(QList<QColor> syntax READ syntax NOTIFY changed FINAL)
 
 public:
     // Without a default constructor, because QML would prefer that to create().
@@ -132,6 +134,7 @@ public:
     QColor selection() const { return color(Token::Selection); }
     QColor currentLine() const { return color(Token::CurrentLine); }
     QColor gutter() const { return color(Token::Gutter); }
+    QList<QColor> syntax() const;
 
 Q_SIGNALS:
     void changed();

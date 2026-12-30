@@ -62,6 +62,15 @@ const Palette& Theme::palette() const {
     return palettes.at(name_).at((dark_ ? 1U : 0U) + (high_contrast_ ? 2U : 0U));
 }
 
+QList<QColor> Theme::syntax() const {
+    QList<QColor> colors;
+    for (auto i = static_cast<int>(Token::SynKeyword); i <= static_cast<int>(Token::SynEscape);
+         ++i) {
+        colors.append(color(static_cast<Token>(i)));
+    }
+    return colors;
+}
+
 void Theme::setDark(bool dark) {
     dark_ = dark;
     changePalette();

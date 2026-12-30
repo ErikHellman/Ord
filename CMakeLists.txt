@@ -15,6 +15,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 include(CTest)
+set(ORD_GRAMMAR_FOLDER ${PROJECT_BINARY_DIR}/lib/ord/grammars)
 include(cmake/OrdCompileOptions.cmake)
 
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
@@ -22,6 +23,7 @@ find_package(Qt6 6.12 REQUIRED COMPONENTS Core DBus Gui GuiPrivate Qml Quick
     WaylandClient WaylandClientPrivate)
 qt_standard_project_setup(REQUIRES 6.12)
 
+add_subdirectory(third_party/grammars)
 add_subdirectory(src/core)
 add_subdirectory(src/app)
 if(BUILD_TESTING)

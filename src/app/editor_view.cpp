@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "editor_view.h"
 
+#include "highlighter.h"
+
 #include <QGuiApplication>
 #include <QLocale>
 #include <QQuickWindow>
@@ -16,6 +18,7 @@ namespace {
 constexpr int caret_glide_ms = 90;
 constexpr int line_glide_ms = 160;
 constexpr int wheel_glide_ms = 120;
+constexpr int color_fade_time = 120;
 constexpr int blink_ms = 1100;
 constexpr int blink_count = 10; // then the caret stays on and the window is idle
 constexpr double weakest_caret = 0.25;
@@ -68,13 +71,28 @@ EditorView::EditorView(QQuickItem* parent)
         scrollBy(0, (above + below) / 4);
         dragTo(drag_point_);
     });
-    connect(this, &EditorView::colorsChanged, this, &QQuickItem::update);
+    connect(this, &EditorView::colorsChanged, this, &EditorView::updateColors);
+    layouts_.setSyntax([this](std::size_t begin, std::size_t end) {
+        return document_ != nullptr ? document_->highlighter().spans(this, begin, end)
+                                    : SyntaxSpans();
+    });
+    color_fade_.setStartValue(0.0);
+    color_fade_.setEndValue(1.0);
+    color_fade_.setDuration(color_fade_time);
+    connect(&color_fade_, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+        layouts_.setFade(value.toDouble());
+        moveTop(0); // bold text can wrap in another way
+        update();
+    });
+    connect(this, &EditorView::scrolled, this, &QQuickItem::polish);
+    updateColors();
     setDocument(nullptr);
 }
 
 EditorView::~EditorView() {
     if (document_ != nullptr) {
         document_->disconnect(this);
+        document_->highlighter().forget(this);
     }
 }
 
@@ -92,9 +110,12 @@ void EditorView::setDocument(Document* document) {
             document_->view = viewState();
         }
         document_->disconnect(this);
+        document_->highlighter().disconnect(this);
+        document_->highlighter().forget(this);
     }
     commitComposition();
     document_ = document;
+    connect(&document->highlighter(), &Highlighter::colored, this, &EditorView::updateSyntax);
     connect(document, &Document::loadedChanged, this, &EditorView::load);
     connect(document, &Document::edited, this, &EditorView::documentEdited);
     connect(document, &Document::indentationChanged, this, &EditorView::updateTabs);
@@ -254,6 +275,43 @@ void EditorView::documentEdited(const Text& /*old*/, const Change& change) {
     Q_EMIT scrolled();
 }
 
+// ---------------------------------------------------------------- syntax colors
+
+void EditorView::updatePolish() {
+    if (revision_ == 0 || document_ == nullptr) {
+        return;
+    }
+    BlockId last = top_;
+    double y = layouts_.height(top_) - top_hidden_;
+    for (auto id = layouts_.next(top_); id && y < height(); id = layouts_.next(*id)) {
+        last = *id;
+        y += layouts_.height(*id);
+    }
+    document_->highlighter().show(this, layouts_.at(top_).begin, layouts_.at(last).end);
+}
+
+void EditorView::updateSyntax() {
+    if (color_fade_.state() == QAbstractAnimation::Running) {
+        color_fade_.stop();
+        layouts_.setFade(1);
+    }
+    if (layouts_.updateSyntax()) {
+        color_fade_.start();
+    }
+}
+
+void EditorView::updateColors() {
+    TextLayouts::SyntaxColors colors;
+    colors.fill(text_color_);
+    const auto known = std::min(static_cast<std::size_t>(syntax_colors_.size()), colors.size() - 1);
+    std::ranges::copy(syntax_colors_.first(static_cast<qsizetype>(known)), colors.begin() + 1);
+    if (layouts_.setSyntaxColors(colors)) {
+        color_fade_.stop();
+        layouts_.setFade(1);
+    }
+    update();
+}
+
 // ---------------------------------------------------------------- metrics
 
 void EditorView::updateMetrics() {
@@ -296,6 +354,7 @@ void EditorView::geometryChange(const QRectF& now, const QRectF& before) {
     if (now.size() == before.size()) {
         return;
     }
+    polish();
     // The first visible text stays, also when it wraps in another way.
     const int row = std::max(0, static_cast<int>(top_hidden_ / lineHeight()));
     const std::size_t top =

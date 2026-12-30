@@ -23,6 +23,8 @@ struct Change {
 
 // Where `offset` is after the change. Offsets in the replaced part go to its end.
 std::size_t moved(std::size_t offset, const Change& change);
+// One change that covers `first` and then `second`.
+Change merged(const Change& first, const Change& second);
 
 struct Edit {
     std::size_t offset = 0;

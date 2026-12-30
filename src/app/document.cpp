@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "document.h"
 
+#include "highlighter.h"
+
 #include "startup_trace.h"
 #include "storage.h"
 
@@ -23,7 +25,20 @@ constexpr std::size_t large_text = 50'000'000;
 
 } // namespace
 
-Document::Document(Storage* storage, QObject* parent) : QObject(parent), storage_(storage) {
+Document::Document(Storage* storage, QObject* parent)
+    : QObject(parent), storage_(storage), highlighter_(new Highlighter(this)) {
+    // Before all views, so that they get the colors in their new places.
+    connect(this, &Document::edited, highlighter_,
+            [this](const Text& /*old*/, const Change& change) {
+                highlighter_->edited(text(), change);
+            });
+    const auto color_all = [this] {
+        if (loaded_) {
+            highlighter_->setText(text(), *language_);
+        }
+    };
+    connect(this, &Document::loadedChanged, highlighter_, color_all);
+    connect(this, &Document::languageChanged, highlighter_, color_all);
     recovery_timer_.setSingleShot(true);
     connect(&recovery_timer_, &QTimer::timeout, this, &Document::keepRecovery);
 }

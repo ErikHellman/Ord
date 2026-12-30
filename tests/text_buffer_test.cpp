@@ -239,3 +239,25 @@ TEST(TextBuffer, SnapshotsCanBeReadWhileTyping) {
         ASSERT_EQ(seen, expected);
     }
 }
+
+TEST(TextBuffer, MergesChanges) {
+    std::mt19937 random(9);
+    for (int round = 0; round < 500; ++round) {
+        TextBuffer buffer(Text("0123456789abcdefghij"));
+        const std::string old = buffer.text().str();
+        std::optional<Change> all;
+        for (int i = 0; i < 4; ++i) {
+            const std::size_t size = buffer.text().size();
+            const std::size_t at = random() % (size + 1);
+            const ord::Edit edit{.offset = at,
+                                 .removed = std::min<std::size_t>(random() % 5, size - at),
+                                 .inserted = std::string_view("XYZ").substr(random() % 4)};
+            const Change change = buffer.edit({&edit, 1});
+            all = all ? ord::merged(*all, change) : change;
+        }
+        const std::string now = buffer.text().str();
+        ASSERT_EQ(old.size() - all->removed + all->inserted, now.size());
+        EXPECT_EQ(old.substr(0, all->offset), now.substr(0, all->offset));
+        EXPECT_EQ(old.substr(all->offset + all->removed), now.substr(all->offset + all->inserted));
+    }
+}

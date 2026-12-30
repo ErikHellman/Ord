@@ -140,6 +140,7 @@ Window {
                     topInset: findBar.active ? findBar.height + 8 : 0
                     bottomInset: 44
                     textColor: Theme.fg
+                    syntaxColors: Theme.syntax
                     caretColor: Theme.focus
                     selectionColor: Theme.selection
                     currentLineColor: Theme.currentLine

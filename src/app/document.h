@@ -16,6 +16,7 @@
 
 namespace ord {
 
+class Highlighter;
 class Storage;
 using LoadedFile = std::expected<FileContent, std::error_code>;
 
@@ -83,6 +84,9 @@ public:
     void setDefaultIndentation(Indentation indentation);
     const EditorConfig& editorConfig() const { return editor_config_; }
 
+    // The syntax colors
+    Highlighter& highlighter() { return *highlighter_; }
+
     QString languageName() const;
     QString indentationName() const { return nameOf(indentation_); }
     QString encodingName() const { return nameOf(format_); }
@@ -146,6 +150,7 @@ private:
     void inBackground(Work work, Then then);
 
     Storage* storage_;
+    Highlighter* highlighter_; // a child
     TextBuffer buffer_;
     std::filesystem::path file_;
     TextFormat format_;

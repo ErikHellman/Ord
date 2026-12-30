@@ -7,6 +7,15 @@
 
 namespace ord {
 
+Change merged(const Change& first, const Change& second) {
+    const std::size_t begin = std::min(first.offset, second.offset);
+    // The end of both, in the text between the two changes
+    const std::size_t end = std::max(first.offset + first.inserted, second.offset + second.removed);
+    return {.offset = begin,
+            .removed = end - first.inserted + first.removed - begin,
+            .inserted = end - second.removed + second.inserted - begin};
+}
+
 std::size_t moved(std::size_t offset, const Change& change) {
     if (offset <= change.offset) {
         return offset;

@@ -4,8 +4,9 @@ find_package(GTest REQUIRED)
 include(GoogleTest)
 
 add_executable(ord_core_tests edit_commands_test.cpp encoding_test.cpp file_test.cpp
-    language_test.cpp recovery_test.cpp search_test.cpp text_test.cpp text_buffer_test.cpp
+    language_test.cpp recovery_test.cpp search_test.cpp syntax_test.cpp text_test.cpp text_buffer_test.cpp
     utf8_test.cpp)
+target_compile_definitions(ord_core_tests PRIVATE ORD_GRAMMAR_FOLDER="${ORD_GRAMMAR_FOLDER}")
 target_link_libraries(ord_core_tests PRIVATE ord_core ord_options GTest::gtest_main)
 # Each build has a folder of its own, so that the tests of several builds can run at a time.
 # The tests never see the settings or the unsaved text of the user.
@@ -15,17 +16,18 @@ set(private_folders "TEST_TMPDIR=${test_folder};XDG_STATE_HOME=${test_folder}/st
 gtest_discover_tests(ord_core_tests PROPERTIES ENVIRONMENT "${private_folders}")
 
 # The parts of the window without QML, on the offscreen platform.
-set(app_sources commands desktop_settings document editor_view file_chooser fuzzy picker search settings worker
+set(app_sources commands desktop_settings document editor_view file_chooser fuzzy highlighter picker search settings worker
     text_layouts theme workspace)
 list(TRANSFORM app_sources PREPEND ${PROJECT_SOURCE_DIR}/src/app/)
 set(app_headers ${app_sources})
 list(TRANSFORM app_sources APPEND .cpp)
 list(TRANSFORM app_headers APPEND .h)
 qt_add_executable(ord_view_tests desktop_settings_test.cpp document_test.cpp editor_view_test.cpp
-    find_test.cpp picker_test.cpp theme_test.cpp workspace_test.cpp
+    find_test.cpp highlighter_test.cpp picker_test.cpp theme_test.cpp workspace_test.cpp
     ${app_sources} ${app_headers}
     ${PROJECT_SOURCE_DIR}/src/app/editor_input.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_paint.cpp
     ${PROJECT_SOURCE_DIR}/src/app/startup_trace.cpp)
+target_compile_definitions(ord_view_tests PRIVATE ORD_GRAMMAR_FOLDER="${ORD_GRAMMAR_FOLDER}")
 target_include_directories(ord_view_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
 target_link_libraries(ord_view_tests PRIVATE ord_core ord_options GTest::gtest Qt6::DBus Qt6::GuiPrivate Qt6::Quick)
 gtest_discover_tests(ord_view_tests DISCOVERY_MODE PRE_TEST PROPERTIES

@@ -1,0 +1,2 @@
+third_party/grammars/** linguist-vendored
+third_party/grammars/*/src/parser.c -diff linguist-generated

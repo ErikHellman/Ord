@@ -36,7 +36,7 @@ qt_add_qml_module(ord
         qml/TabStrip.qml qml/Tip.qml qml/WindowButton.qml
     SOURCES desktop_settings.cpp desktop_settings.h document.cpp document.h
         editor_input.cpp editor_paint.cpp editor_view.cpp editor_view.h
-        icon.cpp icon.h picker.cpp picker.h search.cpp search.h settings.cpp settings.h theme.cpp theme.h palettes.h
+        highlighter.cpp highlighter.h icon.cpp icon.h picker.cpp picker.h search.cpp search.h settings.cpp settings.h theme.cpp theme.h palettes.h
         workspace.cpp workspace.h
         window_frame.cpp window_frame.h)
 qt_add_resources(ord fonts PREFIX /fonts BASE ${PROJECT_SOURCE_DIR}/assets/fonts

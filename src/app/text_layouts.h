@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "core/syntax.h"
 #include "core/text_buffer.h"
 
+#include <QColor>
 #include <QFont>
 #include <QList>
 #include <QTextLayout>
 
+#include <array>
 #include <compare>
 #include <functional>
 #include <map>
@@ -32,11 +35,19 @@ public:
     static constexpr std::size_t longest_line = 16'384;
     static constexpr std::size_t part_size = 8'192;
 
+    // Columns with one color. Plain ones are in the list too, so it covers the whole block.
+    struct ColorRun {
+        int end; // the next run begins here
+        SyntaxKind kind;
+        SyntaxKind before; // while it fades
+    };
     struct Block {
         std::unique_ptr<QTextLayout> layout;
         std::uint64_t id = 0; // unique for each layout, to find its scene graph node
         std::size_t begin = 0;
         std::size_t end = 0; // without the line break
+        std::vector<ColorRun> colors;
+        bool fading = false;
         int rows() const { return layout->lineCount(); }
     };
     // Text of an input method that is not in the document yet.
@@ -53,6 +64,17 @@ public:
     void setWrap(double width, bool wrap);
     void setTabSize(int columns);
     void setComposition(Composition composition);
+
+    using SyntaxColors = std::array<QColor, 13>; // of plain text, and of the kinds up to Escape
+    using SpansOf = std::function<SyntaxSpans(std::size_t begin, std::size_t end)>;
+    void setSyntax(SpansOf spans) { spans_of_ = std::move(spans); }
+    // Gives false if these are the colors already.
+    bool setSyntaxColors(const SyntaxColors& colors);
+    // Asks for the spans again. The blocks where they differ begin to fade. False if there are
+    // none.
+    bool updateSyntax();
+    // How far the new colors are, from 0 to 1
+    void setFade(double progress);
 
     const Text& text() const { return text_; }
     double rowHeight() const { return row_height_; }
@@ -75,6 +97,9 @@ public:
     void clear() const { blocks_.clear(); }
 
 private:
+    std::vector<ColorRun> colorsOf(const Block& block, const QString& content) const;
+    QList<QTextLayout::FormatRange> formatsOf(const Block& block, int composition) const;
+    void layOut(BlockId id, Block& block) const;
     std::size_t parts(std::size_t line) const;
     std::size_t partBegin(std::size_t line, std::size_t part) const;
 
@@ -87,6 +112,9 @@ private:
     bool wrap_ = false;
     int tab_size_ = 4;
     Composition composition_;
+    SpansOf spans_of_;
+    SyntaxColors syntax_colors_{};
+    double fade_ = 1;
 
     mutable std::map<BlockId, Block> blocks_;
     mutable std::uint64_t next_id_ = 1;

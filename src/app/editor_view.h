@@ -42,6 +42,8 @@ class EditorView : public QQuickItem {
     Q_PROPERTY(double bottomInset MEMBER bottom_inset_ WRITE setBottomInset NOTIFY
                    bottomInsetChanged FINAL)
     Q_PROPERTY(QColor textColor MEMBER text_color_ NOTIFY colorsChanged FINAL)
+    // Of the kinds from Keyword to Escape
+    Q_PROPERTY(QList<QColor> syntaxColors MEMBER syntax_colors_ NOTIFY colorsChanged FINAL)
     Q_PROPERTY(QColor caretColor MEMBER caret_color_ NOTIFY colorsChanged FINAL)
     Q_PROPERTY(QColor selectionColor MEMBER selection_color_ NOTIFY colorsChanged FINAL)
     Q_PROPERTY(QColor currentLineColor MEMBER current_line_color_ NOTIFY colorsChanged FINAL)
@@ -137,6 +139,7 @@ protected:
     void componentComplete() override;
     void geometryChange(const QRectF& now, const QRectF& before) override;
     void itemChange(ItemChange change, const ItemChangeData& data) override;
+    void updatePolish() override;
     QSGNode* updatePaintNode(QSGNode* old, UpdatePaintNodeData* data) override;
 
     void keyPressEvent(QKeyEvent* event) override;
@@ -177,6 +180,8 @@ private:
     void showTop(std::size_t offset, double hidden);
     void documentEdited(const Text& old, const Change& change);
     void updateMetrics();
+    void updateSyntax();
+    void updateColors();
     void updateWidths();
 
     // Places. All coordinates are in the item.
@@ -234,6 +239,7 @@ private:
 
     QFont font_;
     QColor text_color_ = Qt::black;
+    QList<QColor> syntax_colors_;
     QColor caret_color_ = Qt::black;
     QColor selection_color_ = Qt::lightGray;
     QColor current_line_color_ = Qt::transparent;
@@ -261,6 +267,7 @@ private:
     double wheel_done_ = 0;
     double wheel_target_ = 0;
     QVariantAnimation blink_;
+    QVariantAnimation color_fade_; // from the old syntax colors to the new ones
 
     // While a mouse button is held
     Unit drag_unit_ = Unit::Character;

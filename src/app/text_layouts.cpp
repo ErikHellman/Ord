@@ -111,29 +111,29 @@ const TextLayouts::Block& TextLayouts::at(BlockId id) const {
         return block;
     }
     const std::size_t count = parts(id.line);
-    block.id = next_id_++;
     block.begin = id.part == 0 ? text_.line_start(id.line) : partBegin(id.line, id.part);
     block.end = id.part + 1 < count ? partBegin(id.line, id.part + 1) : text_.line_end(id.line);
-    block.layout =
-        std::make_unique<QTextLayout>(QString::fromStdU16String(utf8::to_utf16(
-                                          text_.substr(block.begin, block.end - block.begin))),
-                                      font_);
+    const QString content = QString::fromStdU16String(
+        utf8::to_utf16(text_.substr(block.begin, block.end - block.begin)));
+    block.colors = colorsOf(block, content);
+    block.layout = std::make_unique<QTextLayout>(content, font_);
+    layOut(id, block);
+    return block;
+}
 
+void TextLayouts::layOut(BlockId id, Block& block) const {
+    block.id = next_id_++;
+    int composition = -1;
     if (!composition_.text.isEmpty() && blockOf(composition_.offset) == id) {
-        const int column = columnOf(id, composition_.offset);
-        block.layout->setPreeditArea(column, composition_.text);
-        QList<QTextLayout::FormatRange> formats = composition_.formats;
-        for (QTextLayout::FormatRange& range : formats) {
-            range.start += column;
-        }
-        block.layout->setFormats(formats);
+        composition = columnOf(id, composition_.offset);
+        block.layout->setPreeditArea(composition, composition_.text);
     }
-
-    const bool wraps = wrap_ || count > 1;
+    const bool wraps = wrap_ || parts(id.line) > 1;
     QTextOption option;
     option.setWrapMode(wraps ? QTextOption::WrapAtWordBoundaryOrAnywhere : QTextOption::NoWrap);
     option.setTabStopDistance(character_width_ * tab_size_);
     block.layout->setTextOption(option);
+    block.layout->setFormats(formatsOf(block, composition));
     block.layout->setCacheEnabled(true);
     block.layout->beginLayout();
     for (int row = 0;; ++row) {
@@ -145,8 +145,151 @@ const TextLayouts::Block& TextLayouts::at(BlockId id) const {
         line.setPosition(QPointF(0, (row * row_height_) + baseline_ - line.ascent()));
     }
     block.layout->endLayout();
-    return block;
 }
+
+// ---------------------------------------------------------------- syntax colors
+
+bool TextLayouts::setSyntaxColors(const SyntaxColors& colors) {
+    if (colors == syntax_colors_) {
+        return false;
+    }
+    syntax_colors_ = colors;
+    clear();
+    return true;
+}
+
+std::vector<TextLayouts::ColorRun> TextLayouts::colorsOf(const Block& block,
+                                                         const QString& content) const {
+    std::vector<ColorRun> runs;
+    if (!spans_of_) {
+        return runs;
+    }
+    const SyntaxSpans spans = spans_of_(block.begin, block.end);
+    if (spans.empty()) {
+        return runs;
+    }
+    const auto length = static_cast<int>(content.size());
+    const auto bytes = static_cast<std::size_t>(length);
+    const bool ascii = bytes == block.end - block.begin;
+    const std::string line =
+        ascii ? std::string() : text_.substr(block.begin, block.end - block.begin);
+    std::size_t done = 0; // bytes and columns of the last place
+    int column = 0;
+    const auto column_of = [&](std::size_t offset) {
+        const std::size_t place = offset - block.begin;
+        column = ascii ? static_cast<int>(place)
+                       : column + static_cast<int>(utf8::utf16_length(
+                                      std::string_view(line).substr(done, place - done)));
+        done = place;
+        return std::min(column, length);
+    };
+    int last = 0;
+    for (const SyntaxSpan& span : spans) {
+        const int begin = column_of(span.begin);
+        const int end = column_of(span.end);
+        if (begin > last) {
+            runs.push_back({.end = begin, .kind = SyntaxKind::Plain, .before = SyntaxKind::Plain});
+        }
+        if (end > begin) {
+            runs.push_back({.end = end, .kind = span.kind, .before = span.kind});
+            last = end;
+        }
+    }
+    if (last < length) {
+        runs.push_back({.end = length, .kind = SyntaxKind::Plain, .before = SyntaxKind::Plain});
+    }
+    return runs;
+}
+
+QList<QTextLayout::FormatRange> TextLayouts::formatsOf(const Block& block, int composition) const {
+    QList<QTextLayout::FormatRange> formats;
+    const auto color_of = [this](SyntaxKind kind) {
+        const auto index = static_cast<std::size_t>(kind);
+        return syntax_colors_.at(index < syntax_colors_.size() ? index : 0);
+    };
+    const auto composed = static_cast<int>(composition >= 0 ? composition_.text.size() : 0);
+    int begin = 0;
+    for (const ColorRun& run : block.colors) {
+        QTextLayout::FormatRange range;
+        range.start = begin + (begin >= composition ? composed : 0);
+        range.length = run.end + (run.end >= composition ? composed : 0) - range.start;
+        begin = run.end;
+        if (run.kind == SyntaxKind::Plain && run.before == SyntaxKind::Plain) {
+            continue; // the color of the whole node
+        }
+        const QColor color = color_of(run.kind);
+        const QColor before = color_of(run.before);
+        const auto mix = [progress = block.fading ? fade_ : 1](float from, float to) {
+            return from + ((to - from) * static_cast<float>(progress));
+        };
+        range.format.setForeground(QColor::fromRgbF(mix(before.redF(), color.redF()),
+                                                    mix(before.greenF(), color.greenF()),
+                                                    mix(before.blueF(), color.blueF())));
+        if (run.kind == SyntaxKind::Heading || run.kind == SyntaxKind::Strong) {
+            range.format.setFontWeight(QFont::Bold);
+        } else if (run.kind == SyntaxKind::Emphasis) {
+            range.format.setFontItalic(true);
+        }
+        formats.append(range);
+    }
+    if (composition >= 0) {
+        for (QTextLayout::FormatRange range : composition_.formats) {
+            range.start += composition;
+            formats.append(range);
+        }
+    }
+    return formats;
+}
+
+bool TextLayouts::updateSyntax() {
+    bool changed = false;
+    for (auto& [id, block] : blocks_) {
+        if (!block.layout) {
+            continue;
+        }
+        std::vector<ColorRun> runs = colorsOf(block, block.layout->text());
+        const auto same = [](const ColorRun& a, const ColorRun& b) {
+            return a.end == b.end && a.kind == b.kind;
+        };
+        if (std::ranges::equal(runs, block.colors, same)) {
+            continue;
+        }
+        // Cut the new runs where the old ones end, so that each has one old color.
+        std::vector<ColorRun> cut;
+        auto old = block.colors.begin();
+        for (const ColorRun& run : runs) {
+            while (old != block.colors.end() && old->end < run.end) {
+                if (cut.empty() || old->end > cut.back().end) {
+                    cut.push_back({.end = old->end, .kind = run.kind, .before = old->kind});
+                }
+                ++old;
+            }
+            const SyntaxKind before = old != block.colors.end() ? old->kind : SyntaxKind::Plain;
+            cut.push_back({.end = run.end, .kind = run.kind, .before = before});
+        }
+        block.colors = std::move(cut);
+        block.fading = true;
+        changed = true;
+    }
+    return changed;
+}
+
+void TextLayouts::setFade(double progress) {
+    fade_ = progress;
+    for (auto& [id, block] : blocks_) {
+        if (!block.fading) {
+            continue;
+        }
+        if (progress >= 1) {
+            block.fading = false;
+            block.colors = colorsOf(block, block.layout->text());
+        }
+        block.layout->clearFormats();
+        layOut(id, block);
+    }
+}
+
+// ---------------------------------------------------------------- blocks
 
 std::optional<BlockId> TextLayouts::next(BlockId id) const {
     if (id.part + 1 < parts(id.line)) {

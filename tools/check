@@ -8,6 +8,8 @@
 #   tools/check --quick    only files that differ from the last commit get the lint check
 cd "$(dirname "$0")/.." || exit 1
 logs=$(mktemp -d)
+# The tools that read stacks would load debug data of the system libraries from the network.
+unset DEBUGINFOD_URLS
 trap 'rm -rf "$logs"' EXIT
 
 sources() { git ls-files -co --exclude-standard "$@" | grep -v '^third_party/'; }
