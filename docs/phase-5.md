@@ -30,15 +30,35 @@ missing.
 
 ## Measurements
 
-MEASUREMENTS
+The laptop of [phase 0](phase-0.md), power-saver, 2026-12-30, headless Weston at scale 2. Both
+builds ran in turn, twice.
+
+| | Limit | Phase 4 | Phase 5 |
+| --- | --- | --- | --- |
+| Launch, first frame with text (medians of 20) | 150 ms | 109.5, 109.6 ms | 108.8, 109.9 ms |
+| Memory (PSS), small C++ file | 100 MB | 61.0, 60.9 MB | 62.6, 62.5 MB |
+| Memory (PSS), text of 100 MB, to edit | none | 150.8, 151.0 MB | 152.2, 152.5 MB |
+| Graphics memory | none | 141 MB | 141 MB |
+| Key to frame, small file (median) | next frame | 10.6, 9.2 ms | 9.5, 10.0 ms |
+| Key to frame, small file (slowest) | next frame | 17.9, 18.2 ms | 18.5, 18.3 ms |
+| Key to frame, text of 100 MB (median) | next frame | 9.2, 9.0 ms | 9.6, 9.5 ms |
+| Work for each scrolled frame (median) | none | 0.8, 0.8 ms | 0.9, 0.9 ms |
+
+No value is worse by more than 10%. A frame takes 16.7 ms. In 10 to 20 of 200 keys the frame came up
+to 1.8 ms later than that, in both builds, and never as late as 20 ms. What the blur of a translucent
+window costs the desktop is not measured, because Weston has none.
 
 ## Packages
 
-PACKAGES
+They build and pass their tests in containers without a network, and install, start, open a PDF and an
+archive, and go away again in new ones: Ubuntu 26.04 (43 MB, with its own Qt), Arch (12 MB) and
+Fedora 45 (10 MB). Tests with LibreOffice and a keyring do not run in the containers, and those for
+closed files and sudo not on Ubuntu, which builds as root.
 
 ## Random input
 
-FUZZ
+Twenty-six fuzz tests, one of them new for annotations, ran for 60 seconds each on the final readers
+without a crash.
 
 ## Found and fixed
 
@@ -48,6 +68,12 @@ FUZZ
   for text, below 50 MB.
 - KWin counts the area to blur from the frame of the window and not from its surface, so the blur was
   32 pixels off. Ord moves the area there. If KWin changes this, the correction has to go.
+- The annotation bar could hang the program when its tools wrapped into two rows. That was new in
+  this phase and never in a release. The tests now step through the bar and the help in the whole
+  program.
+- A closed PDF left its drawn pages in the memory, also in the graphics memory, since PDFs came in.
+  The last run of the address sanitizer found it, because the new tests close a PDF in the whole
+  program. The view now owns them.
 
 ## Known gaps
 

@@ -44,11 +44,24 @@ public:
             appendChildNode(part);
         }
     }
-    ~ViewNode() override { removeAllChildNodes(); }
+    ~ViewNode() override {
+        removeAllChildNodes();
+        tiles.removeAllChildNodes();
+        qDeleteAll(kept);
+    }
     ViewNode(const ViewNode&) = delete;
     ViewNode& operator=(const ViewNode&) = delete;
 
-    QSGNode pages; // white, with an edge
+    void drop(QSGNode* tile) {
+        if (tile->parent() != nullptr) {
+            tiles.removeChildNode(tile);
+        }
+        std::erase(kept, tile);
+        delete tile;
+    }
+
+    std::vector<QSGNode*> kept; // all tiles, also those out of sight, which have no parent
+    QSGNode pages;              // white, with an edge
     QSGNode tiles;
     QSGNode marks;
 };
@@ -506,8 +519,7 @@ QSGNode* PdfView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {
         QMetaObject::invokeMethod(this, &PdfView::pump, Qt::QueuedConnection);
     }
     for (QSGNode* node : std::exchange(dropped_, {})) {
-        root->tiles.removeChildNode(node);
-        delete node;
+        root->drop(node);
     }
     scene::remove_children(&root->pages);
     scene::remove_children(&root->marks);
@@ -552,6 +564,7 @@ QSGNode* PdfView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {
             node->setOwnsTexture(true);
             node->setFlag(QSGNode::OwnedByParent, false);
             node->setTexture(window()->createTextureFromImage(tile.image));
+            root->kept.push_back(node);
             tile.node = node;
             tile.image = {};
         }
