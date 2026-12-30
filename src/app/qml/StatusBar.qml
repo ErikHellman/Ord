@@ -13,7 +13,7 @@ Rectangle {
     property bool pointerNear: false
     property bool menuOpen: false
     readonly property Document document: workspace.document
-    readonly property real room: parent ? parent.width - 32 : 0
+    property real room: 0 // the largest width
     signal menuWanted(string menu, Item item)
     signal languageWanted
     signal lineWanted

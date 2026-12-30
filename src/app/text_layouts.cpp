@@ -89,6 +89,11 @@ void TextLayouts::setComposition(Composition composition) {
 }
 
 std::size_t TextLayouts::parts(std::size_t line) const {
+    // To find a line in a large text takes much longer than to find its block.
+    const auto known = blocks_.lower_bound({.line = line, .part = 0});
+    if (known != blocks_.end() && known->first.line == line && known->second.parts > 0) {
+        return known->second.parts;
+    }
     const std::size_t length = text_.line_end(line) - text_.line_start(line);
     return length <= longest_line ? 1 : (length + part_size - 1) / part_size;
 }
@@ -111,6 +116,7 @@ const TextLayouts::Block& TextLayouts::at(BlockId id) const {
         return block;
     }
     const std::size_t count = parts(id.line);
+    block.parts = count;
     block.begin = id.part == 0 ? text_.line_start(id.line) : partBegin(id.line, id.part);
     block.end = id.part + 1 < count ? partBegin(id.line, id.part + 1) : text_.line_end(id.line);
     const QString content = QString::fromStdU16String(

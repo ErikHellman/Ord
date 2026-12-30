@@ -50,8 +50,9 @@ endif()
 if(ORD_BENCH_HOOKS)
     foreach(keys ctrl+q ctrl+w)
         add_test(NAME Program.EndsWith_${keys} COMMAND ord ${PROJECT_SOURCE_DIR}/README.md)
-        set_tests_properties(Program.EndsWith_${keys} PROPERTIES TIMEOUT 20 ENVIRONMENT
-            "ORD_BENCH=${keys};QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;${private_folders}")
+        set_tests_properties(Program.EndsWith_${keys} PROPERTIES TIMEOUT 20
+            FAIL_REGULAR_EXPRESSION "qrc:/" # a message about our QML
+            ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1;ORD_BENCH=${keys};QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;${private_folders}")
     endforeach()
 endif()
 add_test(NAME Program.IsOneForAllCommands

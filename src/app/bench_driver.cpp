@@ -5,6 +5,7 @@
 #include "editor_view.h"
 #include "startup_trace.h"
 
+#include <QCoreApplication>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QQuickWindow>
@@ -148,7 +149,7 @@ public:
               }
               std::println(stderr, "ord-trace first_text_presented {:.3f}",
                            milliseconds(time - trace::origin()));
-              QGuiApplication::quit();
+              QCoreApplication::exit(); // without the question about unsaved text
           }) {
         QObject::connect(
             window, &QQuickWindow::afterRendering, editor,
@@ -162,7 +163,7 @@ public:
         poll_.start(2);
         QTimer::singleShot(5000, qGuiApp, [] {
             std::fputs("ord-bench no presentation feedback\n", stderr);
-            QGuiApplication::quit();
+            QCoreApplication::exit(); // without the question about unsaved text
         });
     }
 
@@ -234,7 +235,7 @@ private:
             QTimer::singleShot(300, qGuiApp, [this] {
                 presentation_.dispatch();
                 report();
-                QGuiApplication::quit();
+                QCoreApplication::exit(); // without the question about unsaved text
             });
             return;
         }
@@ -349,7 +350,7 @@ private:
             running_ = false;
             QTimer::singleShot(100, editor_, [this] {
                 report();
-                QGuiApplication::quit();
+                QCoreApplication::exit(); // without the question about unsaved text
             });
             return;
         }
@@ -386,7 +387,7 @@ public:
         QObject::connect(&timer_, &QTimer::timeout, [this] {
             std::println(stderr, "ord-idle {}", frames_.exchange(0));
             if (++seconds_ == 20) {
-                QGuiApplication::quit();
+                QCoreApplication::exit(); // without the question about unsaved text
             }
         });
         timer_.start(1000);
@@ -425,7 +426,7 @@ private:
             window_->showNormal();
             break;
         default:
-            QGuiApplication::quit();
+            QCoreApplication::exit(); // without the question about unsaved text
         }
     }
 

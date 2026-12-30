@@ -36,8 +36,9 @@ Window {
         }
     }
     Connections {
+        target: root
         enabled: !root.shown
-        function onFrameSwapped(): void { root.shown = true }
+        function onFrameSwapped(): void { Qt.callLater(() => root.shown = true) }
     }
 
     WindowFrame {
@@ -222,20 +223,28 @@ Window {
                     })
                     onLoaded: item.closed.connect(() => editor.forceActiveFocus())
                 }
-                StatusBar {
+                Loader { // appears just after the text
                     id: statusBar
                     anchors { bottom: parent.bottom; bottomMargin: 8; horizontalCenter: parent.horizontalCenter }
-                    workspace: root.workspace
-                    editor: editor
-                    menuOpen: menu.active
-                    pointerNear: pointer.hovered && pointer.point.position.y > paper.height - 76
-                        && Math.abs(pointer.point.position.x - paper.width / 2) < width / 2 + 40
-                    onLanguageWanted: root.workspace.pickLanguage()
-                    onLineWanted: root.workspace.goToLine()
-                    onMenuWanted: (kind, item) => {
-                        menu.kind = kind;
-                        menu.opener = item;
-                        menu.active = true;
+                    active: root.shown
+                    opacity: status === Loader.Ready ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Theme.quick } }
+                    Component.onCompleted: setSource("StatusBar.qml", {
+                        workspace: root.workspace,
+                        editor: editor,
+                        room: Qt.binding(() => paper.width - 32),
+                        menuOpen: Qt.binding(() => menu.active),
+                        pointerNear: Qt.binding(() => pointer.hovered && pointer.point.position.y > paper.height - 76
+                            && Math.abs(pointer.point.position.x - paper.width / 2) < statusBar.width / 2 + 40)
+                    })
+                    onLoaded: {
+                        item.languageWanted.connect(() => root.workspace.pickLanguage());
+                        item.lineWanted.connect(() => root.workspace.goToLine());
+                        item.menuWanted.connect((kind, opener) => {
+                            menu.kind = kind;
+                            menu.opener = opener;
+                            menu.active = true;
+                        });
                     }
                 }
                 HoverHandler { id: pointer }

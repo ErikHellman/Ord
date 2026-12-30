@@ -124,6 +124,14 @@ WarmUp::WarmUp()
               std::ignore = QFontMetricsF(QFont(QString::fromLatin1(family))).ascent();
           }
           trace::mark("fonts_ready");
+          fonts_ready_.release();
+          // Comments and headings. The main thread needs them a little later.
+          QFont font(QStringLiteral("monospace"));
+          font.setItalic(true);
+          std::ignore = QFontMetricsF(font).ascent();
+          font.setItalic(false);
+          font.setBold(true);
+          std::ignore = QFontMetricsF(font).ascent();
       }) {}
 
 void WarmUp::applicationCreated() {
@@ -140,9 +148,7 @@ void WarmUp::applicationCreated() {
 }
 
 void WarmUp::waitForFonts() {
-    if (fonts_.joinable()) {
-        fonts_.join();
-    }
+    fonts_ready_.acquire();
 }
 
 void WarmUp::chooseGraphicsApi() {

@@ -235,6 +235,8 @@ int main(int argc, char** argv) {
     QQmlEngine engine;
     ord::trace::mark("qml_engine");
     ord_application.load(engine);
+    // Connects to the accessibility bus. This thread waits for the fonts now anyway.
+    QAccessible::isActive();
     warm_up.waitForFonts();
     ord_application.loadFonts();
     ord::trace::mark("fonts_loaded");

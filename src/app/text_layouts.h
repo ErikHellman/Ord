@@ -45,7 +45,8 @@ public:
         std::unique_ptr<QTextLayout> layout;
         std::uint64_t id = 0; // unique for each layout, to find its scene graph node
         std::size_t begin = 0;
-        std::size_t end = 0; // without the line break
+        std::size_t end = 0;   // without the line break
+        std::size_t parts = 0; // of the line. 0 while the block is new.
         std::vector<ColorRun> colors;
         bool fading = false;
         int rows() const { return layout->lineCount(); }

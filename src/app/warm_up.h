@@ -24,11 +24,12 @@ public:
     // OpenGL if not. The Qt variables QSG_RHI_BACKEND and QT_QUICK_BACKEND take precedence.
     void chooseGraphicsApi();
 
-    // The fonts of the interface are there after this.
+    // The fonts of the interface are there after this. Call it once.
     void waitForFonts();
 
 private:
     std::binary_semaphore application_created_{0};
+    std::binary_semaphore fonts_ready_{0};
     std::future<bool> vulkan_usable_;
     std::jthread fonts_;
     std::jthread opengl_;

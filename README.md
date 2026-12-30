@@ -19,8 +19,10 @@ build/release/src/app/ord --dark README.md
 Ord is light or dark like the desktop. `--light` and `--dark` override that.
 `tools/check` runs all checks: format, licenses, lint, and the tests with each sanitizer.
 
+`tools/fuzz` gives random files to all readers.
+
 Presets: `release` (GCC, hardened), `debug` (GCC), `asan` (address and undefined behavior
-sanitizers) and `tsan` (thread sanitizer).
+sanitizers), `tsan` (thread sanitizer) and `fuzz`.
 
 ## Layout
 
