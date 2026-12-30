@@ -23,6 +23,7 @@ public:
 
     // `folder` can be empty. `then` runs later, from the event loop.
     virtual void open(QWindow* parent, const QString& folder, Then then) = 0;
+    virtual void openFolder(QWindow* parent, const QString& folder, Then then) = 0;
     virtual void save(QWindow* parent, const QString& folder, const QString& name, Then then) = 0;
 };
 
@@ -30,6 +31,7 @@ public:
 class PortalFileChooser : public FileChooser {
 public:
     void open(QWindow* parent, const QString& folder, Then then) override;
+    void openFolder(QWindow* parent, const QString& folder, Then then) override;
     void save(QWindow* parent, const QString& folder, const QString& name, Then then) override;
 };
 

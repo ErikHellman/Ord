@@ -44,7 +44,8 @@ public:
         QString section;
         QStringList names; // that find it as well, if they are complete
         bool checked = false;
-        bool document = false; // a tab or a file, which comes before a command
+        bool document = false;   // a tab or a file, which comes before a command
+        bool only_found = false; // not in the list without a text
         std::function<void()> run;
         std::function<void()> preview; // while it is selected with the arrows
     };
@@ -65,6 +66,9 @@ public:
     QString message() const { return message_; }
     bool failed() const { return failed_; }
     bool sections() const { return mode_ == Mode::Shortcuts; }
+
+    // Replaces the entries that are `only_found`.
+    void setFound(std::vector<Entry> entries);
 
     // A text that starts with ':' goes to a line. Gives what to show, and if it is wrong.
     struct LineAnswer {

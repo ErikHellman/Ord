@@ -22,6 +22,7 @@ constexpr double next = -1;
 struct Drawing {
     const char* name;
     std::span<const double> points;
+    bool filled = false;
 };
 
 template <int... Tenths>
@@ -42,15 +43,46 @@ constexpr std::array drawings{
     Drawing{"chevron-down", lines<45, 65, 80, 100, 115, 65>},
     Drawing{"chevron-left", lines<95, 45, 60, 80, 95, 115>},
     Drawing{"chevron-right", lines<65, 45, 100, 80, 65, 115>},
+    Drawing{"folder",
+            lines<20, 45, 28, 35, 62, 35, 76, 50, 132, 50, 140, 58, 140, 120, 132, 128, 28, 128, 20,
+                  120, 20, 45>,
+            true},
+    Drawing{"code",
+            lines<52, 45, 20, 80, 52, 115, -1, 108, 45, 140, 80, 108, 115, -1, 92, 35, 68, 125>},
+    Drawing{"braces", lines<62, 28, 50, 31, 45, 40, 45, 64, 40, 74, 28, 80, 40, 86, 45, 96, 45, 120,
+                            50, 129, 62, 132, -1, 98, 28, 110, 31, 115, 40, 115, 64, 120, 74, 132,
+                            80, 120, 86, 115, 96, 115, 120, 110, 129, 98, 132>},
+    Drawing{
+        "gear",
+        lines<80, 22, 80, 40, -1, 80, 120, 80, 138, -1, 22, 80, 40, 80, -1, 120, 80, 138, 80, -1,
+              39, 39, 52, 52, -1, 108, 108, 121, 121, -1, 121, 39, 108, 52, -1, 52, 108, 39, 121,
+              -1, 80, 44, 105, 55, 116, 80, 105, 105, 80, 116, 55, 105, 44, 80, 55, 55, 80, 44>},
+    Drawing{"terminal", lines<22, 30, 138, 30, 138, 130, 22, 130, 22, 30, -1, 45, 58, 67, 80, 45,
+                              102, -1, 80, 103, 110, 103>},
+    Drawing{"table", lines<22, 30, 138, 30, 138, 130, 22, 130, 22, 30, -1, 22, 63, 138, 63, -1, 22,
+                           97, 138, 97, -1, 65, 30, 65, 130>},
+    Drawing{"database", lines<32, 42, 50, 30, 80, 26, 110, 30, 128, 42, 110, 54, 80, 58, 50, 54, 32,
+                              42, 32, 118, 50, 130, 80, 134, 110, 130, 128, 118, 128, 42, -1, 32,
+                              80, 50, 92, 80, 96, 110, 92, 128, 80>},
+    Drawing{"document", lines<95, 22, 38, 22, 38, 138, 122, 138, 122, 48, 95, 22, -1, 57, 65, 103,
+                              65, -1, 57, 88, 103, 88, -1, 57, 111, 85, 111>},
+    Drawing{"search", lines<70, 28, 100, 40, 112, 70, 100, 100, 70, 112, 40, 100, 28, 70, 40, 40,
+                            70, 28, -1, 101, 101, 134, 134>},
+    Drawing{"new-file", lines<95, 22, 38, 22, 38, 138, 122, 138, 122, 48, 95, 22, -1, 80, 65, 80,
+                              111, -1, 57, 88, 103, 88>},
     Drawing{"arrow-up", lines<80, 130, 80, 35, -1, 45, 68, 80, 33, 115, 68>},
     Drawing{"arrow-down", lines<80, 30, 80, 125, -1, 45, 92, 80, 127, 115, 92>},
 };
 
-QPainterPath path_of(const QString& name) {
-    QPainterPath path;
-    const auto* const drawing = std::ranges::find_if(
+const Drawing* find_drawing(const QString& name) {
+    const auto* const found = std::ranges::find_if(
         drawings, [&](const Drawing& entry) { return name == QLatin1StringView(entry.name); });
-    if (drawing == drawings.end()) {
+    return found != drawings.end() ? found : nullptr;
+}
+
+QPainterPath path_of(const Drawing* drawing) {
+    QPainterPath path;
+    if (drawing == nullptr) {
         return path;
     }
     bool starts = true;
@@ -115,7 +147,11 @@ QSGNode* Icon::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {
     const double scale = std::min(image.width(), image.height()) / 16.0;
     painter.scale(scale, scale);
     painter.setPen(QPen(color_, thickness_, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    painter.drawPath(path_of(name_));
+    const Drawing* drawing = find_drawing(name_);
+    if (drawing != nullptr && drawing->filled) {
+        painter.setBrush(color_);
+    }
+    painter.drawPath(path_of(drawing));
     painter.end();
 
     if (node == nullptr) {

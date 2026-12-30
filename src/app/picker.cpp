@@ -61,10 +61,13 @@ void Picker::find() {
     const QString query = text_.trimmed();
     for (std::size_t i = 0; i < entries_.size() && message_.isEmpty(); ++i) {
         const Entry& entry = entries_[i];
-        Row row{.entry = i,
-                .title = entry.title.toHtmlEscaped(),
-                .detail = entry.detail.toHtmlEscaped()};
+        Row row{.entry = i, .title = {}, .detail = {}};
         if (query.isEmpty()) {
+            if (entry.only_found) {
+                continue;
+            }
+            row.title = entry.title.toHtmlEscaped();
+            row.detail = entry.detail.toHtmlEscaped();
             rows_.push_back(std::move(row));
             continue;
         }
@@ -98,6 +101,12 @@ void Picker::find() {
         }
         if (title || both || complete) {
             row.score += entry.document ? is_document : 0;
+            if (row.title.isEmpty()) {
+                row.title = entry.title.toHtmlEscaped();
+            }
+            if (row.detail.isEmpty()) {
+                row.detail = entry.detail.toHtmlEscaped();
+            }
             rows_.push_back(std::move(row));
         }
     }
@@ -113,6 +122,16 @@ void Picker::find() {
     }
     Q_EMIT countChanged();
     Q_EMIT currentChanged();
+}
+
+void Picker::setFound(std::vector<Entry> entries) {
+    std::erase_if(entries_, [](const Entry& entry) { return entry.only_found; });
+    std::ranges::move(entries, std::back_inserter(entries_));
+    if (!text_.isEmpty()) {
+        const int current = current_;
+        find();
+        setCurrent(std::min(current, count() - 1));
+    }
 }
 
 void Picker::setText(const QString& text) {

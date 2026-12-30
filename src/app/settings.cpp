@@ -60,6 +60,9 @@ void Settings::load() {
               : motion == "off"_L1     ? Motion::Off
                                        : Motion::System;
     typing_animations_ = file_.value("typing-animations"_L1, typing_animations_).toBool();
+    sidebar_width_ = std::clamp(file_.value("sidebar-width"_L1, sidebar_width_).toDouble(),
+                                narrowest_sidebar, widest_sidebar);
+    reopen_subfolders_ = file_.value("reopen-subfolders"_L1, reopen_subfolders_).toBool();
     recent_ = file_.value("recent"_L1).toStringList();
 }
 
@@ -138,6 +141,19 @@ void Settings::setZoom(double zoom) {
         zoom_ = zoom;
         store(u"zoom"_s, zoom);
     }
+}
+
+void Settings::setSidebarWidth(double width) {
+    width = std::clamp(width, narrowest_sidebar, widest_sidebar);
+    if (width != sidebar_width_) {
+        sidebar_width_ = width;
+        store(u"sidebar-width"_s, width);
+    }
+}
+
+void Settings::setReopenSubfolders(bool on) {
+    reopen_subfolders_ = on;
+    store(u"reopen-subfolders"_s, on);
 }
 
 void Settings::addRecentFile(const QString& path) {

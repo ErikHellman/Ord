@@ -74,11 +74,14 @@ QVariant Workspace::data(const QModelIndex& index, int role) const {
     if (role == FolderRole) {
         return folderHint(index.row());
     }
+    if (role == PreviewRole) {
+        return documentAt(index.row()) == preview_;
+    }
     return {};
 }
 
 QHash<int, QByteArray> Workspace::roleNames() const {
-    return {{DocumentRole, "document"_ba}, {FolderRole, "folder"_ba}};
+    return {{DocumentRole, "document"_ba}, {FolderRole, "folder"_ba}, {PreviewRole, "preview"_ba}};
 }
 
 Document* Workspace::document() const {
@@ -121,8 +124,9 @@ QString Workspace::folderHint(int index) const {
 
 void Workspace::namesChanged() {
     if (count() > 0) {
-        Q_EMIT dataChanged(index(0), index(count() - 1), {FolderRole});
+        Q_EMIT dataChanged(index(0), index(count() - 1), {FolderRole, PreviewRole});
     }
+    updateFolderTabs();
 }
 
 // ---------------------------------------------------------------- tabs
@@ -157,8 +161,7 @@ QPixmap pictureOf(const Document& document, double ratio) {
 
 } // namespace
 
-void Workspace::insert(std::unique_ptr<Document> document, int place) {
-    Document* added = document.get();
+void Workspace::prepare(Document* added) {
     connect(added, &Document::fileChanged, this, &Workspace::namesChanged);
     Settings& settings = services_.settings;
     const auto indentation = [&settings, added] {
@@ -167,6 +170,17 @@ void Workspace::insert(std::unique_ptr<Document> document, int place) {
     settings.disconnect(added); // from the window that it was in
     connect(&settings, &Settings::changed, added, indentation);
     indentation();
+    connect(added, &Document::modifiedChanged, this, [this, added] {
+        if (added->modified()) {
+            keepTab(added);
+        }
+        updateFolderTabs();
+    });
+    connect(added, &Document::saved, this, [this, added] { keepTab(added); });
+}
+
+void Workspace::insert(std::unique_ptr<Document> document, int place) {
+    prepare(document.get());
     beginInsertRows({}, place, place);
     tabs_.insert(tabs_.begin() + place, std::move(document));
     endInsertRows();
@@ -260,6 +274,7 @@ Document* Workspace::openFile(const std::filesystem::path& file) {
         absolute = file;
     }
     if (const int open = find(absolute); open >= 0) {
+        keepTab(documentAt(open));
         select(open);
         return documentAt(open);
     }
@@ -273,6 +288,13 @@ void Workspace::open(const std::vector<Target>& targets,
                      const std::shared_ptr<const void>& until_closed) {
     Document* first = nullptr;
     for (const Target& target : targets) {
+        std::error_code error;
+        if (std::filesystem::is_directory(target.file, error)) {
+            if (folder_ == nullptr || folder_->root() != target.file) {
+                Q_EMIT folderWanted(target.file);
+            }
+            continue;
+        }
         Document* document = openFile(target.file);
         if (target.line != 0 && document == this->document() && document->loaded() &&
             editor_ != nullptr) {
@@ -307,6 +329,7 @@ void Workspace::show(int index) {
     current_ = index;
     Q_EMIT currentChanged();
     Q_EMIT searchChanged();
+    updateFolderTabs();
 }
 
 void Workspace::select(int index) {
@@ -726,6 +749,9 @@ QVariantList Workspace::choices(const QString& menu) const {
     const auto add = [&all](const QString& label, bool checked) {
         all.push_back(QVariantMap{{u"label"_s, label}, {u"checked"_s, checked}});
     };
+    if (menu == "row"_L1) {
+        return rowChoices();
+    }
     if (menu == "tabs"_L1) {
         for (int i = 0; i < count(); ++i) {
             const QString folder = folderHint(i);
@@ -770,7 +796,9 @@ void Workspace::choose(const QString& menu, int index) {
         return;
     }
     TextFormat format = document->format();
-    if (menu == "tabs"_L1) {
+    if (menu == "row"_L1) {
+        chooseForRow(index);
+    } else if (menu == "tabs"_L1) {
         select(index);
     } else if (menu == "edit"_L1 && chosen < edit_menu.size()) {
         run(edit_menu.at(chosen));
@@ -830,6 +858,11 @@ void Workspace::openPicker(Picker::Mode mode) {
         };
         picker_->goToLine = [this](QStringView text) { return editor_->goToLine(text); };
     }
+    if (mode == Picker::Mode::Everything && folder_ != nullptr) {
+        // The list of files is from the last time. A new one takes its place.
+        connect(folder_.get(), &FolderModel::indexChanged, picker_.get(),
+                [this] { picker_->setFound(folderEntries()); });
+    }
     connect(picker_.get(), &Picker::closed, this, [this] {
         picker_.reset();
         Q_EMIT pickerChanged();
@@ -839,6 +872,7 @@ void Workspace::openPicker(Picker::Mode mode) {
 
 bool Workspace::isOn(CommandId command) const {
     return (command == CommandId::WrapLines && services_.settings.wrap()) ||
+           (command == CommandId::ToggleSidebar && folder_ != nullptr && sidebar_shown_) ||
            (command == CommandId::LineNumbers && services_.settings.lineNumbers()) ||
            (command == CommandId::MultiLine && editor_ != nullptr && editor_->multiLine());
 }
@@ -882,15 +916,41 @@ std::vector<Picker::Entry> Workspace::everything() {
         }
     }
     for (const QString& path : services_.settings.recentFiles()) {
-        if (find(to_path(path)) < 0) {
-            entries.push_back({.title = QFileInfo(path).fileName(),
-                               .detail = folder(path),
+        const bool is_folder = path.endsWith(u'/');
+        const QString file = is_folder ? path.chopped(1) : path;
+        if (is_folder ? folder_ == nullptr || folder_->path() != file : find(to_path(path)) < 0) {
+            entries.push_back({.title = QFileInfo(file).fileName() + (is_folder ? u"/"_s : u""_s),
+                               .detail = folder(file),
                                .document = true,
-                               .run = [this, path] { openFile(to_path(path)); }});
+                               .run = [this, path] { openRecent(path); }});
         }
     }
     std::ranges::move(commandEntries(false), std::back_inserter(entries));
     std::ranges::move(themeEntries(), std::back_inserter(entries));
+    std::ranges::move(folderEntries(), std::back_inserter(entries));
+    return entries;
+}
+
+// The files of the folder, which show as soon as the user types.
+std::vector<Picker::Entry> Workspace::folderEntries() {
+    std::vector<Picker::Entry> entries;
+    const auto files = folder_ != nullptr ? folder_->files() : nullptr;
+    if (files == nullptr) {
+        return entries;
+    }
+    entries.reserve(files->entries.size());
+    const QString root = folder_->path() + u'/';
+    for (const FolderIndex::Entry& file : files->entries) {
+        if (!file.folder) {
+            const QString path = QString::fromStdString(file.path);
+            const qsizetype name = path.lastIndexOf(u'/') + 1;
+            entries.push_back({.title = path.sliced(name),
+                               .detail = path.first(std::max<qsizetype>(0, name - 1)),
+                               .document = true,
+                               .only_found = true,
+                               .run = [this, path = root + path] { openFile(to_path(path)); }});
+        }
+    }
     return entries;
 }
 
@@ -1010,6 +1070,9 @@ void Workspace::run(CommandId command) {
     case CommandId::Open:
         openWithDialog();
         break;
+    case CommandId::OpenFolder:
+        openFolderWithDialog();
+        break;
     case CommandId::Save:
         if (document != nullptr && document->loaded()) {
             saveDocument(document, nothing);
@@ -1102,6 +1165,19 @@ void Workspace::run(CommandId command) {
             editor_->run(command);
         }
         break;
+    case CommandId::ToggleSidebar:
+        if (folder_ != nullptr) {
+            setSidebarShown(!sidebar_shown_);
+        }
+        break;
+    case CommandId::FocusSidebar:
+        if (sidebar_active_) {
+            Q_EMIT editorWanted();
+        } else if (folder_ != nullptr) {
+            setSidebarShown(true);
+            Q_EMIT sidebarWanted();
+        }
+        break;
     case CommandId::WrapLines:
         settings.setWrap(!settings.wrap());
         break;
@@ -1143,6 +1219,10 @@ QStringList Workspace::recentFiles() const {
 }
 
 void Workspace::openRecent(const QString& path) {
+    if (path.endsWith(u'/')) {
+        Q_EMIT folderWanted(to_path(path));
+        return;
+    }
     openFile(to_path(path));
 }
 
@@ -1156,6 +1236,17 @@ bool Workspace::handleKey(const QKeyEvent& event) {
         return true;
     }
     const Command* command = command_for(event.keyCombination());
+    if (command != nullptr && sidebar_active_ && folder_ != nullptr && picker_ == nullptr) {
+        // The sidebar has a search of its own.
+        if (command->id == CommandId::Find) {
+            Q_EMIT folderSearchWanted();
+            return true;
+        }
+        if (command->id == CommandId::FindNext || command->id == CommandId::FindPrevious) {
+            folder_->nextMatch(command->id == CommandId::FindNext);
+            return true;
+        }
+    }
     if (command != nullptr && !command->by_focus) {
         const bool for_picker =
             command->id == CommandId::Palette || command->id == CommandId::Shortcuts ||

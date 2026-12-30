@@ -108,6 +108,15 @@ void PortalFileChooser::open(QWindow* parent, const QString& folder, Then then) 
         ->start(parent, u"OpenFile"_s, QObject::tr("Open"), std::move(options));
 }
 
+void PortalFileChooser::openFolder(QWindow* parent, const QString& folder, Then then) {
+    QVariantMap options{{u"directory"_s, true}};
+    if (!folder.isEmpty()) {
+        options.insert(u"current_folder"_s, path_bytes(folder));
+    }
+    (new Request(std::move(then)))
+        ->start(parent, u"OpenFile"_s, QObject::tr("Open Folder"), std::move(options));
+}
+
 void PortalFileChooser::save(QWindow* parent, const QString& folder, const QString& name,
                              Then then) {
     QVariantMap options{{u"current_name"_s, name}};

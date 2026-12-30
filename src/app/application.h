@@ -37,7 +37,8 @@ public:
     void loadFonts() const;
     void waitUntilLoaded() const;
     // A window with this first document. Null if the QML has an error.
-    QQuickWindow* openWindow(std::unique_ptr<Document> first);
+    QQuickWindow* openWindow(std::unique_ptr<Document> first,
+                             const std::filesystem::path& folder = {});
     // Opens what a command asks for, in the front window or a new one. The caller waits until
     // the tabs are closed.
     void open(const OpenRequest& request, const std::shared_ptr<const void>& until_closed);
@@ -61,7 +62,10 @@ private:
         std::unique_ptr<Workspace> workspace; // after the window, which uses it
         std::unique_ptr<QQuickWindow> window;
     };
-    QQuickWindow* newWindow(std::unique_ptr<Document> first);
+    QQuickWindow* newWindow(std::unique_ptr<Document> first,
+                            const std::filesystem::path& folder = {});
+    void openFolder(const std::filesystem::path& folder, Workspace* from);
+    void openFileInNewWindow(const std::filesystem::path& file);
     void moveToNewWindow(Workspace* from, int index);
     void mergeWindows(Workspace* into);
     Workspace* workspaceOf(const QObject* window) const;

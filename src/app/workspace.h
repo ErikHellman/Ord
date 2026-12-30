@@ -4,6 +4,7 @@
 
 #include "commands.h"
 #include "document.h"
+#include "folder_model.h"
 #include "picker.h"
 #include "search.h"
 
@@ -50,12 +51,18 @@ class Workspace : public QAbstractListModel {
     Q_PROPERTY(ord::Search* search READ search NOTIFY searchChanged FINAL)
     // Finds commands, files, languages or keys. Null while it is closed.
     Q_PROPERTY(ord::Picker* picker READ picker NOTIFY pickerChanged FINAL)
+    // The files of the window, or null if it has no folder
+    Q_PROPERTY(ord::FolderModel* folder READ folder NOTIFY folderChanged FINAL)
+    Q_PROPERTY(bool sidebarShown READ sidebarShown WRITE setSidebarShown NOTIFY folderChanged FINAL)
+    // The sidebar has the keyboard.
+    Q_PROPERTY(bool sidebarActive READ sidebarActive WRITE setSidebarActive NOTIFY
+                   sidebarActiveChanged FINAL)
     // What the window asks now, or an empty map: title, text, buttons, and for a question that
     // needs text, input. The first button is the default, and the last one cancels.
     Q_PROPERTY(QVariantMap question READ question NOTIFY questionChanged FINAL)
 
 public:
-    enum Role : std::uint16_t { DocumentRole = Qt::UserRole, FolderRole };
+    enum Role : std::uint16_t { DocumentRole = Qt::UserRole, FolderRole, PreviewRole };
 
     explicit Workspace(Services services, QObject* parent = nullptr);
     ~Workspace() override;
@@ -84,6 +91,25 @@ public:
     // as one of the tabs.
     void open(const std::vector<Target>& targets,
               const std::shared_ptr<const void>& until_closed = {});
+    void setFolder(const std::filesystem::path& folder);
+    FolderModel* folder() const { return folder_.get(); }
+    bool sidebarShown() const { return sidebar_shown_; }
+    void setSidebarShown(bool shown);
+    bool sidebarActive() const { return sidebar_active_; }
+    void setSidebarActive(bool active);
+    // Shows a file in the one tab for files that the user only looks at. It stays when the user
+    // changes the text or opens the file in another way.
+    void preview(const std::filesystem::path& file);
+    Q_INVOKABLE void keep(int index);
+    // A row of the sidebar. A folder opens or closes. -1 is the folder of the window.
+    Q_INVOKABLE void showRow(int row);
+    Q_INVOKABLE void openRow(int row); // the keyboard goes to the text
+    Q_INVOKABLE void newFile(int folder_row, const QString& name);
+    Q_INVOKABLE void renameRow(int row, const QString& name);
+    // The menu "row" is for this one.
+    Q_INVOKABLE void setMenuRow(int row) { menu_row_ = row; }
+    void followRename(const std::filesystem::path& from, const std::filesystem::path& to);
+
     // For the next time that the files open.
     void rememberPlaces();
 
@@ -144,6 +170,17 @@ Q_SIGNALS:
     void searchChanged();
     void pickerChanged();
     void questionChanged();
+    void folderChanged();
+    void sidebarActiveChanged();
+    void folderWanted(const std::filesystem::path& folder);
+    void fileInNewWindowWanted(const std::filesystem::path& file);
+    void fileRenamed(const std::filesystem::path& from, const std::filesystem::path& to);
+    // The keyboard goes to the text, the rows of the sidebar, or its search.
+    void editorWanted();
+    void sidebarWanted();
+    void folderSearchWanted();
+    // The user types a name in this row, for the file or for a new one in this folder.
+    void nameWanted(int row, bool new_file);
     void closeWindow(); // ends in requestClose() again
     void closeCancelled();
     void newWindowWanted();
@@ -170,7 +207,17 @@ private:
     void rememberPlace(Document* document);
     void show(int index);
     std::unique_ptr<Document> extract(int index);
+    void prepare(Document* document);
     void insert(std::unique_ptr<Document> document, int place);
+    void replace(int index, std::unique_ptr<Document> document);
+    void keepTab(const Document* document);
+    void updateFolderTabs();
+    void openFolderWithDialog();
+    QVariantList rowChoices() const;
+    void chooseForRow(int index);
+    void tell(const QString& title, const std::error_code& error);
+    template <typename Work, typename Then>
+    void inBackground(Work work, Then then);
     void remove(int index);
     void ask(Question question);
     void saveDocument(Document* document, const Saved& then);
@@ -180,6 +227,7 @@ private:
     void openPicker(Picker::Mode mode);
     std::vector<Picker::Entry> everything();
     std::vector<Picker::Entry> themeEntries();
+    std::vector<Picker::Entry> folderEntries();
     std::vector<Picker::Entry> languageEntries();
     std::vector<Picker::Entry> shortcutEntries();
     std::vector<Picker::Entry> commandEntries(bool shortcuts);
@@ -197,6 +245,11 @@ private:
     std::vector<std::unique_ptr<Document>> tabs_;
     std::unordered_map<const Document*, std::unique_ptr<Search>> searches_;
     int current_ = -1;
+    std::unique_ptr<FolderModel> folder_;
+    QPointer<Document> preview_;
+    bool sidebar_shown_ = true;
+    bool sidebar_active_ = false;
+    int menu_row_ = -1;
     QPointer<QWindow> window_;
     QPointer<EditorView> editor_;
     std::deque<Question> questions_;

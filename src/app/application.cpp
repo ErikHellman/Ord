@@ -70,11 +70,15 @@ void Application::updateTheme() {
                          : Motion::Full);
 }
 
-QQuickWindow* Application::openWindow(std::unique_ptr<Document> first) {
+QQuickWindow* Application::openWindow(std::unique_ptr<Document> first,
+                                      const std::filesystem::path& folder) {
     updateTheme();
     auto workspace = std::make_unique<Workspace>(
         Services{.storage = storage_, .settings = settings_, .chooser = chooser_});
     workspace->add(std::move(first));
+    if (!folder.empty()) {
+        workspace->setFolder(folder);
+    }
 
     std::unique_ptr<QObject> root(component_->createWithInitialProperties(
         {{u"desktop"_s, QVariant::fromValue(&desktop_)},
@@ -101,6 +105,18 @@ QQuickWindow* Application::openWindow(std::unique_ptr<Document> first) {
             [this] { newWindow(documentOf({})); });
     connect(workspace.get(), &Workspace::moveToNewWindow, this,
             [this, from = workspace.get()](int index) { moveToNewWindow(from, index); });
+    connect(workspace.get(), &Workspace::folderWanted, this,
+            [this, from = workspace.get()](const std::filesystem::path& path) {
+                openFolder(path, from);
+            });
+    connect(workspace.get(), &Workspace::fileInNewWindowWanted, this,
+            &Application::openFileInNewWindow);
+    connect(workspace.get(), &Workspace::fileRenamed, this,
+            [this](const std::filesystem::path& from, const std::filesystem::path& to) {
+                for (const Window& each : windows_) {
+                    each.workspace->followRename(from, to);
+                }
+            });
     connect(workspace.get(), &Workspace::mergeWanted, this,
             [this, into = workspace.get()] { mergeWindows(into); });
     connect(workspace.get(), &Workspace::emptied, window, &QWindow::close, Qt::QueuedConnection);
@@ -109,13 +125,58 @@ QQuickWindow* Application::openWindow(std::unique_ptr<Document> first) {
     return window;
 }
 
-QQuickWindow* Application::newWindow(std::unique_ptr<Document> first) {
-    QQuickWindow* window = openWindow(std::move(first));
+QQuickWindow* Application::newWindow(std::unique_ptr<Document> first,
+                                     const std::filesystem::path& folder) {
+    QQuickWindow* window = openWindow(std::move(first), folder);
     if (window != nullptr) {
         window->show();
         front_ = window;
     }
     return window;
+}
+
+// The window that has this folder comes to the front. An unused window without a folder takes it.
+void Application::openFolder(const std::filesystem::path& folder, Workspace* from) {
+    std::error_code error;
+    std::filesystem::path root = std::filesystem::absolute(folder, error).lexically_normal();
+    if (!root.has_filename() && root != root.root_path()) {
+        root = root.parent_path(); // "/a/b/"
+    }
+    for (const Window& window : windows_) {
+        const FolderModel* open = window.workspace->folder();
+        if (open != nullptr && open->root() == root) {
+            window.window->raise();
+            window.window->requestActivate();
+            front_ = window.window.get();
+            return;
+        }
+    }
+    if (from != nullptr && from->folder() == nullptr && from->count() == 1 &&
+        from->document()->unused()) {
+        from->setFolder(root);
+        return;
+    }
+    newWindow(documentOf({}), root);
+}
+
+void Application::openFileInNewWindow(const std::filesystem::path& file) {
+    for (const Window& window : windows_) {
+        if (const int tab = window.workspace->find(file); tab >= 0) {
+            if (window.workspace->count() > 1 || window.workspace->folder() != nullptr) {
+                if (window.workspace->count() == 1) {
+                    window.workspace->newTab(); // the folder keeps its window
+                }
+                Workspace* from = window.workspace.get(); // the list of windows changes
+                if (const QQuickWindow* added = newWindow(documentOf({}))) {
+                    workspaceOf(added)->add(from->take(from->find(file)));
+                }
+            }
+            return;
+        }
+    }
+    if (const QQuickWindow* window = newWindow(documentOf({}))) {
+        workspaceOf(window)->openFile(file);
+    }
 }
 
 void Application::moveToNewWindow(Workspace* from, int index) {
@@ -150,11 +211,19 @@ void Application::open(const OpenRequest& request,
     if (window == nullptr && !windows_.empty()) {
         window = windows_.back().window.get();
     }
-    if (window == nullptr || request.new_window || empty) {
+    // The first folder gets the files, in a window of its own.
+    std::error_code error;
+    const auto folder = std::ranges::find_if(request.targets, [&](const Target& target) {
+        return std::filesystem::is_directory(target.file, error);
+    });
+    if (folder != request.targets.end()) {
+        openFolder(folder->file, window != nullptr ? workspaceOf(window) : nullptr);
+        window = front_;
+    } else if (window == nullptr || request.new_window || empty) {
         window = newWindow(documentOf({}));
-        if (window == nullptr) {
-            return;
-        }
+    }
+    if (window == nullptr) {
+        return;
     }
     openRest(window, request, until_closed);
     if (empty && until_closed != nullptr) {

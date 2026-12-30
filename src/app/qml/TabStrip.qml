@@ -64,6 +64,7 @@ Rectangle {
             required property int index
             required property var document
             required property string folder
+            required property bool preview // for a file that the user only looks at
             readonly property bool current: ListView.isCurrentItem
             readonly property bool modified: document ? document.modified : false
 
@@ -86,7 +87,7 @@ Rectangle {
                 elide: Text.ElideMiddle
                 text: (tab.document ? tab.document.name : "") + (tab.folder ? "  " + tab.folder : "")
                 color: tab.current ? Theme.accentInk : Theme.fgMuted
-                font { family: Theme.font; pixelSize: 13; weight: Font.Bold }
+                font { family: Theme.font; pixelSize: 13; weight: Font.Bold; italic: tab.preview }
                 textFormat: Text.PlainText
             }
             Item {
@@ -128,6 +129,7 @@ Rectangle {
                     if (pressed && !closeHover.hovered)
                         strip.workspace.select(tab.index);
                 }
+                onDoubleTapped: strip.workspace.keep(tab.index)
             }
             TapHandler {
                 acceptedButtons: Qt.MiddleButton
@@ -165,7 +167,7 @@ Rectangle {
             Accessible.role: Accessible.PageTab
             Accessible.name: label.text
             Accessible.selected: tab.current
-            Accessible.description: tab.modified ? qsTr("Unsaved changes") : ""
+            Accessible.description: tab.modified ? qsTr("Unsaved changes") : tab.preview ? qsTr("Preview") : ""
             Accessible.onPressAction: strip.workspace.select(tab.index)
         }
     }

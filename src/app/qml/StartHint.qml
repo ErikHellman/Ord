@@ -10,7 +10,7 @@ Item {
     required property Workspace workspace
     readonly property var recent: workspace.recentFiles()
     readonly property int line: 28
-    readonly property int most: Math.floor((height - 3 * line - 30) / line)
+    readonly property int most: Math.floor((height - 4 * line - 30) / line)
 
     visible: opacity > 0
     enabled: opacity === 1
@@ -64,11 +64,16 @@ Item {
 
     Column {
         anchors.centerIn: parent
-        visible: hint.height >= 3 * hint.line && hint.width >= 230
+        visible: hint.height >= 4 * hint.line && hint.width >= 230
         Line {
             label: qsTr("Open a file")
             keys: hint.workspace.keysOf("open")
             onChosen: hint.workspace.runCommand("open")
+        }
+        Line {
+            label: qsTr("Open a folder")
+            keys: hint.workspace.keysOf("open-folder")
+            onChosen: hint.workspace.runCommand("open-folder")
         }
         Line {
             label: qsTr("Everything else")
@@ -94,8 +99,9 @@ Item {
             model: hint.recent.slice(0, Math.max(0, hint.most))
             Line {
                 required property string modelData
-                icon: "file"
-                label: modelData.slice(modelData.lastIndexOf("/") + 1)
+                readonly property string path: modelData.endsWith("/") ? modelData.slice(0, -1) : modelData
+                icon: path === modelData ? "file" : "folder"
+                label: path.slice(path.lastIndexOf("/") + 1)
                 onChosen: hint.workspace.openRecent(modelData)
             }
         }

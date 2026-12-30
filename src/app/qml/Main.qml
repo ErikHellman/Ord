@@ -14,9 +14,10 @@ Window {
 
     width: 960
     height: 680
-    minimumWidth: 360
+    readonly property bool sidebarShown: workspace.folder !== null && workspace.sidebarShown
+    minimumWidth: (sidebarShown ? 480 : 360) + 2 * frame.margin
     minimumHeight: 220
-    title: (workspace.document && workspace.document.modified ? "• " : "") + documentName + " – Ord"
+    title: (workspace.document && workspace.document.modified ? "• " : "") + documentName + (workspace.folder ? " – " + workspace.folder.name : "") + " – Ord"
     color: frame.floating ? "transparent" : Theme.canvas
     flags: Qt.Window | Qt.FramelessWindowHint
 
@@ -34,6 +35,18 @@ Window {
                 root.showFullScreen();
             }
         }
+    }
+    // What had the keyboard before a menu, a question or the palette
+    function giveBack(): void {
+        if (sidebar.item && sidebar.focus)
+            sidebar.item.focusRows();
+        else
+            editor.forceActiveFocus();
+    }
+    Connections {
+        target: root.workspace
+        function onEditorWanted(): void { editor.forceActiveFocus() }
+        function onSidebarWanted(): void { sidebar.item?.focusRows() }
     }
     Connections {
         target: root
@@ -145,10 +158,50 @@ Window {
                 }
             }
 
+            Loader {
+                id: sidebar
+                // The editor keeps 220 pixels.
+                readonly property real wanted: Math.max(180, Math.min(Settings.sidebarWidth, canvas.width - 250))
+                property real open: root.sidebarShown ? 1 : 0
+                Behavior on open { enabled: root.shown; NumberAnimation { duration: Theme.mediumMove; easing.type: Easing.OutCubic } }
+                anchors { top: topRow.bottom; bottom: parent.bottom; bottomMargin: 10 }
+                // It slides out to the left, and the gap goes with it.
+                x: 10 - (1 - open) * (wanted + 10)
+                width: wanted
+                active: root.workspace.folder !== null
+                visible: open > 0
+                Component.onCompleted: setSource("Sidebar.qml", { workspace: root.workspace })
+                onLoaded: {
+                    item.menuWanted.connect(opener => {
+                        menu.kind = "row";
+                        menu.opener = opener;
+                        menu.active = true;
+                    });
+                    item.editorWanted.connect(() => editor.forceActiveFocus());
+                    if (root.workspace.document && root.workspace.document.unused)
+                        item.focusRows();
+                }
+                onVisibleChanged: if (!visible) editor.forceActiveFocus()
+            }
+            Loader {
+                active: sidebar.active && root.shown
+                anchors { top: sidebar.top; bottom: sidebar.bottom; left: sidebar.right }
+                width: 10
+                visible: root.sidebarShown
+                Component.onCompleted: setSource("SplitGrip.qml", { label: qsTr("Sidebar width") })
+                property real before
+                onLoaded: {
+                    item.value = Qt.binding(() => sidebar.wanted);
+                    item.started.connect(() => before = sidebar.wanted);
+                    item.moved.connect(by => Settings.sidebarWidth = before + by);
+                    item.reset.connect(() => Settings.sidebarWidth = 230);
+                    item.stepped.connect(by => Settings.sidebarWidth += 10 * by);
+                }
+            }
             Rectangle {
                 id: paper
                 anchors {
-                    left: parent.left; right: parent.right; top: topRow.bottom; bottom: parent.bottom
+                    left: sidebar.right; right: parent.right; top: topRow.bottom; bottom: parent.bottom
                     leftMargin: 10; rightMargin: 10; bottomMargin: 10
                 }
                 radius: 20
@@ -251,7 +304,7 @@ Window {
                 Loader {
                     active: root.workspace.picker !== null
                     anchors.fill: parent
-                    onActiveChanged: if (!active) editor.forceActiveFocus()
+                    onActiveChanged: if (!active) root.giveBack()
                     Component.onCompleted: setSource("PickerPanel.qml", { picker: Qt.binding(() => root.workspace.picker) })
                 }
                 WheelHandler {
@@ -333,7 +386,7 @@ Window {
                     });
                     item.closed.connect(() => {
                         menu.active = false;
-                        editor.forceActiveFocus();
+                        root.giveBack();
                     });
                 }
             }
@@ -343,7 +396,7 @@ Window {
                 active: false
                 onAsksChanged: if (asks) active = true
                 Component.onCompleted: setSource("QuestionSheet.qml", { workspace: root.workspace, radius: canvas.radius })
-                onLoaded: item.done.connect(() => editor.forceActiveFocus())
+                onLoaded: item.done.connect(() => root.giveBack())
             }
         }
     }

@@ -95,7 +95,7 @@ QVariant FolderModel::data(const QModelIndex& index, int role) const {
         return node.folder ? QString(u"folder"_s) : QString(icon_of(node.name).shape);
     case InkRole: {
         const auto color = node.folder ? std::nullopt : icon_of(node.name).color;
-        return color ? static_cast<int>(*color) : -1;
+        return color ? static_cast<int>(*color) - 1 : -1; // Plain has no color
     }
     case TabRole:
         return tabOf(node).tab;
@@ -393,7 +393,7 @@ std::vector<std::string> FolderModel::openFolders() const {
 }
 
 void FolderModel::setOpenFolders(const std::vector<std::string>& paths) {
-    open_ = {paths.begin(), paths.end()};
+    open_.insert(paths.begin(), paths.end());
     for (int row = 0; row < count(); ++row) { // grows while folders open
         const std::string& path = rows_[static_cast<std::size_t>(row)]->path;
         if (open_.contains(path) && !isOpen(row)) {

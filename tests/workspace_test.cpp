@@ -23,6 +23,7 @@ namespace fs = std::filesystem;
 class PreparedChooser : public FileChooser {
 public:
     void open(QWindow*, const QString&, Then then) override { then(answer, paths); }
+    void openFolder(QWindow*, const QString&, Then then) override { then(answer, paths); }
     void save(QWindow*, const QString&, const QString& name, Then then) override {
         offered = name;
         then(answer, paths);
@@ -379,6 +380,62 @@ TEST_F(Tabs, OpensDroppedFilesInOrder) {
                          QUrl::fromLocalFile(QString::fromStdString(put("z", "2").string()))});
     EXPECT_EQ(names(), QStringLiteral("x z"));
     EXPECT_EQ(workspace->current(), 0);
+}
+
+TEST_F(Tabs, PreviewTakesOverTheSameTab) {
+    put("a.txt", "a");
+    put("b.txt", "b");
+    put("c.txt", "c");
+    workspace->newTab();
+    workspace->setFolder(folder);
+    workspace->preview(folder / "a.txt"); // in place of the unused tab
+    EXPECT_EQ(workspace->count(), 1);
+    workspace->preview(folder / "b.txt");
+    EXPECT_EQ(workspace->count(), 1);
+    EXPECT_EQ(workspace->document()->name(), QStringLiteral("b.txt"));
+    EXPECT_TRUE(settings->recentFiles().filter(QStringLiteral("b.txt")).isEmpty());
+
+    ASSERT_TRUE(wait([&] { return workspace->document()->loaded(); }));
+    type(workspace->document(), "x"); // an edit keeps it
+    workspace->preview(folder / "c.txt");
+    EXPECT_EQ(workspace->count(), 2);
+    workspace->openFile(folder / "c.txt"); // so does opening it by name
+    workspace->preview(folder / "a.txt");
+    EXPECT_EQ(workspace->count(), 3);
+    EXPECT_FALSE(settings->recentFiles().filter(QStringLiteral("c.txt")).isEmpty());
+}
+
+TEST_F(Tabs, FolderShowsItsTabsAndRenamesFiles) {
+    put("a.txt", "a");
+    workspace->newTab();
+    workspace->setFolder(folder);
+    FolderModel* model = workspace->folder();
+    ASSERT_TRUE(wait([&] { return model->rowOf(folder / "a.txt") >= 0; }));
+    workspace->openRow(model->rowOf(folder / "a.txt"));
+    const auto tab = [&](const char* name) {
+        return model->data(model->index(model->rowOf(folder / name), 0), FolderModel::TabRole)
+            .toInt();
+    };
+    EXPECT_EQ(tab("a.txt"), FolderModel::OpenTab);
+    QObject::connect(workspace.get(), &Workspace::fileRenamed, workspace.get(),
+                     &Workspace::followRename);
+    workspace->renameRow(model->rowOf(folder / "a.txt"), QStringLiteral("z.txt"));
+    ASSERT_TRUE(wait([&] { return model->rowOf(folder / "z.txt") >= 0; }));
+    EXPECT_EQ(workspace->document()->name(), QStringLiteral("z.txt"));
+    EXPECT_EQ(tab("z.txt"), FolderModel::OpenTab);
+    workspace->newFile(-1, QStringLiteral("new.txt"));
+    EXPECT_TRUE(wait([&] { return workspace->document()->name() == QStringLiteral("new.txt"); }));
+    EXPECT_TRUE(fs::exists(folder / "new.txt"));
+}
+
+TEST_F(Tabs, FolderOpensInItsOwnWindow) {
+    workspace->newTab();
+    fs::path wanted;
+    QObject::connect(workspace.get(), &Workspace::folderWanted, workspace.get(),
+                     [&](const fs::path& path) { wanted = path; });
+    workspace->open({{.file = folder / "sub"}});
+    EXPECT_EQ(wanted, folder / "sub");
+    EXPECT_EQ(workspace->count(), 1);
 }
 
 TEST_F(Tabs, KnowsAnUnusedDocument) {

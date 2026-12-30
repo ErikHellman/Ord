@@ -77,6 +77,8 @@ public:
     std::filesystem::path fileAt(int row) const;
     // The row of a file, or -1 if it does not show
     int rowOf(const std::filesystem::path& file) const;
+    // The path from the root, or the whole one of a file that is not in it
+    std::string relative(const std::filesystem::path& file) const;
     Q_INVOKABLE bool isFolder(int row) const;
     Q_INVOKABLE bool isOpen(int row) const;
     Q_INVOKABLE void setOpen(int row, bool open);
@@ -135,7 +137,6 @@ private:
     void continueReveal();
     void findMatches();
     void showMatch();
-    std::string relative(const std::filesystem::path& file) const;
     TabState tabOf(const Node& node) const;
     Mark markOf(const Node& node) const;
 

@@ -54,6 +54,8 @@ public:
 
     // Opens the bar, with the selected text if it is a part of one line.
     void openBar(bool replace);
+    // Goes on with the bar of another document, without the keyboard.
+    void continueFrom(const Search& other);
     Q_INVOKABLE void close();
     Q_INVOKABLE void next() { step(Action::Next); }
     Q_INVOKABLE void previous() { step(Action::Previous); }

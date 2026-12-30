@@ -20,11 +20,13 @@
 #include <QQuickWindow>
 #include <QTimer>
 
+#include <algorithm>
 #include <array>
 #include <cerrno>
 #include <cstdio>
 #include <fcntl.h>
 #include <filesystem>
+#include <functional>
 #include <future>
 #include <optional>
 #include <sys/socket.h>
@@ -185,17 +187,27 @@ int main(int argc, char** argv) {
     if (process.exit_code) {
         return *process.exit_code;
     }
-    const std::vector<ord::Target>& targets = options.request.targets;
+    std::vector<ord::Target>& targets = options.request.targets;
+    // The first window has the first folder, and the files.
+    const auto is_folder = [&error](const ord::Target& target) {
+        return std::filesystem::is_directory(target.file, error);
+    };
+    std::filesystem::path folder;
+    if (const auto first = std::ranges::find_if(targets, is_folder); first != targets.end()) {
+        folder = first->file;
+        std::ranges::stable_partition(targets, std::not_fn(is_folder));
+    }
+    const bool has_file = !targets.empty() && !is_folder(targets.front());
 
     // The file is read while Qt starts.
     std::future<ord::LoadedFile> file =
-        !targets.empty() ? std::async(std::launch::async,
-                                      [path = targets.front().file] {
-                                          auto content = ord::load_file(path);
-                                          ord::trace::mark("file_loaded");
-                                          return content;
-                                      })
-                         : std::async(std::launch::deferred, [] { return ord::LoadedFile(); });
+        has_file ? std::async(std::launch::async,
+                              [path = targets.front().file] {
+                                  auto content = ord::load_file(path);
+                                  ord::trace::mark("file_loaded");
+                                  return content;
+                              })
+                 : std::async(std::launch::deferred, [] { return ord::LoadedFile(); });
 
     ord::WarmUp warm_up;
     find_grammars();
@@ -246,7 +258,7 @@ int main(int argc, char** argv) {
     settings.waitFor(std::chrono::milliseconds(40));
 
     std::unique_ptr<ord::Document> document;
-    if (targets.empty()) {
+    if (!has_file) {
         document = ord_application.documentOf({});
     } else {
         document = std::make_unique<ord::Document>(&ord_application.storage());
@@ -256,7 +268,7 @@ int main(int argc, char** argv) {
     if (process.caller != nullptr) {
         document->keep(process.caller);
     }
-    QQuickWindow* window = ord_application.openWindow(std::move(document));
+    QQuickWindow* window = ord_application.openWindow(std::move(document), folder);
     if (window == nullptr) {
         return 1;
     }

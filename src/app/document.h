@@ -111,6 +111,8 @@ public:
     // Ends with saved() or saveFailed(). A document without a file needs saveAs().
     void save(IfChanged if_changed = IfChanged::Ask);
     void saveAs(const std::filesystem::path& file);
+    // The file has this name now.
+    void fileMoved(const std::filesystem::path& file) { setFile(file); }
     // Reads the file again, as a step that can be undone.
     void revert();
     // Reads the file again if another program changed it and there are no unsaved changes.

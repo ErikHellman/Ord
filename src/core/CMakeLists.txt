@@ -11,13 +11,13 @@ add_library(ord_core STATIC
     edit_commands.cpp edit_commands.h
     encoding.cpp encoding.h
     file.cpp file.h
-    folder.cpp folder.h
+    fields.h folder.cpp folder.h
     indentation.cpp indentation.h
     language.cpp language.h
     lexer.cpp lexer.h
     markdown_edit.cpp markdown_edit.h
     places.cpp places.h
-    recovery.cpp recovery.h
+    session.cpp session.h recovery.cpp recovery.h
     search.cpp search.h
     syntax.cpp syntax.h
     text.cpp text.h

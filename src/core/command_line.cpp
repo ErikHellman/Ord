@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "core/command_line.h"
 
+#include "core/fields.h"
+
 #include <charconv>
-#include <memory>
 
 namespace ord {
 namespace {
@@ -41,58 +42,19 @@ Target target_of(std::string_view argument, const std::filesystem::path& folder)
         argument = name;
     }
     target.file = (folder / argument).lexically_normal();
+    if (!target.file.has_filename() && target.file != target.file.root_path()) {
+        target.file = target.file.parent_path(); // "folder/"
+    }
     return target;
 }
 
-// Each field has its length in front, so it can contain any bytes.
-void put(std::string& out, std::string_view field) {
-    out += std::to_string(field.size());
-    out += ':';
-    out += field;
-}
-
-class Reader {
-public:
-    explicit Reader(std::string_view bytes) : rest_(bytes) {}
-
-    std::string_view field() {
-        std::size_t size = 0;
-        const char* begin = std::to_address(rest_.begin());
-        const char* end = std::to_address(rest_.end());
-        const auto [stop, error] = std::from_chars(begin, end, size);
-        const auto used = static_cast<std::size_t>(stop - begin);
-        if (error != std::errc() || stop == end || *stop != ':' || size > rest_.size() - used - 1) {
-            valid = false;
-            rest_ = {};
-            return {};
-        }
-        const std::string_view field = rest_.substr(used + 1, size);
-        rest_.remove_prefix(used + 1 + size);
-        return field;
-    }
-
-    std::size_t number() {
-        const std::string_view text = field();
-        std::size_t value = 0;
-        const auto [stop, error] = std::from_chars(text.data(), text.data() + text.size(), value);
-        valid = valid && error == std::errc() && stop == text.data() + text.size();
-        return value;
-    }
-
-    bool at_end() const { return rest_.empty(); }
-
-    bool valid = true;
-
-private:
-    std::string_view rest_;
-};
-
 } // namespace
 
-constinit const std::string_view command_line_help = R"(Usage: ord [options] [file…]
+constinit const std::string_view command_line_help = R"(Usage: ord [options] [file or folder…]
 
   ord notes.md todo.txt     open files as tabs in the front window
   ord main.cpp:42:5         open at line 42, column 5 (or only :42)
+  ord ~/project             open a folder in its own window, with its files in a sidebar
   ord new.md                a file that does not exist opens empty, and a save creates it
   git diff | ord -          open the output of another program in a new tab
 
@@ -108,16 +70,16 @@ Options:
 
 std::string OpenRequest::encode() const {
     std::string out(signature);
-    put(out, new_window ? "1" : "0");
-    put(out, wait ? "1" : "0");
-    put(out, activation_token);
-    put(out, text ? "1" : "0");
-    put(out, text.value_or(std::string()));
-    put(out, std::to_string(targets.size()));
+    put_field(out, new_window ? "1" : "0");
+    put_field(out, wait ? "1" : "0");
+    put_field(out, activation_token);
+    put_field(out, text ? "1" : "0");
+    put_field(out, text.value_or(std::string()));
+    put_field(out, std::to_string(targets.size()));
     for (const Target& target : targets) {
-        put(out, target.file.native());
-        put(out, std::to_string(target.line));
-        put(out, std::to_string(target.column));
+        put_field(out, target.file.native());
+        put_field(out, std::to_string(target.line));
+        put_field(out, std::to_string(target.column));
     }
     return out;
 }
@@ -126,7 +88,7 @@ std::optional<OpenRequest> OpenRequest::decode(std::string_view bytes) {
     if (!bytes.starts_with(signature)) {
         return std::nullopt;
     }
-    Reader reader(bytes.substr(signature.size()));
+    FieldReader reader(bytes.substr(signature.size()));
     OpenRequest request;
     request.new_window = reader.number() != 0;
     request.wait = reader.number() != 0;

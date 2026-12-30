@@ -170,6 +170,18 @@ std::string Search::selectedText() const {
     return text.contains('\n') ? std::string() : text;
 }
 
+void Search::continueFrom(const Search& other) {
+    query_ = other.query_;
+    replacement_ = other.replacement_;
+    replace_open_ = other.replace_open_;
+    open_ = other.open_;
+    compile();
+    if (open_) {
+        start();
+    }
+    Q_EMIT openChanged();
+}
+
 void Search::openBar(bool replace) {
     replace_open_ = replace_open_ || replace;
     if (!std::exchange(open_, true)) {

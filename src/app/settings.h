@@ -25,6 +25,7 @@ class Settings : public QObject {
     Q_PROPERTY(ord::Indentation indentation READ indentation NOTIFY changed FINAL)
     Q_PROPERTY(double zoom READ zoom NOTIFY changed FINAL)
     Q_PROPERTY(double fontSize READ fontSize NOTIFY changed FINAL)
+    Q_PROPERTY(double sidebarWidth READ sidebarWidth WRITE setSidebarWidth NOTIFY changed FINAL)
     Q_PROPERTY(QString fontFamily READ fontFamily NOTIFY changed FINAL)
 
 public:
@@ -70,6 +71,16 @@ public:
     double fontSize() const { return font_size_ * zoom_; }
     QString fontFamily() const { return font_family_; }
 
+    static constexpr double narrowest_sidebar = 180;
+    static constexpr double default_sidebar = 230;
+    static constexpr double widest_sidebar = 400;
+    double sidebarWidth() const { return sidebar_width_; }
+    void setSidebarWidth(double width);
+    // The folders that were open in a sidebar open again.
+    bool reopenSubfolders() const { return reopen_subfolders_; }
+    void setReopenSubfolders(bool on);
+
+    // The files and folders that were used last. A folder has a '/' at its end.
     QStringList recentFiles() const { return recent_; }
     void addRecentFile(const QString& path);
 
@@ -92,6 +103,8 @@ private:
     double zoom_ = 1;
     double font_size_ = 14;
     QString font_family_ = QStringLiteral("monospace");
+    double sidebar_width_ = default_sidebar;
+    bool reopen_subfolders_ = true;
     QStringList recent_;
 };
 
