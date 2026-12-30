@@ -536,3 +536,23 @@ TEST_F(View, GoesToALine) {
     EXPECT_EQ(view->caret(), 0U);
     EXPECT_EQ(view->scrollY(), 0);
 }
+
+TEST_F(View, KnowsListsInMarkdown) {
+    ord::Document document;
+    document.create(Text(""));
+    document.setLanguage(*ord::language_by_id("markdown"));
+    view->setDocument(&document);
+    type(QStringLiteral("- a"));
+    key(Qt::Key_Return);
+    key(Qt::Key_Tab);
+    type(QStringLiteral("b"));
+    EXPECT_EQ(text(), "- a\n  - b");
+    key(Qt::Key_Home);
+    key(Qt::Key_Return);
+    EXPECT_EQ(text(), "- a\n  \n  - b");
+    view->setProperty("smartMarkdown", false);
+    key(Qt::Key_End);
+    key(Qt::Key_Return);
+    EXPECT_EQ(text(), "- a\n  \n  - b\n  ");
+    view->setDocument(nullptr);
+}

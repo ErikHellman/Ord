@@ -33,6 +33,8 @@ class EditorView : public QQuickItem {
     Q_PROPERTY(ord::Document* document READ document WRITE setDocument NOTIFY documentChanged FINAL)
     Q_PROPERTY(QFont font READ font WRITE setFont NOTIFY fontChanged FINAL)
     Q_PROPERTY(bool wrap READ wrap WRITE setWrap NOTIFY wrapChanged FINAL)
+    // Return, Tab, Backspace and paste know the lists, quotes and links of Markdown.
+    Q_PROPERTY(bool smartMarkdown MEMBER smart_markdown_ NOTIFY smartMarkdownChanged FINAL)
     Q_PROPERTY(
         bool lineNumbers READ lineNumbers WRITE setLineNumbers NOTIFY lineNumbersChanged FINAL)
     // The matches of this search are marked, and its current match is shown.
@@ -124,6 +126,7 @@ Q_SIGNALS:
     void fontChanged();
     void wrapChanged();
     void lineNumbersChanged();
+    void smartMarkdownChanged();
     void topInsetChanged();
     void bottomInsetChanged();
     void searchChanged();
@@ -207,6 +210,10 @@ private:
     void erase(bool forward, Unit unit);
     // Does what the plan says. A command is an undo step of its own.
     void apply(const EditPlan& plan, bool command);
+    bool smartMarkdown() const;
+    // Does it if there is a plan.
+    bool applied(const std::optional<EditPlan>& plan);
+    void newLine();
     void changeCase(CommandId command);
     void addCaret(bool below);
     void updateTabs();
@@ -246,6 +253,7 @@ private:
     QColor gutter_color_ = Qt::gray;
     bool wrap_ = false;
     bool line_numbers_ = false;
+    bool smart_markdown_ = true;
     QColor match_color_ = Qt::yellow;
     QColor match_border_color_ = Qt::black;
     double top_inset_ = 0;

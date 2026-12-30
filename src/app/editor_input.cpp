@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "editor_view.h"
 
+#include "core/markdown_edit.h"
 #include "core/utf8.h"
 
 #include <QClipboard>
@@ -355,7 +356,31 @@ void EditorView::run(CommandId command) {
     }
 }
 
+bool EditorView::smartMarkdown() const {
+    return smart_markdown_ && document_->language().id == "markdown";
+}
+
+bool EditorView::applied(const std::optional<EditPlan>& plan) {
+    if (plan) {
+        apply(*plan, false);
+    }
+    return plan.has_value();
+}
+
+void EditorView::newLine() {
+    const Indentation indentation = document_->indentation();
+    const Language& language = document_->language();
+    if (!smartMarkdown() ||
+        !applied(markdown::new_line(text(), selections(), indentation, language))) {
+        apply(new_line(text(), selections(), indentation, language), false);
+    }
+}
+
 void EditorView::erase(bool forward, Unit unit) {
+    if (!forward && unit == Unit::Character && smartMarkdown() &&
+        applied(markdown::remove_marker(text(), selections()))) {
+        return;
+    }
     for (Caret& caret : carets_) {
         if (caret.empty()) {
             caret.anchor = step(caret.caret, forward, unit);
@@ -394,6 +419,11 @@ void EditorView::paste(const QString& content) {
     QString plain = content;
     plain.replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(u'\r', u'\n');
     document_->sealUndoStep();
+    if (smartMarkdown() &&
+        applied(markdown::paste_link(text(), selections(), plain.trimmed().toStdString()))) {
+        document_->sealUndoStep();
+        return;
+    }
     const QStringList lines = plain.split(u'\n');
     if (carets_.size() == 1 || static_cast<std::size_t>(lines.size()) != carets_.size()) {
         replaceSelections(plain.toStdString());
@@ -500,14 +530,17 @@ void EditorView::keyPressEvent(QKeyEvent* event) {
             return;
         case Qt::Key_Return:
         case Qt::Key_Enter:
-            apply(new_line(text(), selections(), document_->indentation(), document_->language()),
-                  false);
+            newLine();
             return;
         case Qt::Key_Tab:
-            apply(indent(text(), selections(), document_->indentation()), false);
+            if (!smartMarkdown() || !applied(markdown::nest(text(), selections(), true))) {
+                apply(indent(text(), selections(), document_->indentation()), false);
+            }
             return;
         case Qt::Key_Backtab:
-            run(CommandId::ShiftLeft);
+            if (!smartMarkdown() || !applied(markdown::nest(text(), selections(), false))) {
+                run(CommandId::ShiftLeft);
+            }
             return;
         case Qt::Key_Escape:
             if (carets_.size() > 1 || multi_line_) {

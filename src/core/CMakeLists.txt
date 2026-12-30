@@ -12,6 +12,7 @@ add_library(ord_core STATIC
     indentation.cpp indentation.h
     language.cpp language.h
     lexer.cpp lexer.h
+    markdown_edit.cpp markdown_edit.h
     recovery.cpp recovery.h
     search.cpp search.h
     syntax.cpp syntax.h

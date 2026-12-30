@@ -20,6 +20,7 @@ class Settings : public QObject {
     QML_SINGLETON
     Q_PROPERTY(bool wrap READ wrap WRITE setWrap NOTIFY changed FINAL)
     Q_PROPERTY(bool lineNumbers READ lineNumbers WRITE setLineNumbers NOTIFY changed FINAL)
+    Q_PROPERTY(bool smartMarkdown READ smartMarkdown NOTIFY changed FINAL)
     Q_PROPERTY(ord::Indentation indentation READ indentation NOTIFY changed FINAL)
     Q_PROPERTY(double zoom READ zoom NOTIFY changed FINAL)
     Q_PROPERTY(double fontSize READ fontSize NOTIFY changed FINAL)
@@ -41,6 +42,8 @@ public:
     void setWrap(bool wrap);
     bool lineNumbers() const { return line_numbers_; }
     void setLineNumbers(bool shown);
+    bool smartMarkdown() const { return smart_markdown_; }
+    void setSmartMarkdown(bool on);
     // Of new texts, and of those that say nothing about it
     Indentation indentation() const { return indentation_; }
     void setIndentation(Indentation indentation);
@@ -73,6 +76,7 @@ private:
     QSettings file_;
     bool wrap_ = false;
     bool line_numbers_ = true;
+    bool smart_markdown_ = true;
     Indentation indentation_;
     QString theme_ = QStringLiteral("honey");
     Appearance appearance_ = Appearance::System;

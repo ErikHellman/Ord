@@ -14,6 +14,8 @@ namespace ord {
 class EditPlan {
 public:
     void add(std::size_t offset, std::size_t removed, std::string inserted);
+    // Adds a plan for a later part of the same text, with its selections.
+    void append(const EditPlan& later);
     bool empty() const { return parts_.empty(); }
     // The edits point into this plan.
     std::vector<Edit> edits() const;

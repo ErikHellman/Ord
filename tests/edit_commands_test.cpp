@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Ord authors
 // SPDX-License-Identifier: Apache-2.0
 #include "core/edit_commands.h"
+#include "core/markdown_edit.h"
 
 #include <gtest/gtest.h>
 
@@ -136,6 +137,96 @@ TEST(EditCommands, NewLinesKeepTheIndentation) {
     EXPECT_EQ(after("{|", enter("text")), "{\n|");
     EXPECT_EQ(after("a<<b>>c|", enter("text")), "a\n|c\n|");
     EXPECT_EQ(after("{|}\n{|}", enter("json")), "{\n    |\n}\n{\n    |\n}");
+}
+
+const Language& markdown_language() {
+    return *language_by_id("markdown");
+}
+
+std::string md_return(std::string_view marked) {
+    return after(marked, [](const Text& text, const Selections& selections) {
+        const auto plan = markdown::new_line(text, selections, {.width = 4}, markdown_language());
+        return plan ? *plan : new_line(text, selections, {.width = 4}, markdown_language());
+    });
+}
+std::string md_tab(std::string_view marked, bool deeper = true) {
+    return after(marked, [deeper](const Text& text, const Selections& selections) {
+        return markdown::nest(text, selections, deeper).value_or(EditPlan());
+    });
+}
+
+TEST(Markdown, ReturnStartsTheNextItem) {
+    EXPECT_EQ(md_return("- a|"), "- a\n- |");
+    EXPECT_EQ(md_return("  * a|"), "  * a\n  * |");
+    EXPECT_EQ(md_return("9. a|"), "9. a\n10. |");
+    EXPECT_EQ(md_return("1) a|"), "1) a\n2) |");
+    EXPECT_EQ(md_return("1. a\n1. b|"), "1. a\n1. b\n1. |");
+    EXPECT_EQ(md_return("1. a\n2. b|"), "1. a\n2. b\n3. |");
+    EXPECT_EQ(md_return("- [x] a|"), "- [x] a\n- [ ] |");
+    EXPECT_EQ(md_return("> a|"), "> a\n> |");
+    EXPECT_EQ(md_return("> - a|"), "> - a\n> - |");
+    EXPECT_EQ(md_return("- one| two"), "- one\n- |two");
+    EXPECT_EQ(md_return("- a|\n- b|"), "- a\n- |\n- b\n- |");
+}
+
+TEST(Markdown, ReturnIsUsualElsewhere) {
+    EXPECT_EQ(md_return("|- a"), "\n|- a");
+    EXPECT_EQ(md_return("a|"), "a\n|");
+    EXPECT_EQ(md_return("---|"), "---\n|");
+    EXPECT_EQ(md_return("-a|"), "-a\n|");
+    EXPECT_EQ(md_return("```\n- a|\n```"), "```\n- a\n|\n```");
+    EXPECT_EQ(md_return("```\n```\n- a|"), "```\n```\n- a\n- |");
+    EXPECT_EQ(md_return("a|\n- b|"), "a\n|\n- b\n- |");
+}
+
+TEST(Markdown, ReturnEndsAList) {
+    EXPECT_EQ(md_return("- a\n- |"), "- a\n|");
+    EXPECT_EQ(md_return("- a\n  - |"), "- a\n- |");
+    EXPECT_EQ(md_return("1. a\n   - b\n   - |"), "1. a\n   - b\n2. |");
+    EXPECT_EQ(md_return("> a\n> |"), "> a\n|");
+    EXPECT_EQ(md_return("> - a\n> - |"), "> - a\n> |");
+}
+
+TEST(Markdown, TabNestsAnEmptyItem) {
+    EXPECT_EQ(md_tab("- a\n- |"), "- a\n  - |");
+    EXPECT_EQ(md_tab("1. a\n2. |"), "1. a\n   1. |");
+    EXPECT_EQ(md_tab("1. a\n   1. b\n2. |"), "1. a\n   1. b\n   2. |");
+    EXPECT_EQ(md_tab("- |"), "- |");
+    EXPECT_EQ(md_tab("- a\n  - |"), "- a\n  - |");
+    EXPECT_EQ(md_tab("- a\n  - |", false), "- a\n- |");
+    EXPECT_EQ(md_tab("- |", false), "- |");
+    const Marked with_text = parse("- a\n- b|");
+    EXPECT_FALSE(markdown::nest(Text(with_text.text), with_text.selections, true));
+}
+
+TEST(Markdown, BackspaceRemovesTheMarker) {
+    const auto backspace = [](std::string_view marked) {
+        return after(marked, [](const Text& text, const Selections& selections) {
+            return markdown::remove_marker(text, selections).value_or(EditPlan());
+        });
+    };
+    EXPECT_EQ(backspace("- |a"), "|a");
+    EXPECT_EQ(backspace("  1. |a"), "  |a");
+    EXPECT_EQ(backspace("- [ ] |a"), "|a");
+    EXPECT_EQ(backspace("> |a"), "|a");
+    EXPECT_EQ(backspace("> - |a"), "> |a");
+    const Marked later = parse("- a|");
+    EXPECT_FALSE(markdown::remove_marker(Text(later.text), later.selections));
+    const Marked start = parse("|a");
+    EXPECT_FALSE(markdown::remove_marker(Text(start.text), start.selections));
+}
+
+TEST(Markdown, PastedAddressMakesALink) {
+    const auto paste = [](std::string_view marked, std::string_view pasted) {
+        return after(marked, [pasted](const Text& text, const Selections& selections) {
+            return markdown::paste_link(text, selections, pasted).value_or(EditPlan());
+        });
+    };
+    EXPECT_EQ(paste("a <<b>> c", "https://x.org"), "a [b](https://x.org)| c");
+    EXPECT_EQ(paste("<<https://a.org>>", "https://x.org"), "https://x.org|");
+    const Marked selected = parse("<<b>>");
+    EXPECT_FALSE(markdown::paste_link(Text(selected.text), selected.selections, "some text"));
+    EXPECT_FALSE(markdown::paste_link(Text("b"), {{.anchor = 0, .caret = 0}}, "https://x.org"));
 }
 
 } // namespace

@@ -145,6 +145,20 @@ void EditPlan::add(std::size_t offset, std::size_t removed, std::string inserted
     }
 }
 
+void EditPlan::append(const EditPlan& later) {
+    std::size_t added = 0;
+    std::size_t removed = 0;
+    for (const Part& part : parts_) {
+        added += part.inserted.size();
+        removed += part.removed;
+    }
+    parts_.insert(parts_.end(), later.parts_.begin(), later.parts_.end());
+    for (const Selection& selection : later.after) {
+        after.push_back({.anchor = selection.anchor + added - removed,
+                         .caret = selection.caret + added - removed});
+    }
+}
+
 std::vector<Edit> EditPlan::edits() const {
     std::vector<Edit> all;
     all.reserve(parts_.size());

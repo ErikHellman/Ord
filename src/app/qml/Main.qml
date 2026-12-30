@@ -136,6 +136,7 @@ Window {
                     font { family: Settings.fontFamily; pixelSize: Settings.fontSize }
                     wrap: Settings.wrap
                     lineNumbers: Settings.lineNumbers
+                    smartMarkdown: Settings.smartMarkdown
                     search: root.workspace.search
                     topInset: findBar.active ? findBar.height + 8 : 0
                     bottomInset: 44
