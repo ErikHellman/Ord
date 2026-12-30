@@ -150,7 +150,7 @@ int TableFilter::order() const {
     return table_->orderOf(column());
 }
 
-void TableFilter::sort(bool descending) {
+void TableFilter::sortBy(bool descending) {
     table_->setOrder(CsvOrder{.column = column_, .descending = descending});
     Q_EMIT changed();
 }

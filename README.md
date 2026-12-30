@@ -2,12 +2,13 @@
 
 Ord is a text editor for source code and text. It has tabs, saves files safely, keeps unsaved text
 and tabs for the next launch, and has find and replace, syntax colors, several carets, folders, Git,
-read-only view of very large files, and six themes. Previews follow. [docs/progress.md](docs/progress.md) lists what is there and what is not.
+read-only view of very large files, and six themes. It shows Markdown with diagrams, tables, SVG,
+pictures, calendars, mails, RTF and the bytes of all files. [docs/progress.md](docs/progress.md) lists what is there and what is not.
 
 ## Build
 
-You need GCC 16, CMake 4.2, Ninja, mold, ccache, Qt 6.12 (Base, Declarative, Wayland, with
-private headers), wayland-protocols and GoogleTest. The `asan` and `tsan` presets use Clang.
+You need GCC 16, CMake 4.2, Ninja, mold, ccache, Qt 6.12 (Base, Declarative, Wayland, Svg, with
+private headers), md4c, wayland-protocols and GoogleTest. The `asan` and `tsan` presets use Clang.
 
 ```sh
 cmake --preset release

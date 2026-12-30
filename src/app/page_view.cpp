@@ -572,7 +572,7 @@ QSGNode* PageView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) 
                     continue;
                 }
                 QSGNode* const parent =
-                    shape.scrolls || (!block.area.isEmpty() && !shape.radius && scrolls &&
+                    shape.scrolls || (!block.area.isEmpty() && shape.radius == 0 && scrolls &&
                                       block.area.contains(shape.rect))
                         ? &node->inner_shapes
                         : &node->shapes;
@@ -939,7 +939,7 @@ void PageView::hover(std::optional<QPointF> point) {
     }
     if (link != link_ || code_area != code_area_) {
         link_area_ = link != link_ ? link_area : link_area_;
-        link_ = link;
+        link_ = std::move(link);
         code_area_ = code_area;
         Q_EMIT hoverChanged();
     }
@@ -1058,7 +1058,9 @@ void PageView::mouseReleaseEvent(QMouseEvent* event) {
         return;
     }
     if (const auto index = std::exchange(pressed_task_, std::nullopt)) {
-        page_->tick(*layout_->block(*index).task);
+        if (const auto task = layout_->block(*index).task) {
+            page_->tick(*task);
+        }
         layout_->forgetBlock(*index);
         update();
     } else if (const auto link = std::exchange(pressed_link_, std::nullopt)) {

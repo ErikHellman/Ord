@@ -16,7 +16,9 @@ Window {
     width: 960
     height: 680
     readonly property bool sidebarShown: workspace.folder !== null && workspace.sidebarShown
-    minimumWidth: (sidebarShown ? 480 : 360) + (workspace.isSplit ? 230 : 0) + 2 * frame.margin
+    // A preview beside its text needs as much as a second side.
+    readonly property bool besides: workspace.document !== null && workspace.document.previewMode === Document.Beside
+    minimumWidth: (sidebarShown ? 480 : 360) + (workspace.isSplit ? 230 : 0) + (besides ? 230 : 0) + 2 * frame.margin
     minimumHeight: 220
     title: (workspace.document && workspace.document.modified ? "• " : "") + documentName + (workspace.folder ? " – " + workspace.folder.name : "") + " – Ord"
     color: frame.floating ? "transparent" : Theme.canvas
@@ -44,6 +46,12 @@ Window {
         else
             focusEditor();
     }
+    onBesidesChanged: if (besides) widen()
+    // A window that is too narrow for two sides becomes wider.
+    function widen(): void {
+        if (root.visibility === Window.Windowed)
+            root.width = Math.max(root.width, Math.min(root.minimumWidth, root.Screen.desktopAvailableWidth));
+    }
     function focusEditor(): void {
         activePane.takeFocus();
     }
@@ -60,9 +68,8 @@ Window {
                 root.focusEditor();
         }
         function onSplitChanged(): void {
-            // A window that is too narrow becomes wider.
-            if (root.workspace.isSplit && root.visibility === Window.Windowed)
-                root.width = Math.max(root.width, Math.min(root.minimumWidth, root.Screen.desktopAvailableWidth));
+            if (root.workspace.isSplit)
+                root.widen();
         }
         function onSidebarWanted(): void { sidebar.item?.focusRows() }
     }

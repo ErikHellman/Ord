@@ -92,7 +92,7 @@ public:
     const Page& page() const { return *page_; }
     std::size_t count() const { return page_->blocks.size(); }
     double width() const { return width_; }
-    const Block& block(std::size_t index);
+    const Block& block(std::size_t index) { return at(index).block; }
     double height(std::size_t index) const { return heights_[index]; }
     // The layout of this piece, which can be new
     QTextLayout& text(std::size_t block, std::size_t piece);
@@ -155,6 +155,7 @@ private:
     double width_;
     const std::set<std::int32_t>* ticked_;
     std::vector<double> heights_;
+    Made& at(std::size_t index); // makes it if it is not there
     std::vector<std::optional<Made>> blocks_;
     std::uint64_t newest_ = 0;
 };

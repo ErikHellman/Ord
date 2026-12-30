@@ -647,7 +647,7 @@ void TableView::hover(std::optional<QPointF> point) {
         }
     }
     if (text != hidden_text_ || area != hidden_area_) {
-        hidden_text_ = text;
+        hidden_text_ = std::move(text);
         hidden_area_ = area;
         Q_EMIT hoverChanged();
     }

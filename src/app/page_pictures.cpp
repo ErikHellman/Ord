@@ -99,13 +99,13 @@ void PagePictures::allow(bool all) {
 }
 
 QUrl PagePictures::resolve(const QString& source, const std::filesystem::path& folder) {
-    const QUrl url(source);
+    QUrl url(source);
     const QString scheme = url.scheme().toLower();
     if (scheme == "http"_L1 || scheme == "https"_L1 || scheme == "file"_L1) {
         return url;
     }
     if (source.startsWith("//"_L1)) { // as the page that it is from
-        return QUrl(u"https:"_s + source);
+        return {u"https:"_s + source};
     }
     // A letter with a colon is no scheme here.
     if (!scheme.isEmpty() || source.isEmpty() || source.startsWith(u'#') || folder.empty()) {

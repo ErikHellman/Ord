@@ -67,7 +67,7 @@ public:
     // Of the values that the search shows, also those that the list has no place for
     Q_INVOKABLE void setAll(bool shown);
     Q_INVOKABLE void clear();
-    Q_INVOKABLE void sort(bool descending);
+    Q_INVOKABLE void sortBy(bool descending);
     void load(); // the values of the rows that pass the other filters
 
 Q_SIGNALS:

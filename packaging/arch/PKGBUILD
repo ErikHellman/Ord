@@ -2,16 +2,18 @@
 # SPDX-License-Identifier: Apache-2.0
 # The source is an archive that tools/package makes from the repository.
 pkgname=ord
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 pkgdesc='A beautiful and fast text editor'
 arch=(x86_64)
 license=(Apache-2.0 MIT OFL-1.1)
-depends=(libgcc libstdc++ glibc fontconfig hicolor-icon-theme libglvnd pcre2 qt6-base qt6-declarative
-         tree-sitter wayland)
+depends=(libgcc libstdc++ glibc fontconfig hicolor-icon-theme libglvnd md4c pcre2 qt6-base
+         qt6-declarative qt6-svg tree-sitter wayland)
 makedepends=(cmake ninja wayland-protocols)
 checkdepends=(git gtest)
-optdepends=('git: changes, branch and blame'
+optdepends=('kimageformats: pictures in AVIF, HEIC, JPEG XL and other formats'
+            'qt6-imageformats: pictures in WebP and TIFF'
+            'git: changes, branch and blame'
             'xdg-desktop-portal: file dialogs, dark mode and other settings of the desktop')
 source=("$pkgname-$pkgver.tar.gz")
 sha256sums=(SKIP) # made on this computer

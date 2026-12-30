@@ -7,6 +7,7 @@
 #include <cerrno>
 #include <cstdint>
 #include <iconv.h>
+#include <limits>
 #include <memory>
 
 namespace ord {
@@ -42,7 +43,7 @@ public:
             const std::size_t done = iconv(handle_, &in, &left, &out, &room);
             const int error = errno;
             result.append(part.data(), part.size() - room);
-            if (done != static_cast<std::size_t>(-1)) {
+            if (done != std::numeric_limits<std::size_t>::max()) {
                 break;
             }
             if (error == E2BIG) {
@@ -130,7 +131,7 @@ std::string from_base64(std::string_view text) {
     std::uint32_t bits = 0;
     int count = 0;
     for (const char c : text) {
-        const int value = values.at(static_cast<unsigned char>(c));
+        const int value = int{values.at(static_cast<unsigned char>(c))};
         if (value < 0) {
             if (c == '=') {
                 bits = 0;

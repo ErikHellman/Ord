@@ -28,7 +28,8 @@ mkdir -p $own/lib $own/plugins $own/qml
 for plugin in platforms/libqwayland.so platforms/libqxcb.so platforms/libqoffscreen.so \
     platforminputcontexts platformthemes/libqxdgdesktopportal.so platformthemes/libqgtk3.so \
     wayland-shell-integration wayland-graphics-integration-client wayland-decoration-client \
-    xcbglintegrations egldeviceintegrations/none; do
+    imageformats/libqgif.so imageformats/libqico.so imageformats/libqjpeg.so \
+    imageformats/libqsvg.so tls/libqopensslbackend.so xcbglintegrations egldeviceintegrations/none; do
     [ -e "$qt/plugins/$plugin" ] || continue
     mkdir -p "$own/plugins/$(dirname "$plugin")"
     cp -r "$qt/plugins/$plugin" "$own/plugins/$plugin"
@@ -78,7 +79,7 @@ Version: $version
 Architecture: amd64
 Maintainer: The Ord authors <ord@localhost>
 Installed-Size: $size
-Depends: $depends, hicolor-icon-theme
+Depends: $depends, libssl3t64, ca-certificates, hicolor-icon-theme
 Recommends: git, xdg-desktop-portal
 Section: editors
 Priority: optional

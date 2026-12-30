@@ -237,7 +237,7 @@ private:
             return direction.has_value();
         }
         if (word == "class") {
-            const bool all = rest.ends_with("}") && rest.contains('{');
+            const bool all = rest.ends_with('}') && rest.contains('{');
             const std::size_t brace = rest.find('{');
             const auto made = class_of(rest.substr(0, brace));
             if (!made) {
@@ -245,7 +245,7 @@ private:
             }
             places_[static_cast<std::size_t>(*made)].parent = group_;
             if (brace != std::string_view::npos && !all) {
-                class_ = *made;
+                class_ = made;
                 if (const std::string_view first = trim(rest.substr(brace + 1)); !first.empty()) {
                     add_member(*made, first);
                 }
@@ -447,7 +447,7 @@ private:
         const std::size_t brace = text.find('{');
         const auto made = entity_of(text.substr(0, brace));
         if (made && brace != std::string_view::npos && !text.ends_with('}')) {
-            entity_ = *made;
+            entity_ = made;
         }
         return made.has_value();
     }

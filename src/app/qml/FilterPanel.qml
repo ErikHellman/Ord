@@ -75,8 +75,8 @@ FocusScope {
             width: parent.width - 20
             spacing: 6
 
-            Order { text: qsTr("Sort A to Z"); on: panel.filter.order > 0; onClicked: panel.filter.sort(false) }
-            Order { text: qsTr("Sort Z to A"); on: panel.filter.order < 0; onClicked: panel.filter.sort(true) }
+            Order { text: qsTr("Sort A to Z"); on: panel.filter.order > 0; onClicked: panel.filter.sortBy(false) }
+            Order { text: qsTr("Sort Z to A"); on: panel.filter.order < 0; onClicked: panel.filter.sortBy(true) }
             Rectangle { width: parent.width; height: 1; color: Theme.line }
 
             Rectangle {

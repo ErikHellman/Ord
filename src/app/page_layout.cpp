@@ -148,7 +148,7 @@ double PageLayout::estimate(std::size_t index) const {
            (block.tight ? 5 : 14);
 }
 
-const PageLayout::Block& PageLayout::block(std::size_t index) {
+PageLayout::Made& PageLayout::at(std::size_t index) {
     std::optional<Made>& made = blocks_[index];
     if (!made) {
         const PageBlock& block = page_->blocks[index];
@@ -158,12 +158,11 @@ const PageLayout::Block& PageLayout::block(std::size_t index) {
         made->block.id = ++newest_;
         heights_[index] = made->block.height;
     }
-    return made->block;
+    return *made;
 }
 
 QTextLayout& PageLayout::text(std::size_t block, std::size_t piece) {
-    this->block(block);
-    Made& made = *blocks_[block];
+    Made& made = at(block);
     Piece& wanted = made.block.pieces[piece];
     if (wanted.layout == nullptr) { // a line of code
         now_ = &look(page_->blocks[block]);
@@ -174,8 +173,7 @@ QTextLayout& PageLayout::text(std::size_t block, std::size_t piece) {
 }
 
 const PageStyle* PageLayout::style(std::size_t block, std::size_t piece, qsizetype offset) {
-    this->block(block);
-    for (const Run& run : blocks_[block]->sources[piece].runs) {
+    for (const Run& run : at(block).sources[piece].runs) {
         if (offset >= run.begin && offset < run.end) {
             return run.style;
         }

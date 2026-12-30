@@ -73,20 +73,19 @@ protected:
     void inBackground(Work work, Then then) {
         const std::uint64_t mine = ++*newest_;
         worker_.run([self = QPointer<Preview>(this), newest = newest_, mine, work = std::move(work),
-                     then = std::move(then)]() mutable {
+                     then = std::move(then)] mutable {
             const std::function<bool()> stopped = [newest, mine] { return *newest != mine; };
             if (stopped()) {
                 return;
             }
             auto result =
                 std::make_shared<std::invoke_result_t<Work, std::function<bool()>>>(work(stopped));
-            QMetaObject::invokeMethod(
-                QCoreApplication::instance(),
-                [self, newest, mine, result, then = std::move(then)]() mutable {
-                    if (self != nullptr && *newest == mine) {
-                        then(std::move(*result));
-                    }
-                });
+            QMetaObject::invokeMethod(QCoreApplication::instance(),
+                                      [self, newest, mine, result, then = std::move(then)] mutable {
+                                          if (self != nullptr && *newest == mine) {
+                                              then(std::move(*result));
+                                          }
+                                      });
         });
     }
 

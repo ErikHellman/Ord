@@ -9,6 +9,7 @@
 #include <cmath>
 #include <format>
 #include <map>
+#include <memory>
 #include <numbers>
 #include <ranges>
 #include <utility>
@@ -41,9 +42,10 @@ std::optional<Seconds> read_date(std::string_view text, std::string_view format)
     int minute = 0;
     int second = 0;
     const auto take_number = [&text](std::size_t most, auto& value) {
-        const std::size_t size = std::min(most, text.size());
-        const auto [end, error] = std::from_chars(text.data(), text.data() + size, value);
-        text.remove_prefix(static_cast<std::size_t>(end - text.data()));
+        const std::string_view part = text.substr(0, most);
+        const char* const begin = std::to_address(part.begin());
+        const auto [end, error] = std::from_chars(begin, std::to_address(part.end()), value);
+        text.remove_prefix(static_cast<std::size_t>(end - begin));
         return error == std::errc();
     };
     if (format == "X" || format == "x") {
@@ -380,8 +382,9 @@ private:
         // Weeks begin on a Monday, and 1970 on a Thursday.
         const double first =
             step == 7 * day_seconds || step == 14 * day_seconds ? 4 * day_seconds : 0;
-        for (double time = first + (std::ceil((begin - first) / step) * step); time <= end;
-             time += step) {
+        const double from = first + (std::ceil((begin - first) / step) * step);
+        for (int i = 0; from + (i * step) <= end; ++i) {
+            const double time = from + (i * step);
             const Seconds at{std::chrono::seconds(static_cast<long long>(time))};
             const std::string text =
                 step < day_seconds ? std::format("{:%H:%M}", at) : std::format("{:%F}", at);

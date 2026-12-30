@@ -327,6 +327,7 @@ std::string rule_words(const Rule& rule, const DayWords& words) {
         rule.interval == 1 ? "Every " + rule.unit : "Every " + amount(rule.interval, rule.unit);
     if (rule.position != 0 && !rule.days.empty()) {
         std::vector<std::string> names;
+        names.reserve(all_days.size());
         for (const unsigned day : all_days) {
             names.emplace_back(day_names.at(day));
         }
@@ -338,6 +339,7 @@ std::string rule_words(const Rule& rule, const DayWords& words) {
         text = "Every weekday";
     } else if (!rule.days.empty()) {
         std::vector<std::string> names;
+        names.reserve(rule.days.size());
         for (const RuleDay& day : rule.days) {
             names.push_back((day.which == 0 ? "" : "the " + position_name(day.which) + " ") +
                             std::string(day_names.at(day.day)));
@@ -346,6 +348,7 @@ std::string rule_words(const Rule& rule, const DayWords& words) {
     }
     if (!rule.month_days.empty()) {
         std::vector<std::string> names;
+        names.reserve(rule.month_days.size());
         for (const int day : rule.month_days) {
             names.push_back(day > 0 ? "day " + std::to_string(day)
                                     : "the " + position_name(day) + " day");

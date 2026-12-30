@@ -2,5 +2,6 @@
 # SPDX-License-Identifier: Apache-2.0
 FROM docker.io/library/archlinux:latest
 RUN pacman -Syu --noconfirm --needed base-devel cmake ninja mold gtest git wayland-protocols \
-        pcre2 tree-sitter qt6-base qt6-declarative qt6-wayland fontconfig libglvnd wayland dbus \
+        pcre2 tree-sitter md4c qt6-base qt6-declarative qt6-svg qt6-imageformats \
+        qt6-wayland fontconfig libglvnd wayland dbus \
     && pacman -Scc --noconfirm && useradd -m builder

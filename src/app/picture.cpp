@@ -86,7 +86,7 @@ public:
             opened_ = true;
             return first();
         }
-        return png_ ? nextOfPng() : nextOfReader();
+        return png_ ? nextOfPng(*png_) : nextOfReader();
     }
     QSize size() const { return size_; }
 
@@ -111,7 +111,7 @@ private:
                 size_ = QSize(static_cast<int>(png_->width), static_cast<int>(png_->height));
                 canvas_ = QImage(size_, QImage::Format_ARGB32_Premultiplied);
                 canvas_.fill(Qt::transparent);
-                if (auto frame = nextOfPng(); frame && !frame->image.isNull()) {
+                if (auto frame = nextOfPng(*png_); frame && !frame->image.isNull()) {
                     return frame;
                 }
             }
@@ -162,17 +162,17 @@ private:
         return finish(image, animated_ ? delay_of(reader_->nextImageDelay()) : -1);
     }
 
-    std::optional<Frame> nextOfPng() {
-        if (at_ == png_->frames.size()) {
+    std::optional<Frame> nextOfPng(const AnimatedPng& png) {
+        if (at_ == png.frames.size()) {
             at_ = 0;
             ++played_;
-            if ((png_->plays != 0 && std::cmp_greater_equal(played_, png_->plays)) ||
-                png_->frames.size() == 1) {
+            if ((png.plays != 0 && std::cmp_greater_equal(played_, png.plays)) ||
+                png.frames.size() == 1) {
                 return {};
             }
             canvas_.fill(Qt::transparent);
         }
-        const AnimatedPng::Frame& frame = png_->frames[at_++];
+        const AnimatedPng::Frame& frame = png.frames[at_++];
         const QImage part = QImage::fromData(
             QByteArrayView(frame.png.data(), static_cast<qsizetype>(frame.png.size())), "png");
         if (part.isNull()) {
@@ -476,7 +476,7 @@ public:
                 node->setSourceRect(part.translated(-with_edge.topLeft()));
                 node->setMipmapFiltering(still ? QSGTexture::Linear : QSGTexture::None);
                 appendChildNode(node);
-                tiles_.push_back({node, part});
+                tiles_.emplace_back(node, part);
             }
         }
     }
@@ -637,7 +637,9 @@ void PictureView::mousePressEvent(QMouseEvent* event) {
 
 void PictureView::mouseMoveEvent(QMouseEvent* event) {
     if (drag_) {
-        moveBy(event->position() - *std::exchange(drag_, event->position()));
+        const QPointF from = *drag_;
+        drag_ = event->position();
+        moveBy(*drag_ - from);
     }
 }
 

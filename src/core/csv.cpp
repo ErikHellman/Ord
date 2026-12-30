@@ -65,7 +65,10 @@ std::strong_ordering compare(const Key& a, const Key& b, bool descending) {
     const auto up = a.kind != b.kind              ? a.kind <=> b.kind
                     : a.kind == Key::Kind::Number ? std::strong_order(a.number, b.number)
                                                   : a.text <=> b.text;
-    return descending ? 0 <=> up : up;
+    if (descending && std::is_neq(up)) {
+        return std::is_lt(up) ? std::strong_ordering::greater : std::strong_ordering::less;
+    }
+    return up;
 }
 
 class Test {
@@ -222,7 +225,7 @@ std::optional<double> parse_number(std::string_view text, char decimal) {
     }
     if (at < text.size()) { // an exponent
         plain += text.substr(at);
-        if (const std::size_t plus = plain.find("+", 1); plus != std::string::npos) {
+        if (const std::size_t plus = plain.find('+', 1); plus != std::string::npos) {
             plain.erase(plus, 1);
         }
     }
@@ -466,7 +469,7 @@ std::vector<std::uint32_t> csv_rows(const CsvTable& table,
             key_of(table.cell(row, order->column), table.decimal(order->column), fold), row);
     }
     std::ranges::stable_sort(keys, [&](const auto& a, const auto& b) {
-        return compare(a.first, b.first, order->descending) < 0;
+        return std::is_lt(compare(a.first, b.first, order->descending));
     });
     std::ranges::transform(keys, rows.begin(), [](const auto& key) { return key.second; });
     return rows;
@@ -496,7 +499,7 @@ std::vector<CsvValue> csv_values(const CsvTable& table, std::size_t column,
     }
     std::ranges::sort(sorted, [](const auto& a, const auto& b) {
         const auto order = compare(a.first, b.first, false);
-        return order != 0 ? order < 0 : a.second.value < b.second.value;
+        return std::is_neq(order) ? std::is_lt(order) : a.second.value < b.second.value;
     });
     std::vector<CsvValue> values;
     values.reserve(sorted.size());

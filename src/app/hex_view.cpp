@@ -168,7 +168,8 @@ void HexView::layOut() {
 
 // "00000010  FF D8 FF E0 00 10 4A 46  49 46 00 01 …  ÿØ..", with a gap after each 8 bytes
 double HexView::hexX(int index) const {
-    return left_margin + ((digits_ + 2 + (index * 3) + (index / 8)) * character_);
+    const int gaps = index / 8;
+    return left_margin + ((digits_ + 2 + (index * 3) + gaps) * character_);
 }
 
 double HexView::textX(int index) const {
@@ -178,7 +179,8 @@ double HexView::textX(int index) const {
 QPointF HexView::pointOf(std::uint64_t offset, Column column) const {
     const auto in_row = static_cast<std::uint64_t>(in_row_);
     const int index = static_cast<int>(offset % in_row);
-    const double row = static_cast<double>(offset / in_row) - static_cast<double>(top_);
+    const std::uint64_t line = offset / in_row;
+    const double row = static_cast<double>(line) - static_cast<double>(top_);
     const double x =
         column == Column::Hex ? hexX(index) + character_ : textX(index) + (character_ / 2);
     return {x, ((row + 0.5) * row_height_) - hidden_};
@@ -312,7 +314,8 @@ QSGNode* HexView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {
     for (std::size_t at = 0; at < all.size(); at += in_row) {
         const std::string bytes = all.substr(at, in_row);
         const std::uint64_t begin = (top_ * in_row) + at;
-        const double y = (static_cast<double>(at / in_row) * row_height_) - scroll;
+        const std::size_t row = at / in_row;
+        const double y = (static_cast<double>(row) * row_height_) - scroll;
 
         RowNode& node = root->rows[begin];
         node.visible = true;

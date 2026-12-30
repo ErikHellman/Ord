@@ -21,6 +21,11 @@ grep -q 'wl_surface.*attach(wl_buffer' /tmp/ord.log || fail 'Ord showed nothing'
 (cd /work/pictures && weston-screenshooter) || echo 'No picture'
 ord second.txt || fail 'The running Ord did not take a file'
 sleep 0.5
+printf '{\\rtf1\\ansi{\\colortbl;\\red200\\green60\\blue20;}\\fs40\\b A preview\\par\\fs24\\b0 with {\\cf1 a color}.\\par}' >page.rtf
+ord page.rtf || fail 'The running Ord did not take an RTF text'
+sleep 1
+(cd /work/pictures && weston-screenshooter) || echo 'No second picture'
+[ "$(find /usr/lib* -name libqsvg.so -path '*imageformats*' | head -1)" ] || fail 'No reader for SVG'
 kill $first
 wait $first || fail 'Ord did not end well'
 grep -q second.txt "$HOME/.local/state/ord/session" || fail 'The tabs were not kept'
