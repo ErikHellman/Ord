@@ -11,6 +11,7 @@ add_library(ord_core STATIC
     edit_commands.cpp edit_commands.h
     encoding.cpp encoding.h
     file.cpp file.h
+    folder.cpp folder.h
     indentation.cpp indentation.h
     language.cpp language.h
     lexer.cpp lexer.h
