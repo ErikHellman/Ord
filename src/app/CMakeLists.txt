@@ -31,7 +31,7 @@ qt_add_qml_module(ord
     URI Ord
     NO_PLUGIN
     QML_FILES qml/Field.qml qml/FindBar.qml qml/BranchLabel.qml qml/BlameCard.qml qml/ChangePeek.qml qml/IconButton.qml qml/HexPage.qml qml/KeyCap.qml qml/LargeFilePage.qml qml/Main.qml
-        qml/Pane.qml qml/ProblemBar.qml qml/PickerPanel.qml qml/RemotePanel.qml qml/PicturePage.qml qml/DrawingPage.qml qml/PageBar.qml qml/ArchivePage.qml qml/PanelNotice.qml qml/PdfPage.qml qml/PlayBar.qml qml/MediaPage.qml qml/MediaPlayerView.qml qml/MidiPage.qml qml/CertificatePage.qml qml/FactsTable.qml qml/FontPage.qml qml/ProgramPage.qml qml/RowList.qml qml/PreviewSwitch.qml qml/TablePage.qml qml/ReaderPage.qml qml/TableHeader.qml qml/FilterPanel.qml qml/PopupMenu.qml qml/QuestionSheet.qml qml/SaveButton.qml
+        qml/Pane.qml qml/ProblemBar.qml qml/PickerPanel.qml qml/RemotePanel.qml qml/PicturePage.qml qml/DrawingPage.qml qml/PageBar.qml qml/AnnotateBar.qml qml/NoteCard.qml qml/ArchivePage.qml qml/PanelNotice.qml qml/PdfPage.qml qml/PlayBar.qml qml/MediaPage.qml qml/MediaPlayerView.qml qml/MidiPage.qml qml/CertificatePage.qml qml/FactsTable.qml qml/FontPage.qml qml/ProgramPage.qml qml/RowList.qml qml/PreviewSwitch.qml qml/TablePage.qml qml/ReaderPage.qml qml/TableHeader.qml qml/FilterPanel.qml qml/PopupMenu.qml qml/QuestionSheet.qml qml/SaveButton.qml
         qml/PushButton.qml qml/Segments.qml qml/SettingRow.qml qml/SettingsGeneral.qml qml/SettingsShortcuts.qml qml/SettingsWindow.qml qml/DefaultApps.qml qml/SwitchButton.qml qml/ThemePicker.qml
         qml/ScrollMark.qml qml/ScrollThumb.qml qml/Shadow.qml qml/Speaker.qml qml/Sidebar.qml qml/NameField.qml qml/SplitGrip.qml qml/StartHint.qml qml/StatusBar.qml qml/StatusItem.qml
         qml/TabStrip.qml qml/Tip.qml qml/WindowButton.qml

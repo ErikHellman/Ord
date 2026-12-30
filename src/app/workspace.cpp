@@ -983,6 +983,63 @@ void Workspace::saveAs(Document* document, const Saved& then) {
         });
 }
 
+void Workspace::annotateCopy() {
+    const Document* const document = this->document();
+    if (marksOf(document) == nullptr) {
+        return;
+    }
+    const std::filesystem::path from = document->file();
+    const QString name = tr("%1 (copy).pdf").arg(QString::fromStdString(from.stem().string()));
+    const auto save_to = [self = QPointer(this), from](const QString& path) {
+        const auto bytes = load_bytes(from);
+        const auto copy = bytes ? PdfAnnotations::unsigned_copy(std::make_shared<const std::string>(
+                                      bytes->substr(0, bytes->size())))
+                                : std::nullopt;
+        const std::filesystem::path to = to_path(path);
+        const bool done =
+            copy && to != from &&
+            save_content(to, [&](const PutBytes& put) -> std::expected<void, SaveError> {
+                put(*copy);
+                return {};
+            });
+        if (self == nullptr) {
+            return;
+        }
+        if (!done) {
+            self->tell(tr("The copy could not be made"),
+                       tr("Choose another name or another folder."));
+            return;
+        }
+        self->openFile(to);
+        if (PdfMarks* const marks = marksOf(self->document())) {
+            marks->setOpen(true);
+        }
+    };
+    services_.chooser.save(
+        window_, folderOf(document), name,
+        [self = QPointer(this), save_to, folder = folderOf(document),
+         name](FileChooser::Answer answer, const QStringList& paths) {
+            if (self == nullptr || answer == FileChooser::Answer::Cancelled) {
+                return;
+            }
+            if (answer == FileChooser::Answer::Chosen) {
+                save_to(paths.first());
+                return;
+            }
+            self->ask({.title = tr("Annotate a copy"),
+                       .text = tr("This desktop has no file dialog for Ord. A file with this name "
+                                  "is replaced."),
+                       .buttons = {tr("Save"), tr("Cancel")},
+                       .input = true,
+                       .value = folder + u'/' + name,
+                       .then = [save_to](int button, const QString& input) {
+                           if (button == 0 && !input.isEmpty()) {
+                               save_to(input);
+                           }
+                       }});
+        });
+}
+
 // Calls `then` after the save that `start` begins, or that runs already.
 void Workspace::write(Document* document, const Saved& then, const std::function<void()>& start) {
     auto* once = new QObject(document);

@@ -51,7 +51,7 @@ class PdfMarks : public QObject {
     Q_PROPERTY(QVariantList cardReplies READ cardReplies NOTIFY changed FINAL)
     Q_PROPERTY(QString cardReason READ cardReason NOTIFY changed FINAL)
     // The text box in which the user types
-    Q_PROPERTY(bool typing READ isTyping NOTIFY changed FINAL)
+    Q_PROPERTY(bool typing READ isTyping NOTIFY typingChanged FINAL)
     Q_PROPERTY(QColor typingColor READ typingColor NOTIFY changed FINAL)
     Q_PROPERTY(QFont typingFont READ typingFont NOTIFY changed FINAL)
 
@@ -64,7 +64,7 @@ public:
     static constexpr std::size_t small_file = std::size_t{16} * 1024 * 1024;
     static constexpr std::size_t most_to_recover = std::size_t{50} * 1024 * 1024;
 
-    explicit PdfMarks(QObject* parent) : QObject(parent) {}
+    explicit PdfMarks(QObject* parent = nullptr);
 
     // Reads the annotations in the background. Those before are gone. `recovered` is the content
     // of a copy from before a crash.
@@ -171,7 +171,8 @@ public:
     std::uint64_t edit() const { return edit_; }
 
 Q_SIGNALS:
-    void changed();                                 // anything of the above
+    void changed(); // anything of the above
+    void typingChanged();
     void edited();                                  // the pages have to show again
     void markWanted(ord::PdfAnnotation::Kind kind); // of the selected text
     // The box stays on the screen until the page shows it.
@@ -214,6 +215,7 @@ private:
     std::uint32_t selected_ = 0;
     std::uint32_t card_ = 0;
     std::uint32_t typing_ = 0;
+    std::uint32_t last_typing_ = 0;          // that typingChanged() has told
     bool writes_ = false;                    // a step is open for the card or the text box
     std::optional<std::string> text_before_; // nothing if this step made the annotation
     bool drags_ = false;

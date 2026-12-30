@@ -76,6 +76,9 @@ void Settings::load() {
     typing_animations_ = file_.value("typing-animations"_L1, typing_animations_).toBool();
     sidebar_width_ = std::clamp(file_.value("sidebar-width"_L1, sidebar_width_).toDouble(),
                                 narrowest_sidebar, widest_sidebar);
+    mark_color_ = file_.value("mark-color"_L1, mark_color_).toInt();
+    mark_text_size_ = file_.value("mark-text-size"_L1, mark_text_size_).toDouble();
+    pen_width_ = file_.value("pen-width"_L1, pen_width_).toDouble();
     reopen_subfolders_ = file_.value("reopen-subfolders"_L1, reopen_subfolders_).toBool();
     const QString reopen = file_.value("reopen-at-launch"_L1).toString();
     reopen_ = reopen == "last"_L1      ? Reopen::LastFile
@@ -203,6 +206,21 @@ void Settings::setZoom(double zoom) {
     if (zoom != zoom_) {
         zoom_ = zoom;
         store(u"zoom"_s, zoom);
+    }
+}
+
+void Settings::rememberMark(int color, double text_size, double pen_width) {
+    if (color != mark_color_) {
+        mark_color_ = color;
+        store(u"mark-color"_s, color);
+    }
+    if (text_size != mark_text_size_) {
+        mark_text_size_ = text_size;
+        store(u"mark-text-size"_s, text_size);
+    }
+    if (pen_width != pen_width_) {
+        pen_width_ = pen_width;
+        store(u"pen-width"_s, pen_width);
     }
 }
 

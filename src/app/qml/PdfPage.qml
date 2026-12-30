@@ -11,9 +11,29 @@ FocusScope {
     required property Document document
     required property PdfViewer file
 
+    readonly property PdfMarks marks: file.marks
+
+    Component.onCompleted: marks?.useLast(Settings.markColor, Settings.markTextSize, Settings.penWidth)
+    Connections {
+        target: page.marks
+        function onLastChanged(color: int, size: real, width: real): void { Settings.rememberMark(color, size, width); }
+        function onFocusWanted(): void { view.forceActiveFocus(); }
+        function onTypingChanged(): void {
+            if (page.marks.typing) {
+                box.text = page.marks.typedText();
+                box.cursorPosition = box.length;
+                box.forceActiveFocus();
+            }
+        }
+    }
+
     function takeFocus(): void {
         if (lock.item)
             lock.item.takeFocus();
+        else if (page.marks && page.marks.typing)
+            box.forceActiveFocus();
+        else if (card.item)
+            card.item.takeFocus();
         else
             view.forceActiveFocus();
     }
@@ -29,13 +49,59 @@ FocusScope {
         selectionColor: Qt.rgba(0.25, 0.5, 1, 0.3)
         matchColor: Qt.rgba(1, 0.8, 0.1, 0.35)
         currentMatchColor: Qt.rgba(1, 0.5, 0, 0.5)
+        focusColor: Theme.focus
+        onMenuWanted: at => {
+            clicked.x = at.x;
+            clicked.y = at.y;
+            page.pane.menuWanted("edit", clicked);
+        }
+        Item { id: clicked; height: 20 }
         visible: page.file.ready
         opacity: page.file.ready ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.quick } }
         onScrolledByUser: bar.rest()
         onLinkOpened: target => page.pane.workspace.followLink(target)
         onCopyRefused: refusal.show()
+        Keys.priority: Keys.AfterItem // Escape first leaves the annotations
         Keys.onEscapePressed: page.file.find.close()
+        TextEdit { // Lies exactly over the place of the text box, in tenths of a point.
+            id: box
+            visible: page.marks !== null && (page.marks.typing || view.typedShows)
+            enabled: page.marks !== null && page.marks.typing
+            readonly property real unit: view.pointScale / 10
+            x: view.writingArea.x + 30 * unit
+            y: view.writingArea.y + 30 * unit
+            width: view.writingArea.width / unit - 60
+            transformOrigin: Item.TopLeft
+            scale: unit
+            wrapMode: TextEdit.Wrap
+            textFormat: TextEdit.PlainText
+            renderType: TextEdit.CurveRendering
+            font: page.marks ? page.marks.typingFont : Qt.font({})
+            Binding on color { when: page.marks !== null && page.marks.typing; value: page.marks ? page.marks.typingColor : "black"; restoreMode: Binding.RestoreNone }
+            selectionColor: Qt.rgba(0.25, 0.5, 1, 0.3)
+            selectedTextColor: color
+            selectByMouse: true
+            onTextChanged: if (enabled) page.marks.type(text)
+            Keys.onEscapePressed: page.marks.endTyping()
+            cursorDelegate: Rectangle {
+                id: caret
+                visible: box.activeFocus
+                width: 2 / box.unit
+                color: Theme.focus
+                SequentialAnimation on opacity {
+                    running: box.activeFocus && Application.styleHints.cursorFlashTime > 0
+                    loops: Animation.Infinite
+                    PropertyAction { value: 1 }
+                    PauseAnimation { duration: Application.styleHints.cursorFlashTime / 2 }
+                    PropertyAction { value: 0 }
+                    PauseAnimation { duration: Application.styleHints.cursorFlashTime / 2 }
+                }
+            }
+            Accessible.role: Accessible.EditableText
+            Accessible.name: qsTr("Text box")
+        }
+        Speaker { text: page.marks && !page.marks.cardOpen && !page.marks.typing ? page.marks.selectedName : "" }
         Item {
             x: view.linkArea.x
             y: view.linkArea.y
@@ -66,6 +132,29 @@ FocusScope {
             search: page.file.find
         })
         onLoaded: item.closed.connect(() => page.takeFocus())
+    }
+    Loader {
+        id: annotateBar
+        anchors { top: parent.top; topMargin: findBar.active ? findBar.height + 20 : 12; horizontalCenter: parent.horizontalCenter }
+        active: page.marks !== null && page.marks.open && page.file.ready
+        Component.onCompleted: setSource("AnnotateBar.qml", {
+            most: Qt.binding(() => page.width - 24),
+            marks: page.marks
+        })
+        onLoaded: {
+            item.closed.connect(() => { page.marks.open = false; page.takeFocus(); });
+            item.copyWanted.connect(() => page.pane.workspace.annotateCopy());
+        }
+    }
+    Loader {
+        id: card
+        active: page.marks !== null && page.marks.cardOpen
+        Component.onCompleted: setSource("NoteCard.qml", {
+            marks: page.marks,
+            place: Qt.binding(() => view.mapToItem(page, view.writingArea)),
+            room: Qt.binding(() => Qt.size(page.width, page.height - 44))
+        })
+        onLoaded: item.takeFocus()
     }
     ScrollMark {
         anchors { right: parent.right; rightMargin: 3; top: parent.top; topMargin: 18; bottom: parent.bottom; bottomMargin: 18 }
@@ -191,6 +280,12 @@ FocusScope {
             roomFor: widest.width
             onClicked: { page.pane.side.activate(); page.pane.workspace.goToLine(); }
             TextMetrics { id: widest; font { family: Theme.font; pixelSize: 12; weight: Font.DemiBold } text: qsTr("Page %1 of %2").arg(page.file.pages).arg(page.file.pages) }
+        }
+        StatusItem {
+            visible: page.marks !== null && page.marks.count > 0
+            text: !page.marks ? "" : page.marks.count === 1 ? qsTr("1 annotation") : qsTr("%1 annotations").arg(page.marks.count)
+            name: qsTr("Annotation bar")
+            onClicked: page.marks.open = !page.marks.open
         }
         StatusItem { visible: page.width > 420; text: page.file.size; name: qsTr("Size") }
         StatusItem { text: view.zoomText; name: qsTr("As wide as the window"); onClicked: view.fit() }

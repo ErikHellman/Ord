@@ -88,6 +88,14 @@ PdfMarks::Read PdfMarks::readFile(const std::filesystem::path& file, const std::
     return result;
 }
 
+PdfMarks::PdfMarks(QObject* parent) : QObject(parent) {
+    connect(this, &PdfMarks::changed, this, [this] {
+        if (std::exchange(last_typing_, typing_) != typing_) {
+            Q_EMIT typingChanged();
+        }
+    });
+}
+
 void PdfMarks::forget() {
     background_.stop();
     file_.reset();

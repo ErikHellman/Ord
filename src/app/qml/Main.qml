@@ -191,6 +191,18 @@ Window {
                         onLoaded: item.clicked.connect(() => root.workspace.runCommand("git-blame"))
                     }
                     Loader {
+                        id: annotate
+                        readonly property PdfViewer pdf: root.workspace.document ? root.workspace.document.viewer as PdfViewer : null
+                        readonly property PdfMarks marks: pdf && pdf.ready ? pdf.marks : null
+                        active: root.shown && marks !== null
+                        visible: active
+                        Component.onCompleted: setSource("IconButton.qml", {
+                            icon: "pen", label: qsTr("Annotation bar"), width: 30, height: 30,
+                            on: Qt.binding(() => annotate.marks !== null && annotate.marks.open)
+                        })
+                        onLoaded: item.clicked.connect(() => root.workspace.runCommand("annotation-bar"))
+                    }
+                    Loader {
                         readonly property Document document: root.workspace.document
                         active: root.shown && document !== null && document.previewName !== ""
                         visible: active

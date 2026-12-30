@@ -51,6 +51,10 @@ class Settings : public QObject {
     Q_PROPERTY(double zoom READ zoom WRITE setZoom NOTIFY changed FINAL)
     Q_PROPERTY(double fontSize READ fontSize NOTIFY changed FINAL)
     Q_PROPERTY(double sidebarWidth READ sidebarWidth WRITE setSidebarWidth NOTIFY changed FINAL)
+    // Those of the last annotation in a PDF
+    Q_PROPERTY(int markColor READ markColor NOTIFY changed FINAL)
+    Q_PROPERTY(double markTextSize READ markTextSize NOTIFY changed FINAL)
+    Q_PROPERTY(double penWidth READ penWidth NOTIFY changed FINAL)
     Q_PROPERTY(QString fontFamily READ fontFamily WRITE setFontFamily NOTIFY changed FINAL)
 
 public:
@@ -133,6 +137,10 @@ public:
     static constexpr double default_sidebar = 230;
     static constexpr double widest_sidebar = 400;
     double sidebarWidth() const { return sidebar_width_; }
+    int markColor() const { return mark_color_; }
+    double markTextSize() const { return mark_text_size_; }
+    double penWidth() const { return pen_width_; }
+    Q_INVOKABLE void rememberMark(int color, double text_size, double pen_width);
     void setSidebarWidth(double width);
     // The folders that were open in a sidebar open again.
     bool reopenSubfolders() const { return reopen_subfolders_; }
@@ -174,6 +182,9 @@ private:
     double font_size_ = 14;
     QString font_family_ = QStringLiteral("monospace");
     double sidebar_width_ = default_sidebar;
+    int mark_color_ = 0;
+    double mark_text_size_ = 14;
+    double pen_width_ = 3;
     bool reopen_subfolders_ = true;
     bool system_title_bar_ = false;
     Keymap keymap_;

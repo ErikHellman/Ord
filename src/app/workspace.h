@@ -195,6 +195,8 @@ public:
     Q_INVOKABLE void close(int index);
     // True if the window can close now. If not, it asks, and may emit closeWindow() later.
     Q_INVOKABLE bool requestClose();
+    // Of a signed PDF. The copy has no signature.
+    Q_INVOKABLE void annotateCopy();
     Q_INVOKABLE void save() { run(CommandId::Save); }
     Q_INVOKABLE void runCommand(const QString& name);
     Q_INVOKABLE QStringList keysOf(const QString& name) const;
