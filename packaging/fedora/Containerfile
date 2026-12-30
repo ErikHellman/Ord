@@ -5,7 +5,7 @@ RUN dnf -y install --setopt=install_weak_deps=False rpm-build cmake ninja-build 
         wayland-protocols-devel wayland-devel pcre2-devel libtree-sitter-devel md4c-devel fontconfig-devel \
         libglvnd-devel libarchive-devel freetype-devel harfbuzz-devel openssh-server openssh-clients \
         util-linux libxkbcommon-devel qt6-qtbase-devel qt6-qtbase-private-devel \
-        qt6-qtdeclarative-devel qt6-qtwayland-devel qt6-qtsvg qt6-qtimageformats dbus-daemon \
+        qt6-qtdeclarative-devel qt6-qtdeclarative-private-devel qt6-qtwayland-devel qt6-qtsvg qt6-qtimageformats dbus-daemon \
         desktop-file-utils appstream \
         google-noto-sans-mono-fonts \
     && dnf clean all && useradd -m builder

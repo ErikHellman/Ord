@@ -42,6 +42,7 @@ add_library(ord_core STATIC
     syntax.cpp syntax.h
     text.cpp text.h
     text_buffer.cpp text_buffer.h
+    utf16_index.cpp utf16_index.h
     utf8.cpp utf8.h)
 target_include_directories(ord_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(ord_core PRIVATE ord_options PkgConfig::Md4c PkgConfig::PCRE2 PkgConfig::TreeSitter)

@@ -33,7 +33,7 @@ elseif(ORD_PDFIUM)
 endif()
 
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
-find_package(Qt6 6.12 REQUIRED COMPONENTS Core DBus Gui GuiPrivate Network Qml Quick
+find_package(Qt6 6.12 REQUIRED COMPONENTS Core DBus Gui GuiPrivate Network Qml Quick QuickPrivate
     WaylandClient WaylandClientPrivate)
 qt_standard_project_setup(REQUIRES 6.12)
 

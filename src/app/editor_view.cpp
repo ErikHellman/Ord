@@ -46,6 +46,7 @@ EditorView::EditorView(QQuickItem* parent)
     setAcceptedMouseButtons(Qt::LeftButton | Qt::MiddleButton | Qt::RightButton);
     setCursor(Qt::IBeamCursor);
     setAcceptHoverEvents(true);
+    connect(this, &EditorView::selectionChanged, this, &EditorView::tellCaret);
     card_wait_.setSingleShot(true);
     connect(&card_wait_, &QTimer::timeout, this, [this] {
         setCardLine(hovered_line_);
@@ -294,11 +295,12 @@ void EditorView::showTop(std::size_t offset, double hidden) {
     moveTop(0);
 }
 
-void EditorView::documentEdited(const Text& /*old*/, const Change& change) {
+void EditorView::documentEdited(const Text& old, const Change& change) {
     setCardLine(-1);
     setShownChange(-1);
     const std::size_t top = layouts_.at(top_).begin;
     layouts_.edited(document_->text(), change);
+    tellEdit(old, change);
     if (!canFold()) { // it is too large now
         layouts_.setFolded({});
     }

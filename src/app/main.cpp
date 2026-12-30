@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "application.h"
 #include "desktop_settings.h"
+#include "editor_accessible.h"
 #include "editor_view.h"
 #include "instance.h"
 #include "remotes.h"
@@ -266,6 +267,7 @@ int main(int argc, char** argv) {
 
     // The first item with a role connects to the accessibility bus, which takes some milliseconds.
     // It is not necessary for the first frame: a screen reader asks for the items later.
+    ord::EditorAccessible::install();
     QAccessible::installUpdateHandler([](QAccessibleEvent* /*event*/) {});
 
     choose_text_rendering();

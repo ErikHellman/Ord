@@ -55,6 +55,8 @@ FocusScope {
         EditorView {
             id: editor
             anchors { fill: parent; leftMargin: 7; rightMargin: 7; topMargin: 12; bottomMargin: 2 }
+            Accessible.role: Accessible.EditableText
+            Accessible.name: qsTr("Text of %1").arg(pane.side.document ? pane.side.document.name : "")
             focus: !pane.viewing && !pane.alone && !pane.away
             visible: !pane.viewing && !pane.away
             document: pane.side.document

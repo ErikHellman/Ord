@@ -5,6 +5,7 @@
 #include "commands.h"
 #include "core/brackets.h"
 #include "core/edit_commands.h"
+#include "core/utf16_index.h"
 #include "document.h"
 #include "git_file.h"
 #include "picker.h"
@@ -119,6 +120,18 @@ public:
     void goTo(std::size_t line, std::size_t column);
     // One of the commands that change text or carets.
     void run(CommandId command);
+
+    // For screen readers
+    const Utf16Index& utf16() const;
+    enum class Around : std::uint8_t { Character, Word, Sentence, Row, Line };
+    // The part of the text at a place, from its first to after its last byte. A row and a line
+    // have their line break.
+    std::pair<std::size_t, std::size_t> textAround(std::size_t offset, Around part) const;
+    void replaceText(std::size_t begin, std::size_t end, const QString& with);
+    // Nothing for a character that is far outside of the view
+    std::optional<QRectF> characterRect(std::size_t offset) const;
+    std::size_t offsetAt(QPointF point) const { return placeAt(point).offset; }
+    void showOffset(std::size_t offset);
 
     double scrollY() const; // exact if no line wraps
     void scrollTo(double x, double y);
@@ -246,6 +259,10 @@ private:
     void showTop(std::size_t offset, double hidden);
     void documentEdited(const Text& old, const Change& change);
     void updateMetrics();
+
+    // Screen readers
+    void tellEdit(const Text& old, const Change& change);
+    void tellCaret();
     void updateSyntax();
     void updateColors();
     void updateWidths();
@@ -378,6 +395,10 @@ private:
     double top_hidden_ = 0; // height of its part above the view
     double top_canvas_ = 0; // its place in the scene graph, which stays while it scrolls
     double scroll_x_ = 0;
+
+    mutable Utf16Index utf16_; // empty until a screen reader asks
+    bool telling_ = false;     // about the caret, soon
+    std::pair<int, int> told_selection_{-1, -1};
 
     QString preedit_;
     int preedit_caret_ = 0;

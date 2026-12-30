@@ -17,7 +17,7 @@ BuildRequires:  desktop-file-utils appstream
 BuildRequires:  wayland-protocols-devel wayland-devel fontconfig-devel libglvnd-devel
 BuildRequires:  pcre2-devel libtree-sitter-devel md4c-devel
 BuildRequires:  libarchive-devel freetype-devel harfbuzz-devel openssh-server openssh-clients
-BuildRequires:  qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtwayland-devel
+BuildRequires:  qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtdeclarative-private-devel qt6-qtwayland-devel
 BuildRequires:  qt6-qtsvg qt6-qtimageformats
 # Ord uses some private parts of Qt, which can change with each version.
 %{?_qt6:Requires: %{_qt6}%{?_isa} = %{_qt6_version}}

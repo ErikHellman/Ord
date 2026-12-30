@@ -5,6 +5,7 @@ include(GoogleTest)
 
 add_executable(ord_core_tests remote_host_test.cpp remote_path_test.cpp ssh_question_test.cpp command_line_test.cpp csv_test.cpp page_test.cpp archive_test.cpp program_test.cpp font_test.cpp pdf_test.cpp office_test.cpp midi_test.cpp calendar_test.cpp mail_test.cpp rtf_test.cpp diagram_test.cpp default_apps_test.cpp edit_commands_test.cpp encoding_test.cpp file_test.cpp folder_test.cpp folding_test.cpp format_test.cpp large_text_test.cpp piped_input_test.cpp git_test.cpp file_kind_test.cpp hex_file_test.cpp line_diff_test.cpp session_test.cpp
     language_test.cpp places_test.cpp recovery_test.cpp search_test.cpp syntax_test.cpp text_test.cpp text_buffer_test.cpp
+    utf16_index_test.cpp
     utf8_test.cpp)
 target_compile_definitions(ord_core_tests PRIVATE ORD_GRAMMAR_FOLDER="${ORD_GRAMMAR_FOLDER}")
 target_compile_definitions(ord_core_tests PRIVATE ORD_PDFIUM="${ORD_PDFIUM}" ORD_OFFICE="$<TARGET_FILE:ord-office>" ORD_ASKPASS="$<TARGET_FILE:ord-askpass>" ORD_SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -24,13 +25,13 @@ set(app_headers ${app_sources})
 list(TRANSFORM app_sources APPEND .cpp)
 list(TRANSFORM app_headers APPEND .h)
 qt_add_executable(ord_view_tests archive_viewer_test.cpp certificate_viewer_test.cpp font_viewer_test.cpp media_viewer_test.cpp secret_test.cpp pdf_view_test.cpp office_viewer_test.cpp midi_viewer_test.cpp program_viewer_test.cpp desktop_settings_test.cpp document_test.cpp editor_view_test.cpp
-    remote_view_test.cpp find_test.cpp folder_model_test.cpp git_file_test.cpp hex_view_test.cpp highlighter_test.cpp instance_test.cpp keymap_test.cpp large_view_test.cpp page_view_test.cpp picker_test.cpp picture_test.cpp preview_test.cpp theme_test.cpp workspace_test.cpp
+    remote_view_test.cpp find_test.cpp folder_model_test.cpp git_file_test.cpp hex_view_test.cpp highlighter_test.cpp instance_test.cpp keymap_test.cpp large_view_test.cpp editor_accessible_test.cpp page_view_test.cpp picker_test.cpp picture_test.cpp preview_test.cpp theme_test.cpp workspace_test.cpp
     ${app_sources} ${app_headers}
-    ${PROJECT_SOURCE_DIR}/src/app/document_format.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_folding.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_git.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_input.cpp ${PROJECT_SOURCE_DIR}/src/app/side.h ${PROJECT_SOURCE_DIR}/src/app/workspace_split.cpp ${PROJECT_SOURCE_DIR}/src/app/workspace_folder.cpp ${PROJECT_SOURCE_DIR}/src/app/workspace_remote.cpp ${PROJECT_SOURCE_DIR}/src/app/document_remote.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_paint.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/document_format.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_accessible.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_speech.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_folding.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_git.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_input.cpp ${PROJECT_SOURCE_DIR}/src/app/side.h ${PROJECT_SOURCE_DIR}/src/app/workspace_split.cpp ${PROJECT_SOURCE_DIR}/src/app/workspace_folder.cpp ${PROJECT_SOURCE_DIR}/src/app/workspace_remote.cpp ${PROJECT_SOURCE_DIR}/src/app/document_remote.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_paint.cpp
     ${PROJECT_SOURCE_DIR}/src/app/startup_trace.cpp ${PROJECT_SOURCE_DIR}/src/app/background.h)
 target_compile_definitions(ord_view_tests PRIVATE ORD_PDFIUM="${ORD_PDFIUM}" ORD_OFFICE="$<TARGET_FILE:ord-office>" ORD_ASKPASS="$<TARGET_FILE:ord-askpass>" ORD_SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}" ORD_GRAMMAR_FOLDER="${ORD_GRAMMAR_FOLDER}")
 target_include_directories(ord_view_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
-target_link_libraries(ord_view_tests PRIVATE ord_core ord_options GTest::gtest Qt6::DBus Qt6::GuiPrivate Qt6::Network Qt6::Quick)
+target_link_libraries(ord_view_tests PRIVATE ord_core ord_options GTest::gtest Qt6::DBus Qt6::GuiPrivate Qt6::Network Qt6::Quick Qt6::QuickPrivate)
 gtest_discover_tests(ord_view_tests DISCOVERY_MODE PRE_TEST PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;${private_folders}")
 
