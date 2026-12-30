@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The editor core. Must not depend on Qt.
 add_library(ord_core STATIC
+    encoding.cpp encoding.h
     file.cpp file.h
     text.cpp text.h
     text_buffer.cpp text_buffer.h
