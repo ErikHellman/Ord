@@ -1,0 +1,33 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Builds the small programs for the tests again. They are in the repository, because this needs lld.
+set -eu
+cd "$(dirname "$0")"
+work=$(mktemp -d)
+trap 'rm -r "$work"' EXIT
+compile() { clang --target="$1" -O1 -ffreestanding -fno-exceptions -fno-asynchronous-unwind-tables -fno-ident -fPIC -c "$2" -o "$3"; }
+elf=x86_64-unknown-linux-gnu
+compile $elf sample.cpp sample-elf.o
+compile $elf outside.c "$work/outside.o"
+ld.lld -shared -soname liboutside.so.1 "$work/outside.o" -o "$work/liboutside.so"
+ld.lld -shared -z separate-code sample-elf.o "$work/liboutside.so" -o "$work/sample.so"
+cp "$work/sample.so" sample.so
+llvm-strip -o sample-stripped.so sample.so
+rm -f sample.a
+llvm-ar rcsD sample.a sample-elf.o "$work/outside.o"
+compile powerpc-unknown-linux-gnu sample.cpp sample-ppc.o # 32 bits, the other byte order
+win=x86_64-pc-windows-gnu
+clang --target=$win -O1 -ffreestanding -fno-ident -c sample.cpp -o sample-win.obj
+clang --target=$win -O1 -ffreestanding -fno-ident -c outside.c -o "$work/outside.obj"
+lld-link /nologo /dll /noentry /timestamp:0 "/out:$work/outside.dll" "/implib:$work/outside.lib" "$work/outside.obj"
+lld-link /nologo /dll /noentry /timestamp:0 "/implib:$work/sample.lib" /out:sample.dll sample-win.obj "$work/outside.lib"
+cp "$work/outside.lib" outside.lib
+for processor in arm64 x86_64; do
+    compile $processor-apple-macos14 sample.cpp "$work/$processor.o"
+    compile $processor-apple-macos14 outside.c "$work/outside-$processor.o"
+    ld64.lld -dylib -arch $processor -platform_version macos 14 14 -install_name @rpath/liboutside.dylib "$work/outside-$processor.o" -o "$work/liboutside-$processor.dylib"
+    ld64.lld -dylib -arch $processor -platform_version macos 14 14 "$work/$processor.o" "$work/liboutside-$processor.dylib" -o "$work/sample-$processor.dylib"
+done
+llvm-lipo -create "$work/sample-arm64.dylib" "$work/sample-x86_64.dylib" -output sample-fat.dylib

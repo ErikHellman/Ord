@@ -217,8 +217,15 @@ void Document::showBytes() {
     }
     connect(viewer, &Viewer::failed, this, [this, viewer](const QString& reason) {
         if (viewer == viewer_) {
+            switch_name_.clear();
             showHex(true);
             setProblem(reason, {});
+        }
+    });
+    connect(viewer, &Viewer::bytesWanted, this, [this](quint64 offset, quint64 count) {
+        showHex(true);
+        if (auto* hex = qobject_cast<HexViewer*>(viewer_)) {
+            hex->show(offset, count);
         }
     });
     setViewer(viewer);
@@ -258,6 +265,9 @@ void Document::showHex(bool shown) {
 
 void Document::setViewer(Viewer* viewer) {
     Viewer* before = std::exchange(viewer_, viewer);
+    if (viewer == nullptr || !showsHex()) {
+        switch_name_ = viewer != nullptr ? viewer->switchName() : QString();
+    }
     loaded_ = viewer != nullptr;
     updateModified();
     updatePreview();

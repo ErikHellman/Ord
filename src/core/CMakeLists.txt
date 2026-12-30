@@ -28,6 +28,8 @@ add_library(ord_core STATIC
     indentation.cpp indentation.h
     large_text.cpp large_text.h
     piped_input.cpp piped_input.h
+    program/elf.cpp program/mach.cpp program/pe.cpp program/program.cpp program/program.h
+    program/reader.h
     language.cpp language.h
     lexer.cpp lexer.h
     markdown_edit.cpp markdown_edit.h

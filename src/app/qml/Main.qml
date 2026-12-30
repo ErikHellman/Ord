@@ -199,6 +199,21 @@ Window {
                             workspace: root.workspace
                         })
                     }
+                    Loader {
+                        id: bytesSwitch
+                        readonly property Document document: root.workspace.document
+                        active: root.shown && document !== null && document.switchName !== ""
+                        visible: active
+                        Component.onCompleted: setSource("Segments.qml", {
+                            label: qsTr("View"),
+                            options: Qt.binding(() => [bytesSwitch.document ? bytesSwitch.document.switchName : "", qsTr("Hex")]),
+                            current: Qt.binding(() => bytesSwitch.document && bytesSwitch.document.showsHex ? 1 : 0)
+                        })
+                        onLoaded: item.chosen.connect(index => {
+                            if ((index === 1) !== document.showsHex)
+                                root.workspace.runCommand("hex");
+                        })
+                    }
                     SaveButton {
                         document: root.workspace.document
                         onClicked: root.workspace.save()

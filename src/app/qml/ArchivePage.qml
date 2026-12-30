@@ -15,55 +15,31 @@ FocusScope {
 
     function takeFocus(): void {
         rows.forceActiveFocus();
-        if (rows.currentIndex < 0 && rows.count > 0)
-            rows.currentIndex = 0;
+        if (rows.currentIndex < 0)
+            rows.go(0, false);
     }
 
-    ListView {
+    RowList {
         id: rows
         anchors { fill: parent; leftMargin: 12; rightMargin: 12; topMargin: notice.visible ? 48 : 10; bottomMargin: 2 }
-        clip: true
-        focus: true
+        line: page.line
         model: page.file.model
-        currentIndex: -1
         onCurrentIndexChanged: page.file.row = currentIndex
-        reuseItems: true
-        boundsBehavior: Flickable.StopAtBounds
-        highlightMoveDuration: 0
-        keyNavigationEnabled: false
+        onScrolledByUser: bar.rest()
         opacity: page.file.ready ? 1 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.quick } }
-        onContentYChanged: if (moving) bar.rest()
-        footer: Item { width: 1; height: 44 } // for the bar
 
-        function go(row: int): void {
-            currentIndex = Math.max(0, Math.min(count - 1, row));
-            positionViewAtIndex(currentIndex, ListView.Contain);
-        }
         Keys.onPressed: event => {
             const row = currentIndex;
-            const some = Math.max(1, Math.floor(height / page.line) - 1);
             const files = page.file.model;
             const open = files.isOpen(row);
             const all = (event.modifiers & Qt.AltModifier) !== 0;
-            if (event.key === Qt.Key_Down)
-                go(row + 1);
-            else if (event.key === Qt.Key_Up)
-                go(row - 1);
-            else if (event.key === Qt.Key_PageDown)
-                go(row + some);
-            else if (event.key === Qt.Key_PageUp)
-                go(row - some);
-            else if (event.key === Qt.Key_Home)
-                go(0);
-            else if (event.key === Qt.Key_End)
-                go(count - 1);
-            else if (event.key === Qt.Key_Left && open)
+            if (event.key === Qt.Key_Left && open)
                 files.setOpen(row, false, all);
             else if (event.key === Qt.Key_Left && files.parentOf(row) >= 0)
-                go(files.parentOf(row));
+                go(files.parentOf(row), false);
             else if (event.key === Qt.Key_Right && open && !all)
-                go(row + 1);
+                go(row + 1, false);
             else if (event.key === Qt.Key_Right)
                 files.setOpen(row, true, all);
             else if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter)

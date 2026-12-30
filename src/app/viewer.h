@@ -28,6 +28,8 @@ public:
     using QObject::QObject;
 
     virtual QString page() const = 0;
+    // For the switch between this and the bytes. Empty if there is none.
+    virtual QString switchName() const { return {}; }
     // True if the command has no other meaning for this file. Those that change a text never have
     // one.
     virtual bool run(CommandId command);
@@ -52,6 +54,8 @@ Q_SIGNALS:
     void focusWanted(); // the keyboard goes to the page
     // It cannot show this file, so its bytes show. The reason can be empty.
     void failed(const QString& reason);
+    // Shows these bytes of the file.
+    void bytesWanted(quint64 offset, quint64 count);
 };
 
 } // namespace ord

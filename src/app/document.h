@@ -53,6 +53,9 @@ class Document : public QObject {
     Q_PROPERTY(ord::Document::PreviewMode previewMode READ previewMode NOTIFY previewChanged FINAL)
     // "Preview" or "Table", or empty if this text has none
     Q_PROPERTY(QString previewName READ previewName NOTIFY previewChanged FINAL)
+    // What the file can show in place of its bytes, if there is a switch for that
+    Q_PROPERTY(QString switchName READ switchName NOTIFY viewerChanged FINAL)
+    Q_PROPERTY(bool showsHex READ showsHex NOTIFY viewerChanged FINAL)
     // For the status bar
     Q_PROPERTY(QString languageName READ languageName NOTIFY languageChanged FINAL)
     Q_PROPERTY(QString indentationName READ indentationName NOTIFY indentationChanged FINAL)
@@ -92,6 +95,7 @@ public:
     Preview* preview() const { return preview_mode_ != TextOnly ? preview_ : nullptr; }
     PreviewMode previewMode() const { return preview_mode_; }
     QString previewName() const;
+    QString switchName() const { return switch_name_; }
     // Has no effect on a text without a preview.
     void setPreviewMode(PreviewMode mode);
     void follow(const std::filesystem::path& stream);
@@ -220,6 +224,7 @@ private:
     void setProblem(const QString& message, std::optional<std::size_t> offset);
     void show(const LoadedFile& content);
     void setViewer(Viewer* viewer);
+    QString switch_name_;
     void showBytes();
     void updatePreview();
     void openLarge(const std::filesystem::path& file, bool stream);

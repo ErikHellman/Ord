@@ -4,9 +4,11 @@
 
 #include "archive_viewer.h"
 #include "picture_viewer.h"
+#include "program_viewer.h"
 
 #include "core/archive.h"
 #include "core/file_kind.h"
+#include "core/program/program.h"
 
 namespace ord {
 
@@ -16,6 +18,9 @@ Viewer* make_viewer(const std::filesystem::path& file, std::string_view first, Q
     }
     if (!archive_format(first).empty()) {
         return new ArchiveViewer(file, parent);
+    }
+    if (is_program(first)) {
+        return new ProgramViewer(file, parent);
     }
     return nullptr;
 }
