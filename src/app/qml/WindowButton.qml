@@ -18,7 +18,7 @@ Item {
         radius: 12
         color: button.ink
         opacity: tap.pressed ? 0.3 : hover.hovered ? 0.18 : 0
-        Behavior on opacity { NumberAnimation { duration: 90 } }
+        Behavior on opacity { NumberAnimation { duration: Theme.quick } }
     }
     Rectangle {
         visible: button.kind === WindowButton.Minimize

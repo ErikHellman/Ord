@@ -19,10 +19,14 @@ constexpr int caret_glide_ms = 90;
 constexpr int line_glide_ms = 160;
 constexpr int wheel_glide_ms = 120;
 constexpr int color_fade_time = 120;
+constexpr int bracket_pulse_ms = 500;
+constexpr int line_pulse_ms = 700;
+constexpr int caret_fade_ms = 140;
 constexpr int blink_ms = 1100;
 constexpr int blink_count = 10; // then the caret stays on and the window is idle
 constexpr double weakest_caret = 0.25;
 constexpr double caret_width = 2;
+constexpr std::size_t most_animated_carets = 100;
 constexpr int fewest_gutter_digits = 3;
 constexpr double empty_rows_at_end = 2;
 constexpr double jump_height = 20'000; // a longer way is not laid out line by line
@@ -44,7 +48,8 @@ EditorView::EditorView(QQuickItem* parent)
     font_.setPixelSize(15);
 
     for (auto [glide, duration] :
-         {std::pair(&caret_glide_, caret_glide_ms), std::pair(&line_glide_, line_glide_ms)}) {
+         {std::pair(&caret_glide_, caret_glide_ms), std::pair(&line_glide_, line_glide_ms),
+          std::pair(&new_caret_glide_, caret_glide_ms)}) {
         glide->setDuration(duration);
         glide->setEasingCurve(QEasingCurve::OutCubic);
         glide->setEndValue(QPointF());
@@ -58,10 +63,18 @@ EditorView::EditorView(QQuickItem* parent)
         scrollBy(0, step);
     });
 
+    for (auto [pulse, duration] :
+         {std::pair(&bracket_pulse_, bracket_pulse_ms), std::pair(&line_pulse_, line_pulse_ms),
+          std::pair(&caret_fade_, caret_fade_ms)}) {
+        pulse->setDuration(duration);
+        pulse->setStartValue(1.0);
+        pulse->setEndValue(0.0);
+        pulse->setEasingCurve(QEasingCurve::InQuad);
+        connect(pulse, &QVariantAnimation::valueChanged, this, &QQuickItem::update);
+    }
+
     blink_.setDuration(blink_ms);
     blink_.setLoopCount(blink_count);
-    blink_.setKeyValues(
-        {{0, 1.0}, {0.4, 1.0}, {0.55, weakest_caret}, {0.85, weakest_caret}, {1, 1.0}});
     connect(&blink_, &QVariantAnimation::valueChanged, this, &QQuickItem::update);
 
     drag_scroll_.setInterval(16);
@@ -78,7 +91,6 @@ EditorView::EditorView(QQuickItem* parent)
     });
     color_fade_.setStartValue(0.0);
     color_fade_.setEndValue(1.0);
-    color_fade_.setDuration(color_fade_time);
     connect(&color_fade_, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
         layouts_.setFade(value.toDouble());
         moveTop(0); // bold text can wrap in another way
@@ -86,6 +98,8 @@ EditorView::EditorView(QQuickItem* parent)
     });
     connect(this, &EditorView::scrolled, this, &QQuickItem::polish);
     updateColors();
+    motion_ = 0;
+    setMotion(2);
     setDocument(nullptr);
 }
 
@@ -144,6 +158,11 @@ void EditorView::load() {
     caret_glide_.stop();
     line_glide_.stop();
     wheel_glide_.stop();
+    bracket_pulse_.stop();
+    line_pulse_.stop();
+    drawn_carets_.clear();
+    gone_carets_.clear();
+    bracket_.reset();
     preedit_.clear();
     preedit_caret_ = 0;
     updateTabs();
@@ -224,6 +243,10 @@ void EditorView::goTo(std::size_t line, std::size_t column) {
     const std::optional<double> top = topOf(layouts_.blockOf(at));
     const double lowest = height() - bottom_inset_ - lineHeight();
     setCaret(at);
+    pulse_line_ = begin;
+    if (motion_ > 0) {
+        line_pulse_.start();
+    }
     if (!top || *top < top_inset_ || *top > lowest) { // far away: show the lines around it too
         showTop(begin, 0);
         moveTop(-(height() - bottom_inset_ - top_inset_) / 3);
@@ -296,7 +319,7 @@ void EditorView::updateSyntax() {
         layouts_.setFade(1);
     }
     if (layouts_.updateSyntax()) {
-        color_fade_.start();
+        color_fade_.start(); // without a duration, this is the end of the fade
     }
 }
 
@@ -846,6 +869,9 @@ void EditorView::normalizeCarets() {
 
 void EditorView::caretsMoved(QPointF before) {
     ensureCaretVisible();
+    const bool moves = motion_ == 2;
+    showChangedCarets();
+    pulseBracket();
     // The caret starts the glide where it is now drawn, also in the middle of a glide.
     for (auto* glide : {&caret_glide_, &line_glide_}) {
         const QPointF rest = glide->state() == QAbstractAnimation::Running
@@ -853,7 +879,7 @@ void EditorView::caretsMoved(QPointF before) {
                                  : QPointF();
         const QPointF distance = before + rest - caretPoint();
         glide->stop();
-        if (!distance.isNull() && std::abs(distance.y()) < height()) {
+        if (moves && !distance.isNull() && std::abs(distance.y()) < height()) {
             glide->setStartValue(distance);
             glide->start();
         }
@@ -864,6 +890,96 @@ void EditorView::caretsMoved(QPointF before) {
     updateInputMethod();
     update();
     Q_EMIT selectionChanged();
+}
+
+// Carets that are gone fade, and a new one comes from the nearest one that was there.
+void EditorView::showChangedCarets() {
+    gone_carets_.clear();
+    if (motion_ == 0 || drawn_carets_.size() == carets_.size() ||
+        drawn_carets_.size() > most_animated_carets || carets_.size() > most_animated_carets) {
+        return;
+    }
+    const auto same = [](const QRectF& a, const QRectF& b) {
+        return (a.topLeft() - b.topLeft()).manhattanLength() < 1;
+    };
+    std::vector<QRectF> now;
+    std::optional<std::size_t> added;
+    for (const Caret& caret : carets_) {
+        const auto rect = caretRect(caret);
+        if (!rect) {
+            continue;
+        }
+        now.push_back(*rect);
+        if (std::ranges::none_of(drawn_carets_,
+                                 [&](const QRectF& old) { return same(old, *rect); })) {
+            added = caret.caret;
+        }
+    }
+    if (carets_.size() < drawn_carets_.size()) {
+        std::ranges::copy_if(drawn_carets_, std::back_inserter(gone_carets_),
+                             [&](const QRectF& old) {
+                                 return std::ranges::none_of(
+                                     now, [&](const QRectF& rect) { return same(old, rect); });
+                             });
+        caret_fade_.start();
+    } else if (motion_ == 2 && added && carets_.size() == drawn_carets_.size() + 1) {
+        const QRectF place =
+            caretRect(Caret{{.anchor = *added, .caret = *added}}).value_or(QRectF());
+        const auto from = std::ranges::min_element(drawn_carets_, {}, [&](const QRectF& old) {
+            return (old.topLeft() - place.topLeft()).manhattanLength();
+        });
+        if (from != drawn_carets_.end()) {
+            new_caret_ = *added;
+            new_caret_glide_.setStartValue(from->topLeft() - place.topLeft());
+            new_caret_glide_.start();
+        }
+    }
+}
+
+void EditorView::pulseBracket() {
+    const std::size_t caret = carets_[primary_].caret;
+    std::optional<BracketPair> found;
+    if (motion_ > 0 && carets_.size() == 1 && carets_[0].empty()) {
+        const std::size_t begin = caret - std::min(caret, bracket_reach);
+        found = matching_bracket(text(), caret,
+                                 document_->highlighter().spans(
+                                     this, begin, std::min(caret + bracket_reach, text().size())));
+    }
+    if (found && found != bracket_) {
+        bracket_pulse_.start();
+    } else if (!found) {
+        bracket_pulse_.stop();
+    }
+    bracket_ = found;
+}
+
+double EditorView::pulseOf(const QVariantAnimation& pulse) const {
+    return pulse.state() == QAbstractAnimation::Running ? pulse.currentValue().toDouble() : 0;
+}
+
+void EditorView::setMotion(int motion) {
+    if (motion == motion_) {
+        return;
+    }
+    motion_ = motion;
+    if (motion < 2) {
+        for (QVariantAnimation* glide :
+             {&caret_glide_, &line_glide_, &wheel_glide_, &new_caret_glide_}) {
+            glide->stop();
+        }
+    }
+    color_fade_.setDuration(motion > 0 ? color_fade_time : 0);
+    // Without motion, the caret is on or off, like in other programs.
+    blink_.setKeyValues(motion > 0
+                            ? QVariantAnimation::KeyValues{{0, 1.0},
+                                                           {0.4, 1.0},
+                                                           {0.55, weakest_caret},
+                                                           {0.85, weakest_caret},
+                                                           {1, 1.0}}
+                            : QVariantAnimation::KeyValues{
+                                  {0, 1.0}, {0.5, 1.0}, {0.501, 0.0}, {0.999, 0.0}, {1, 1.0}});
+    update();
+    Q_EMIT motionChanged();
 }
 
 void EditorView::restartBlink() {

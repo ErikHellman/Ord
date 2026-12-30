@@ -21,6 +21,7 @@ class Settings : public QObject {
     Q_PROPERTY(bool wrap READ wrap WRITE setWrap NOTIFY changed FINAL)
     Q_PROPERTY(bool lineNumbers READ lineNumbers WRITE setLineNumbers NOTIFY changed FINAL)
     Q_PROPERTY(bool smartMarkdown READ smartMarkdown NOTIFY changed FINAL)
+    Q_PROPERTY(bool typingAnimations READ typingAnimations NOTIFY changed FINAL)
     Q_PROPERTY(ord::Indentation indentation READ indentation NOTIFY changed FINAL)
     Q_PROPERTY(double zoom READ zoom NOTIFY changed FINAL)
     Q_PROPERTY(double fontSize READ fontSize NOTIFY changed FINAL)
@@ -53,6 +54,12 @@ public:
     // Shows it, but does not keep it.
     void previewTheme(const QString& name);
     enum class Appearance : std::uint8_t { System, Light, Dark };
+    enum class Motion : std::uint8_t { System, Full, Reduced, Off };
+    Motion motion() const { return motion_; }
+    void setMotion(Motion motion);
+    // The caret glides, brackets pulse, new colors fade in.
+    bool typingAnimations() const { return typing_animations_; }
+    void setTypingAnimations(bool on);
     Appearance appearance() const { return appearance_; }
     void setAppearance(Appearance appearance);
     void previewAppearance(Appearance appearance);
@@ -80,6 +87,8 @@ private:
     Indentation indentation_;
     QString theme_ = QStringLiteral("honey");
     Appearance appearance_ = Appearance::System;
+    Motion motion_ = Motion::System;
+    bool typing_animations_ = true;
     double zoom_ = 1;
     double font_size_ = 14;
     QString font_family_ = QStringLiteral("monospace");

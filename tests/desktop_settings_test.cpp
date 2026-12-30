@@ -27,5 +27,20 @@ TEST(ButtonLayout, AcceptsIncompleteValues) {
     EXPECT_EQ(parse_button_layout(u"close"), (ButtonLayout{.left = {close}, .right = {}}));
 }
 
+TEST(DesktopSettings, FollowsMotionAndContrast) {
+    DesktopSettings settings(DesktopSettings::Source::None);
+    EXPECT_FALSE(settings.reducedMotion());
+    settings.apply(QStringLiteral("org.gnome.desktop.interface"),
+                   QStringLiteral("enable-animations"), false);
+    EXPECT_TRUE(settings.reducedMotion());
+    settings.apply(QStringLiteral("org.gnome.desktop.interface"),
+                   QStringLiteral("enable-animations"), true);
+    settings.apply(QStringLiteral("org.freedesktop.appearance"), QStringLiteral("reduced-motion"),
+                   1U);
+    EXPECT_TRUE(settings.reducedMotion());
+    settings.apply(QStringLiteral("org.freedesktop.appearance"), QStringLiteral("contrast"), 1U);
+    EXPECT_TRUE(settings.highContrast());
+}
+
 } // namespace
 } // namespace ord

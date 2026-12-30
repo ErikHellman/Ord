@@ -51,7 +51,7 @@ Item {
         border.color: Theme.line
         transformOrigin: Item.Bottom
         NumberAnimation on opacity { from: 0; to: 1; duration: Theme.quick }
-        NumberAnimation on scale { from: 0.96; to: 1; duration: Theme.quick; easing.type: Easing.OutCubic }
+        NumberAnimation on scale { from: 0.96; to: 1; duration: Theme.quickMove; easing.type: Easing.OutCubic }
 
         MouseArea { anchors.fill: parent } // a click between the rows does nothing
         Column {

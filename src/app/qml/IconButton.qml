@@ -26,7 +26,7 @@ Item {
         opacity: button.on || tap.pressed ? 1 : hover.hovered ? 0.7 : 0
         scale: tap.pressed ? 0.96 : 1
         Behavior on opacity { NumberAnimation { duration: Theme.quick } }
-        Behavior on scale { NumberAnimation { duration: Theme.quick } }
+        Behavior on scale { NumberAnimation { duration: Theme.quickMove } }
     }
     Icon {
         anchors.centerIn: parent

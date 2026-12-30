@@ -690,6 +690,26 @@ std::vector<Picker::Entry> Workspace::themeEntries() {
              .run = [&settings, appearance] { settings.setAppearance(appearance); },
              .preview = [&settings, appearance] { settings.previewAppearance(appearance); }});
     }
+    using Wanted = Settings::Motion;
+    for (const auto& [motion, title] : {std::pair(Wanted::System, tr("Motion: Like the Desktop")),
+                                        std::pair(Wanted::Full, tr("Motion: Full")),
+                                        std::pair(Wanted::Reduced, tr("Motion: Reduced")),
+                                        std::pair(Wanted::Off, tr("Motion: Off"))}) {
+        entries.push_back({.title = title,
+                           .detail = QCoreApplication::translate("Command", "View"),
+                           .checked = settings.motion() == motion,
+                           .run = [&settings, motion] { settings.setMotion(motion); }});
+    }
+    entries.push_back(
+        {.title = tr("Typing Animations"),
+         .detail = QCoreApplication::translate("Command", "View"),
+         .checked = settings.typingAnimations(),
+         .run = [&settings] { settings.setTypingAnimations(!settings.typingAnimations()); }});
+    entries.push_back(
+        {.title = tr("Smart Markdown"),
+         .detail = QCoreApplication::translate("Command", "Edit"),
+         .checked = settings.smartMarkdown(),
+         .run = [&settings] { settings.setSmartMarkdown(!settings.smartMarkdown()); }});
     return entries;
 }
 

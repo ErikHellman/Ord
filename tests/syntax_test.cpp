@@ -1,5 +1,6 @@
 // SPDX-FileCopyrightText: 2026 The Ord authors
 // SPDX-License-Identifier: Apache-2.0
+#include "core/brackets.h"
 #include "core/lexer.h"
 #include "core/syntax.h"
 
@@ -177,6 +178,19 @@ TEST(SyntaxSpans, MoveWithTheText) {
 std::string simple(std::string_view id, std::string_view content) {
     const Text text(content);
     return colors(simple_spans(*language_by_id(id), text, 0, text.size()), text);
+}
+
+TEST(Brackets, FindTheOtherOne) {
+    const Text text("f(a[1], \")\") { (x }");
+    const SyntaxSpans spans{{.begin = 8, .end = 11, .kind = SyntaxKind::String}};
+    using Pair = std::optional<BracketPair>;
+    EXPECT_EQ(matching_bracket(text, 1, spans), Pair({.bracket = 1, .match = 11}));
+    EXPECT_EQ(matching_bracket(text, 2, spans), Pair({.bracket = 1, .match = 11}));
+    EXPECT_EQ(matching_bracket(text, 12, spans), Pair({.bracket = 11, .match = 1}));
+    EXPECT_EQ(matching_bracket(text, 6, spans), Pair({.bracket = 5, .match = 3}));
+    EXPECT_EQ(matching_bracket(text, 9, spans), std::nullopt);  // in a string
+    EXPECT_EQ(matching_bracket(text, 16, spans), std::nullopt); // has no other one
+    EXPECT_EQ(matching_bracket(Text(), 0, {}), std::nullopt);
 }
 
 TEST(Lexer, ColorsFormatsWithoutAGrammar) {

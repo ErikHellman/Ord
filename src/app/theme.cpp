@@ -76,6 +76,14 @@ void Theme::setDark(bool dark) {
     changePalette();
 }
 
+void Theme::setMotion(Motion motion) {
+    if (motion != motion_) {
+        motion_ = motion;
+        fade_.setDuration(medium());
+        Q_EMIT motionChanged();
+    }
+}
+
 void Theme::setHighContrast(bool high) {
     high_contrast_ = high;
     changePalette();

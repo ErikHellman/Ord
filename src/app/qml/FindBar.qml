@@ -15,7 +15,7 @@ Rectangle {
     color: Theme.surface2
     border.color: Theme.line
     clip: true
-    Behavior on height { SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.3 } }
+    Behavior on height { enabled: Theme.moves; SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.3 } }
 
     component BarButton: IconButton {
         width: 26
@@ -60,7 +60,7 @@ Rectangle {
     ParallelAnimation {
         id: appear
         NumberAnimation { target: bar; property: "opacity"; from: 0; to: 1; duration: Theme.quick }
-        NumberAnimation { target: bar; property: "scale"; from: 0.97; to: 1; duration: Theme.medium; easing.type: Easing.OutBack }
+        NumberAnimation { target: bar; property: "scale"; from: 0.97; to: 1; duration: Theme.mediumMove; easing.type: Easing.OutBack }
     }
     Connections {
         target: bar.search

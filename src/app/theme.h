@@ -56,6 +56,9 @@ struct Palette {
     bool operator==(const Palette&) const = default;
 };
 
+// What may move in the window: nothing, only fades, or all.
+enum class Motion : std::uint8_t { None, Fades, Full };
+
 class Theme : public QObject {
     Q_OBJECT
     QML_ELEMENT
@@ -64,9 +67,15 @@ class Theme : public QObject {
     // Changes with all colors, for what reads color().
     Q_PROPERTY(int revision READ revision NOTIFY changed FINAL)
     Q_PROPERTY(QString font READ font CONSTANT FINAL)
-    // Durations in milliseconds: for colors and fades, and for small movements.
-    Q_PROPERTY(int quick READ quick CONSTANT FINAL)
-    Q_PROPERTY(int medium READ medium CONSTANT FINAL)
+    // Durations of fades in milliseconds. 0 without any motion.
+    Q_PROPERTY(int quick READ quick NOTIFY motionChanged FINAL)
+    Q_PROPERTY(int medium READ medium NOTIFY motionChanged FINAL)
+    // The same for what moves or grows. 0 also with reduced motion.
+    Q_PROPERTY(int quickMove READ quickMove NOTIFY motionChanged FINAL)
+    Q_PROPERTY(int mediumMove READ mediumMove NOTIFY motionChanged FINAL)
+    // Springs have no duration, so they ask for this.
+    Q_PROPERTY(bool moves READ moves NOTIFY motionChanged FINAL)
+    Q_PROPERTY(int motion READ motionLevel NOTIFY motionChanged FINAL)
     Q_PROPERTY(QColor canvas READ canvas NOTIFY changed FINAL)
     Q_PROPERTY(QColor surface READ surface NOTIFY changed FINAL)
     Q_PROPERTY(QColor surface2 READ surface2 NOTIFY changed FINAL)
@@ -103,8 +112,6 @@ public:
     static std::span<const char* const> names(); // Honey is the first one.
     // Honey, if there is no theme with this name
     void setName(const QString& name);
-    // The time that a change of the colors takes. 0 without motion.
-    void setFade(int milliseconds) { fade_.setDuration(milliseconds); }
     QColor color(Token token) const {
         return QColor::fromRgb(now_.colors.at(static_cast<std::size_t>(token)));
     }
@@ -113,8 +120,13 @@ public:
     int revision() const { return revision_; }
 
     static QString font() { return QStringLiteral("Nunito"); }
-    static int quick() { return 140; }
-    static int medium() { return 240; }
+    void setMotion(Motion motion);
+    int motionLevel() const { return static_cast<int>(motion_); }
+    bool moves() const { return motion_ == Motion::Full; }
+    int quick() const { return motion_ == Motion::None ? 0 : 140; }
+    int medium() const { return motion_ == Motion::None ? 0 : 240; }
+    int quickMove() const { return moves() ? quick() : 0; }
+    int mediumMove() const { return moves() ? medium() : 0; }
 
     QColor canvas() const { return color(Token::Canvas); }
     QColor surface() const { return color(Token::Surface); }
@@ -138,6 +150,7 @@ public:
 
 Q_SIGNALS:
     void changed();
+    void motionChanged();
 
 private:
     void changePalette();
@@ -145,6 +158,7 @@ private:
     std::size_t name_ = 0;
     bool dark_;
     bool high_contrast_ = false;
+    Motion motion_ = Motion::Full;
     Palette from_{};
     Palette now_{};
     int revision_ = 0;

@@ -148,6 +148,9 @@ Window {
                     matchColor: Theme.accentSoft
                     matchBorderColor: Theme.accent
                     gutterColor: Theme.gutter
+                    caretLineColor: Theme.accentInk
+                    motion: Settings.typingAnimations ? Theme.motion : 0
+                    Keys.priority: Keys.AfterItem // Escape first goes back to one caret
                     Keys.onEscapePressed: {
                         if (root.workspace.search)
                             root.workspace.search.close();

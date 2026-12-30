@@ -70,7 +70,7 @@ Rectangle {
                 }
                 appear.start();
             }
-            NumberAnimation { id: appear; target: box; property: "scale"; from: 0.94; to: 1; duration: Theme.medium; easing.type: Easing.OutBack }
+            NumberAnimation { id: appear; target: box; property: "scale"; from: 0.94; to: 1; duration: Theme.mediumMove; easing.type: Easing.OutBack }
 
             Keys.onReturnPressed: answer(chosen)
             Keys.onEnterPressed: answer(chosen)
@@ -133,7 +133,7 @@ Rectangle {
                             color: main ? Theme.accent : press.pressed || over.hovered ? Theme.surface3 : Theme.surface2
                             border { width: box.chosen === index ? 2 : 0; color: Theme.focus }
                             scale: press.pressed ? 0.96 : 1
-                            Behavior on scale { NumberAnimation { duration: Theme.quick } }
+                            Behavior on scale { NumberAnimation { duration: Theme.quickMove } }
                             Text {
                                 id: caption
                                 anchors.centerIn: parent

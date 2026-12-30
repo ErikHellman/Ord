@@ -33,7 +33,7 @@ Rectangle {
 
     property bool resting: false
     Behavior on opacity { NumberAnimation { duration: bar.resting ? Theme.medium : Theme.quick } }
-    Behavior on width { NumberAnimation { duration: Theme.quick; easing.type: Easing.OutCubic } }
+    Behavior on width { NumberAnimation { duration: Theme.quickMove; easing.type: Easing.OutCubic } }
 
     function rest(): void {
         resting = true;

@@ -22,7 +22,7 @@ Item {
         color: Theme.fgMuted
         opacity: hover.hovered || drag.active ? 0.6 : recent.running ? 0.4 : 0
         Behavior on opacity { NumberAnimation { duration: Theme.medium } }
-        Behavior on width { NumberAnimation { duration: Theme.quick } }
+        Behavior on width { NumberAnimation { duration: Theme.quickMove } }
     }
     Timer { id: recent; interval: 900 }
     Connections {

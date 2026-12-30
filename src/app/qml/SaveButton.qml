@@ -18,9 +18,9 @@ Rectangle {
     color: justSaved ? Theme.ok : unsaved ? Theme.accent : hover.hovered ? Theme.surface3 : Theme.surface2
     scale: tap.pressed ? 0.96 : 1
     clip: true
-    Behavior on width { SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.3 } }
+    Behavior on width { enabled: Theme.moves; SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.3 } }
     Behavior on color { ColorAnimation { duration: Theme.quick } }
-    Behavior on scale { NumberAnimation { duration: Theme.quick } }
+    Behavior on scale { NumberAnimation { duration: Theme.quickMove } }
 
     readonly property color ink: justSaved ? Theme.surface : unsaved ? Theme.accentFg : Theme.fgMuted
 
@@ -30,7 +30,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         name: button.justSaved ? "check" : "save"
         color: button.ink
-        Behavior on x { NumberAnimation { duration: Theme.quick } }
+        Behavior on x { NumberAnimation { duration: Theme.quickMove } }
     }
     Text {
         id: words

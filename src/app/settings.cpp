@@ -54,6 +54,12 @@ void Settings::load() {
     appearance_ = appearance == "light"_L1  ? Appearance::Light
                   : appearance == "dark"_L1 ? Appearance::Dark
                                             : Appearance::System;
+    const QString motion = file_.value("motion"_L1).toString();
+    motion_ = motion == "full"_L1      ? Motion::Full
+              : motion == "reduced"_L1 ? Motion::Reduced
+              : motion == "off"_L1     ? Motion::Off
+                                       : Motion::System;
+    typing_animations_ = file_.value("typing-animations"_L1, typing_animations_).toBool();
     recent_ = file_.value("recent"_L1).toStringList();
 }
 
@@ -106,6 +112,19 @@ void Settings::setAppearance(Appearance appearance) {
     store(u"appearance"_s, appearance == Appearance::Light  ? u"light"_s
                            : appearance == Appearance::Dark ? u"dark"_s
                                                             : u"system"_s);
+}
+
+void Settings::setMotion(Motion motion) {
+    motion_ = motion;
+    store(u"motion"_s, motion == Motion::Full      ? u"full"_s
+                       : motion == Motion::Reduced ? u"reduced"_s
+                       : motion == Motion::Off     ? u"off"_s
+                                                   : u"system"_s);
+}
+
+void Settings::setTypingAnimations(bool on) {
+    typing_animations_ = on;
+    store(u"typing-animations"_s, on);
 }
 
 void Settings::previewAppearance(Appearance appearance) {

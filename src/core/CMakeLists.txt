@@ -6,6 +6,7 @@ pkg_check_modules(TreeSitter REQUIRED IMPORTED_TARGET tree-sitter>=0.26)
 
 # The editor core. Must not depend on Qt.
 add_library(ord_core STATIC
+    brackets.cpp brackets.h
     edit_commands.cpp edit_commands.h
     encoding.cpp encoding.h
     file.cpp file.h

@@ -18,6 +18,9 @@ constexpr auto path = "/org/freedesktop/portal/desktop"_L1;
 constexpr auto interface = "org.freedesktop.portal.Settings"_L1;
 
 constexpr auto appearance = "org.freedesktop.appearance"_L1;
+constexpr auto gnome_interface = "org.gnome.desktop.interface"_L1;
+constexpr auto gnome_accessibility = "org.gnome.desktop.a11y.interface"_L1;
+constexpr auto kde = "org.kde.kdeglobals.KDE"_L1;
 constexpr auto window_manager = "org.gnome.desktop.wm.preferences"_L1;
 
 constexpr int call_timeout_ms = 1000;
@@ -56,7 +59,7 @@ DesktopSettings::DesktopSettings()
 
 DesktopSettings::Groups DesktopSettings::read() {
     QDBusMessage call = QDBusMessage::createMethodCall(service, path, interface, u"ReadAll"_s);
-    call << QStringList{appearance, window_manager};
+    call << QStringList{appearance, window_manager, gnome_interface, gnome_accessibility, kde};
     const QDBusMessage reply =
         QDBusConnection::sessionBus().call(call, QDBus::Block, call_timeout_ms);
     if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
@@ -104,6 +107,19 @@ void DesktopSettings::apply(const QString& group, const QString& key, const QVar
         Q_EMIT changed();
     } else if (group == window_manager && key == "button-layout"_L1) {
         buttons_ = parse_button_layout(value.toString());
+        Q_EMIT changed();
+    } else if ((group == appearance && key == "contrast"_L1) ||
+               (group == gnome_accessibility && key == "high-contrast"_L1)) {
+        high_contrast_ = value.toUInt() == 1; // or true
+        Q_EMIT changed();
+    } else if (group == appearance && key == "reduced-motion"_L1) {
+        reduced_motion_ = value.toUInt() == 1;
+        Q_EMIT changed();
+    } else if (group == gnome_interface && key == "enable-animations"_L1) {
+        animations_ = value.toBool();
+        Q_EMIT changed();
+    } else if (group == kde && key == "AnimationDurationFactor"_L1) {
+        animations_ = value.toString().toDouble() > 0;
         Q_EMIT changed();
     }
 }

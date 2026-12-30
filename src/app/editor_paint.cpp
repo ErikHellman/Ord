@@ -24,7 +24,7 @@ struct BlockNode {
     QSGTransformNode* text = nullptr;
     QSGTransformNode* number = nullptr;
     std::size_t line = 0; // that the number shows
-    bool current = false;
+    QColor color;
     bool visible = false;
 };
 
@@ -81,6 +81,17 @@ void add_rectangle(QQuickWindow* window, QSGNode* parent, const QRectF& rect, co
     node->setRect(rect);
     node->setColor(color);
     parent->appendChildNode(node);
+}
+
+void add_frame(QQuickWindow* window, QSGNode* parent, const QRectF& rect, const QColor& color) {
+    constexpr double line = 1;
+    add_rectangle(window, parent, {rect.left(), rect.top(), rect.width(), line}, color);
+    add_rectangle(window, parent, {rect.left(), rect.bottom() - line, rect.width(), line}, color);
+    add_rectangle(window, parent,
+                  {rect.left(), rect.top() + line, line, rect.height() - (2 * line)}, color);
+    add_rectangle(window, parent,
+                  {rect.right() - line, rect.top() + line, line, rect.height() - (2 * line)},
+                  color);
 }
 
 QSGTransformNode* text_node(QQuickWindow* window, QTextLayout* layout, const QColor& color) {
@@ -150,7 +161,14 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
         last = *id;
         const TextLayouts::Block& block = layouts_.at(*id);
         const double block_height = block.rows() * lineHeight();
-        const bool current = id->line == primary_block.line;
+        // The other carets have a band that is weaker.
+        const bool main_line = id->line == primary_block.line;
+        const auto first_caret = std::ranges::lower_bound(carets_, block.begin, {}, &Caret::caret);
+        const bool other_line = carets_.size() > 1 && !main_line && first_caret != carets_.end() &&
+                                first_caret->caret <= block.end;
+        const QColor number_color = main_line    ? text_color_
+                                    : other_line ? caret_line_color_
+                                                 : gutter_color_;
 
         BlockNode& node = root->blocks[block.id];
         if (node.text == nullptr) {
@@ -161,7 +179,7 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
         place(node.text, 0, y);
 
         if (node.number != nullptr &&
-            (gutter_digits_ == 0 || node.line != id->line || node.current != current)) {
+            (gutter_digits_ == 0 || node.line != id->line || node.color != number_color)) {
             delete node.number;
             node.number = nullptr;
         }
@@ -176,21 +194,32 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
                 line.setPosition(
                     QPointF(free * layouts_.characterWidth(), layouts_.baseline() - line.ascent()));
                 layout.endLayout();
-                node.number = text_node(window(), &layout, current ? text_color_ : gutter_color_);
+                node.number = text_node(window(), &layout, number_color);
                 node.line = id->line;
-                node.current = current;
+                node.color = number_color;
                 root->gutter.appendChildNode(node.number);
             }
             place(node.number, 0, y);
         }
 
         const double top = y - scroll;
+        const auto band = [&](const QColor& color, double strength, double dy = 0) {
+            QColor weaker = color;
+            weaker.setAlphaF(static_cast<float>(color.alphaF() * strength));
+            add_rectangle(window(), &root->highlight, {0, top + dy, width(), block_height}, weaker);
+        };
+        if (const double pulse = pulseOf(line_pulse_);
+            pulse > 0 && pulse_line_ >= block.begin && pulse_line_ <= block.end) {
+            band(match_color_, pulse);
+        }
+        if (other_line && first_caret->empty()) {
+            band(current_line_color_, 0.6);
+        }
         if (*id == primary_block && primary.empty() && current_line_color_.alpha() > 0) {
             const QPointF glide = line_glide_.state() == QAbstractAnimation::Running
                                       ? line_glide_.currentValue().toPointF()
                                       : QPointF();
-            add_rectangle(window(), &root->highlight, {0, top + glide.y(), width(), block_height},
-                          current_line_color_);
+            band(current_line_color_, 1, glide.y());
         }
 
         // Calls `draw` with the rectangle of each row that has a part of this text.
@@ -232,6 +261,22 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
             }
         }
 
+        if (const double pulse = pulseOf(bracket_pulse_); pulse > 0 && bracket_) {
+            for (const std::size_t at : {bracket_->bracket, bracket_->match}) {
+                if (at < block.begin || at >= block.end) {
+                    continue;
+                }
+                QColor fill = match_color_;
+                QColor edge = match_border_color_;
+                fill.setAlphaF(static_cast<float>(fill.alphaF() * pulse));
+                edge.setAlphaF(static_cast<float>(edge.alphaF() * pulse));
+                for_rows(at, at + 1, false, [&](const QRectF& rect) {
+                    add_rectangle(window(), &root->matches, rect.adjusted(-1, 0, 1, 0), fill);
+                    add_frame(window(), &root->matches, rect.adjusted(-1, 0, 1, 0), edge);
+                });
+            }
+        }
+
         while (match != matches.end() && match->end < block.begin) {
             ++match;
         }
@@ -262,10 +307,16 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
     layouts_.keepNear(top_, last);
 
     if (hasActiveFocus()) {
-        QColor color = caret_color_;
+        double strength = 1;
         if (blink_.state() == QAbstractAnimation::Running) {
-            color.setAlphaF(static_cast<float>(color.alphaF() * blink_.currentValue().toDouble()));
+            strength = blink_.currentValue().toDouble();
         }
+        const auto faded = [this](double by) {
+            QColor color = caret_color_;
+            color.setAlphaF(static_cast<float>(color.alphaF() * by));
+            return color;
+        };
+        drawn_carets_.clear();
         for (const Caret& caret : carets_) {
             if (layouts_.blockOf(caret.caret) < top_ || layouts_.blockOf(caret.caret) > last) {
                 continue;
@@ -274,10 +325,27 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
             if (!rect) {
                 continue;
             }
-            if (&caret == &primary && caret_glide_.state() == QAbstractAnimation::Running) {
+            drawn_carets_.push_back(*rect);
+            const bool main = &caret == &primary;
+            if (main && caret_glide_.state() == QAbstractAnimation::Running) {
                 rect->translate(caret_glide_.currentValue().toPointF());
+            } else if (!main && caret.caret == new_caret_ &&
+                       new_caret_glide_.state() == QAbstractAnimation::Running) {
+                rect->translate(new_caret_glide_.currentValue().toPointF());
             }
-            add_rectangle(window(), &root->carets, *rect, color);
+            if (main && motion_ > 0) { // a soft glow
+                for (const auto& [size, part] :
+                     {std::pair(3.0, 0.05), std::pair(2.0, 0.07), std::pair(1.0, 0.12)}) {
+                    add_rectangle(window(), &root->carets, rect->adjusted(-size, -size, size, size),
+                                  faded(strength * part));
+                }
+            }
+            add_rectangle(window(), &root->carets, *rect, faded(strength));
+        }
+        for (const QRectF& gone : gone_carets_) {
+            if (const double left_over = pulseOf(caret_fade_); left_over > 0) {
+                add_rectangle(window(), &root->carets, gone, faded(left_over));
+            }
         }
     }
 

@@ -41,6 +41,9 @@ class DesktopSettings : public QObject {
 public:
     // Starts to read on another thread. Needs a QGuiApplication.
     DesktopSettings();
+    // Without a portal, for tests
+    enum class Source : std::uint8_t { None };
+    explicit DesktopSettings(Source /*source*/) {}
 
     // Waits for the first values, so that the first frame is right. If the portal is slower,
     // the values are applied when they come.
@@ -50,8 +53,12 @@ public:
     void watch();
 
     void forceDark(bool dark);
+    // One value from the portal
+    void apply(const QString& group, const QString& key, const QVariant& value);
 
     bool isDark() const { return dark_; }
+    bool highContrast() const { return high_contrast_; }
+    bool reducedMotion() const { return reduced_motion_ || !animations_; }
     QList<int> leftButtons() const { return buttons_.left; }
     QList<int> rightButtons() const { return buttons_.right; }
 
@@ -64,10 +71,12 @@ private:
     using Groups = QMap<QString, QVariantMap>;
     static Groups read();
     void takeFirstValues();
-    void apply(const QString& group, const QString& key, const QVariant& value);
 
     bool dark_ = false;
     bool dark_forced_ = false;
+    bool high_contrast_ = false;
+    bool reduced_motion_ = false;
+    bool animations_ = true;
     ButtonLayout buttons_ = parse_button_layout(u":minimize,maximize,close");
     std::future<Groups> first_; // last, so that its thread ends before the rest goes
 };

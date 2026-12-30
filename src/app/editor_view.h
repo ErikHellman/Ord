@@ -3,6 +3,7 @@
 #pragma once
 
 #include "commands.h"
+#include "core/brackets.h"
 #include "core/edit_commands.h"
 #include "document.h"
 #include "picker.h"
@@ -51,6 +52,10 @@ class EditorView : public QQuickItem {
     Q_PROPERTY(QColor currentLineColor MEMBER current_line_color_ NOTIFY colorsChanged FINAL)
     Q_PROPERTY(QColor matchColor MEMBER match_color_ NOTIFY colorsChanged FINAL)
     Q_PROPERTY(QColor matchBorderColor MEMBER match_border_color_ NOTIFY colorsChanged FINAL)
+    // The line numbers of the carets other than the main one
+    Q_PROPERTY(QColor caretLineColor MEMBER caret_line_color_ NOTIFY colorsChanged FINAL)
+    // 0: nothing moves. 1: only fades. 2: all.
+    Q_PROPERTY(int motion READ motion WRITE setMotion NOTIFY motionChanged FINAL)
     Q_PROPERTY(QColor gutterColor MEMBER gutter_color_ NOTIFY colorsChanged FINAL)
     // For a scroll bar: the line at the top and the visible lines, as parts of all lines.
     Q_PROPERTY(double scrollPosition READ scrollPosition NOTIFY scrolled FINAL)
@@ -112,6 +117,8 @@ public:
     void setFont(const QFont& font);
     bool wrap() const { return wrap_; }
     void setWrap(bool wrap);
+    int motion() const { return motion_; }
+    void setMotion(int motion);
     bool lineNumbers() const { return line_numbers_; }
     void setLineNumbers(bool shown);
     void setTopInset(double inset);
@@ -126,6 +133,7 @@ Q_SIGNALS:
     void fontChanged();
     void wrapChanged();
     void lineNumbersChanged();
+    void motionChanged();
     void smartMarkdownChanged();
     void topInsetChanged();
     void bottomInsetChanged();
@@ -224,6 +232,10 @@ private:
     void offerPrimarySelection() const;
     void dragTo(QPointF point);
     void restartBlink();
+    void pulseBracket();
+    void showChangedCarets();
+    // Colors of the background of rows, for the paint node
+    double pulseOf(const QVariantAnimation& pulse) const;
     void ensureCaretVisible() { ensureVisible(carets_[primary_]); }
     void ensureVisible(const Caret& caret);
     void showMatch(const Match& match, bool select);
@@ -251,6 +263,8 @@ private:
     QColor selection_color_ = Qt::lightGray;
     QColor current_line_color_ = Qt::transparent;
     QColor gutter_color_ = Qt::gray;
+    QColor caret_line_color_ = Qt::black;
+    int motion_ = 2;
     bool wrap_ = false;
     bool line_numbers_ = false;
     bool smart_markdown_ = true;
@@ -275,7 +289,16 @@ private:
     double wheel_done_ = 0;
     double wheel_target_ = 0;
     QVariantAnimation blink_;
-    QVariantAnimation color_fade_; // from the old syntax colors to the new ones
+    QVariantAnimation bracket_pulse_;
+    std::optional<BracketPair> bracket_;
+    QVariantAnimation line_pulse_; // after a jump to a line
+    std::size_t pulse_line_ = 0;   // an offset in it
+    std::vector<QRectF> drawn_carets_;
+    QVariantAnimation caret_fade_; // of the carets that are gone
+    std::vector<QRectF> gone_carets_;
+    QVariantAnimation new_caret_glide_; // from the caret that it was made from
+    std::size_t new_caret_ = 0;         // its place
+    QVariantAnimation color_fade_;      // from the old syntax colors to the new ones
 
     // While a mouse button is held
     Unit drag_unit_ = Unit::Character;

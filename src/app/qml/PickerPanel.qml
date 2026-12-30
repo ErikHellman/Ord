@@ -37,7 +37,7 @@ Item {
         ParallelAnimation {
             id: appear
             NumberAnimation { target: card; property: "opacity"; from: 0; to: 1; duration: Theme.quick }
-            NumberAnimation { target: card; property: "scale"; from: 0.96; to: 1; duration: Theme.quick; easing.type: Easing.OutCubic }
+            NumberAnimation { target: card; property: "scale"; from: 0.96; to: 1; duration: Theme.quickMove; easing.type: Easing.OutCubic }
         }
 
         MouseArea { anchors.fill: parent }

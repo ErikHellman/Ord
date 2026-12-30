@@ -35,11 +35,11 @@ Rectangle {
             radius: 14
             color: Theme.accentSoft
             border.color: Theme.accent
-            Behavior on x { SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.3 } }
-            Behavior on width { NumberAnimation { duration: Theme.quick; easing.type: Easing.OutCubic } }
+            Behavior on x { enabled: Theme.moves; SpringAnimation { spring: 5; damping: 0.42; epsilon: 0.3 } }
+            Behavior on width { NumberAnimation { duration: Theme.quickMove; easing.type: Easing.OutCubic } }
         }
-        moveDisplaced: Transition { NumberAnimation { property: "x"; duration: Theme.quick; easing.type: Easing.OutCubic } }
-        removeDisplaced: Transition { NumberAnimation { property: "x"; duration: Theme.quick; easing.type: Easing.OutCubic } }
+        moveDisplaced: Transition { NumberAnimation { property: "x"; duration: Theme.quickMove; easing.type: Easing.OutCubic } }
+        removeDisplaced: Transition { NumberAnimation { property: "x"; duration: Theme.quickMove; easing.type: Easing.OutCubic } }
 
         delegate: Item {
             id: tab
@@ -53,7 +53,7 @@ Rectangle {
             width: Math.min(Math.ceil(label.implicitWidth), current ? 340 : 170) + 44
             height: 28
             z: drag.active ? 2 : 1
-            Behavior on width { NumberAnimation { duration: Theme.quick; easing.type: Easing.OutCubic } }
+            Behavior on width { NumberAnimation { duration: Theme.quickMove; easing.type: Easing.OutCubic } }
 
             Rectangle {
                 anchors.fill: parent
@@ -82,7 +82,7 @@ Rectangle {
                     width: 8; height: 8; radius: 4
                     color: Theme.accent
                     scale: tab.modified && !hover.hovered ? 1 : 0
-                    Behavior on scale { NumberAnimation { duration: Theme.quick; easing.type: Easing.OutCubic } }
+                    Behavior on scale { NumberAnimation { duration: Theme.quickMove; easing.type: Easing.OutCubic } }
                 }
                 Rectangle {
                     anchors.fill: parent

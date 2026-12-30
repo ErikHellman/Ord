@@ -35,6 +35,14 @@ void Application::updateTheme() {
     theme_.setDark(appearance == Settings::Appearance::System
                        ? desktop_.isDark()
                        : appearance == Settings::Appearance::Dark);
+    theme_.setHighContrast(desktop_.highContrast());
+    using Wanted = Settings::Motion;
+    const Wanted motion = settings_.motion();
+    theme_.setMotion(motion == Wanted::Off ? Motion::None
+                     : motion == Wanted::Reduced ||
+                             (motion == Wanted::System && desktop_.reducedMotion())
+                         ? Motion::Fades
+                         : Motion::Full);
 }
 
 QQuickWindow* Application::openWindow(std::unique_ptr<Document> first) {

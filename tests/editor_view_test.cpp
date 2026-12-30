@@ -556,3 +556,30 @@ TEST_F(View, KnowsListsInMarkdown) {
     EXPECT_EQ(text(), "- a\n  \n  - b\n  ");
     view->setDocument(nullptr);
 }
+
+TEST_F(View, MovesNothingWithoutMotion) {
+    view->setProperty("matchColor", QColor(Qt::green));
+    view->setText(Text("(a)\nb\nc"));
+    const auto green = [this] {
+        const QImage image = window.grabWindow();
+        int count = 0;
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                const QColor color = image.pixelColor(x, y);
+                count += color.green() > color.red() + 40 && color.green() > color.blue() + 40;
+            }
+        }
+        return count;
+    };
+    view->setCaret(0); // next to a bracket
+    EXPECT_GT(green(), 0);
+    view->setMotion(0);
+    view->setCaret(8);
+    view->setCaret(0);
+    EXPECT_EQ(green(), 0);
+    view->goTo(2, 1);
+    EXPECT_EQ(green(), 0);
+    view->setMotion(1);
+    view->goTo(3, 1);
+    EXPECT_GT(green(), 0); // the line pulses
+}
