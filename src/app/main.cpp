@@ -9,6 +9,7 @@
 #include "window_frame.h"
 
 #include "core/large_text.h"
+#include "core/pdf.h"
 #include "core/piped_input.h"
 
 #ifdef ORD_BENCH_HOOKS
@@ -49,14 +50,16 @@ void choose_text_rendering() {
                                                       : QQuickWindow::NativeTextRendering);
 }
 
-// The modules for the syntax colors are beside the program, installed or in the build folder.
-void find_grammars() {
+// The modules for the syntax colors and the library for PDFs are beside the program, installed or
+// in the build folder.
+void find_modules() {
     std::error_code error;
     const auto program = std::filesystem::read_symlink("/proc/self/exe", error).parent_path();
     for (const char* folder :
          {"../lib/ord/grammars", "../lib64/ord/grammars", "../../lib/ord/grammars"}) {
         if (std::filesystem::exists(program / folder, error)) {
             ord::Grammar::set_folder(program / folder);
+            ord::Pdf::set_library(program / folder / "../libpdfium.so");
             return;
         }
     }
@@ -227,7 +230,7 @@ int main(int argc, char** argv) {
                  : std::async(std::launch::deferred, [] { return ord::LoadedFile(); });
 
     ord::WarmUp warm_up;
-    find_grammars();
+    find_modules();
 
     // Keeps Qt from loading the platform theme plugin of the desktop, which pulls in
     // GTK or the KDE libraries. Desktop settings will come from the portal.

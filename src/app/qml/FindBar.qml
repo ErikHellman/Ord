@@ -10,6 +10,7 @@ Rectangle {
     required property var search // Search, or LargeFind
     readonly property bool lines: bar.search.onlyMatches !== undefined // it can hide the other ones
     readonly property bool bytes: bar.search.bytes !== undefined // of the hex view
+    readonly property bool words: bar.search.words !== undefined // of a PDF
     signal closed
 
     height: search.replaceOpen ? 74 : 40
@@ -79,7 +80,7 @@ Rectangle {
         spacing: 4
 
         BarButton {
-            visible: !bar.lines && !bar.bytes
+            visible: !bar.lines && !bar.bytes && !bar.words
             icon: bar.search.replaceOpen ? "chevron-down" : "chevron-right"
             label: qsTr("Replace")
             onClicked: bar.search.replaceOpen = !bar.search.replaceOpen
@@ -120,6 +121,13 @@ Rectangle {
             label: qsTr("Regular expression")
             on: !bar.bytes && bar.search.regex
             onClicked: bar.search.regex = !on
+        }
+        BarButton {
+            visible: bar.words
+            glyph: "W"
+            label: qsTr("Whole words")
+            on: bar.words && bar.search.words
+            onClicked: bar.search.words = !on
         }
         BarButton {
             visible: bar.bytes

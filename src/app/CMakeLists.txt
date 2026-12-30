@@ -31,11 +31,11 @@ qt_add_qml_module(ord
     URI Ord
     NO_PLUGIN
     QML_FILES qml/Field.qml qml/FindBar.qml qml/BranchLabel.qml qml/BlameCard.qml qml/ChangePeek.qml qml/IconButton.qml qml/HexPage.qml qml/KeyCap.qml qml/LargeFilePage.qml qml/Main.qml
-        qml/Pane.qml qml/ProblemBar.qml qml/PickerPanel.qml qml/PicturePage.qml qml/DrawingPage.qml qml/PageBar.qml qml/ArchivePage.qml qml/PanelNotice.qml qml/CertificatePage.qml qml/FactsTable.qml qml/FontPage.qml qml/ProgramPage.qml qml/RowList.qml qml/PreviewSwitch.qml qml/TablePage.qml qml/ReaderPage.qml qml/TableHeader.qml qml/FilterPanel.qml qml/PopupMenu.qml qml/QuestionSheet.qml qml/SaveButton.qml
+        qml/Pane.qml qml/ProblemBar.qml qml/PickerPanel.qml qml/PicturePage.qml qml/DrawingPage.qml qml/PageBar.qml qml/ArchivePage.qml qml/PanelNotice.qml qml/PdfPage.qml qml/CertificatePage.qml qml/FactsTable.qml qml/FontPage.qml qml/ProgramPage.qml qml/RowList.qml qml/PreviewSwitch.qml qml/TablePage.qml qml/ReaderPage.qml qml/TableHeader.qml qml/FilterPanel.qml qml/PopupMenu.qml qml/QuestionSheet.qml qml/SaveButton.qml
         qml/PushButton.qml qml/Segments.qml qml/SettingRow.qml qml/SettingsGeneral.qml qml/SettingsShortcuts.qml qml/SettingsWindow.qml qml/DefaultApps.qml qml/SwitchButton.qml qml/ThemePicker.qml
         qml/ScrollMark.qml qml/ScrollThumb.qml qml/Shadow.qml qml/Sidebar.qml qml/NameField.qml qml/SplitGrip.qml qml/StartHint.qml qml/StatusBar.qml qml/StatusItem.qml
         qml/TabStrip.qml qml/Tip.qml qml/WindowButton.qml
-    SOURCES archive_viewer.cpp archive_viewer.h certificate_viewer.cpp certificate_viewer.h font_viewer.cpp font_viewer.h facts.h program_viewer.cpp program_viewer.h background.h make_viewer.cpp make_viewer.h
+    SOURCES archive_viewer.cpp archive_viewer.h certificate_viewer.cpp certificate_viewer.h font_viewer.cpp font_viewer.h pdf_viewer.cpp pdf_viewer.h pdf_view.cpp pdf_view.h facts.h program_viewer.cpp program_viewer.h background.h make_viewer.cpp make_viewer.h
         desktop_settings.cpp desktop_settings.h document.cpp document.h document_format.cpp
         editor_folding.cpp editor_git.cpp editor_input.cpp editor_paint.cpp editor_view.cpp editor_view.h
         git_file.cpp git_file.h git_runner.cpp git_runner.h repository.cpp repository.h tree_watch.cpp tree_watch.h

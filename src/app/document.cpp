@@ -222,6 +222,9 @@ void Document::showBytes() {
             setProblem(reason, {});
         }
     });
+    if (const auto place = storage_ != nullptr ? storage_->placeIn(file_) : std::nullopt) {
+        viewer->returnTo(*place);
+    }
     connect(viewer, &Viewer::bytesWanted, this, [this](quint64 offset, quint64 count) {
         showHex(true);
         if (auto* hex = qobject_cast<HexViewer*>(viewer_)) {
@@ -367,6 +370,12 @@ void Document::showPlace(std::size_t line, std::size_t column) {
 }
 
 void Document::rememberPlace() {
+    if (storage_ != nullptr && viewer_ != nullptr && !file_.empty()) {
+        if (const auto place = viewer_->placeToKeep()) {
+            storage_->rememberPlace(file_, *place);
+        }
+        return;
+    }
     if (storage_ != nullptr && loaded_ && viewer_ == nullptr && !file_.empty() &&
         !view.selections.empty()) {
         const Selection& main = view.selections[std::min(view.primary, view.selections.size() - 1)];

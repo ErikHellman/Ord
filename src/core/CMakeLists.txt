@@ -29,7 +29,7 @@ add_library(ord_core STATIC
     hex_file.cpp hex_file.h file_kind.cpp file_kind.h animated_png.cpp animated_png.h
     indentation.cpp indentation.h
     large_text.cpp large_text.h
-    piped_input.cpp piped_input.h
+    pdf.cpp pdf.h piped_input.cpp piped_input.h
     program/elf.cpp program/mach.cpp program/pe.cpp program/program.cpp program/program.h
     program/reader.h
     language.cpp language.h
@@ -44,7 +44,7 @@ add_library(ord_core STATIC
     utf8.cpp utf8.h)
 target_include_directories(ord_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(ord_core PRIVATE ord_options PkgConfig::Md4c PkgConfig::PCRE2 PkgConfig::TreeSitter)
-target_include_directories(ord_core SYSTEM PRIVATE ${Archive_INCLUDE_DIRS} ${Freetype_INCLUDE_DIRS}
+target_include_directories(ord_core SYSTEM PRIVATE ${PROJECT_SOURCE_DIR}/third_party/pdfium/include ${Archive_INCLUDE_DIRS} ${Freetype_INCLUDE_DIRS}
     ${Harfbuzz_INCLUDE_DIRS})
 target_link_libraries(ord_core PRIVATE ${CMAKE_DL_LIBS})
 add_dependencies(ord_core ord_grammars)

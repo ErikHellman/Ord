@@ -77,4 +77,8 @@ std::string_view picture_format(std::string_view first) {
     return container_format(first);
 }
 
+bool is_pdf(std::string_view first) {
+    return first.starts_with("%PDF-");
+}
+
 } // namespace ord

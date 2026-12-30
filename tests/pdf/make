@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+"""Makes the PDFs for the tests again. The password of locked.pdf is "sesame"."""
+import hashlib
+import pathlib
+
+PADDING = bytes.fromhex("28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A")
+
+
+def rc4(key, data):
+    state = list(range(256))
+    j = 0
+    for i in range(256):
+        j = (j + state[i] + key[i % len(key)]) % 256
+        state[i], state[j] = state[j], state[i]
+    out = bytearray()
+    i = j = 0
+    for byte in data:
+        i = (i + 1) % 256
+        j = (j + state[i]) % 256
+        state[i], state[j] = state[j], state[i]
+        out.append(byte ^ state[(state[i] + state[j]) % 256])
+    return bytes(out)
+
+
+def padded(password):
+    return (password.encode() + PADDING)[:32]
+
+
+def write(name, objects, password=None, owner="owner", rights=-1):
+    """Writes objects, which are texts, or a pair of a dictionary and the bytes of a stream."""
+    trailer = "/Root 1 0 R"
+    key = None
+    if password is not None:
+        identity = b"0123456789abcdef"
+        by_owner = rc4(hashlib.md5(padded(owner)).digest()[:5], padded(password))
+        flags = (rights & 0xFFFFFFFF).to_bytes(4, "little")
+        key = hashlib.md5(padded(password) + by_owner + flags + identity).digest()[:5]
+        by_user = rc4(key, PADDING)
+        objects = objects + [
+            f"<</Filter/Standard/V 1/R 2/O<{by_owner.hex()}>/U<{by_user.hex()}>/P {rights}>>"]
+        trailer += f"/Encrypt {len(objects)} 0 R/ID[<{identity.hex()}><{identity.hex()}>]"
+    out = bytearray(b"%PDF-1.7\n%\xe2\xe3\xcf\xd3\n")
+    places = []
+    for number, each in enumerate(objects, 1):
+        places.append(len(out))
+        out += f"{number} 0 obj\n".encode()
+        if isinstance(each, tuple):
+            stream = each[1]
+            if key is not None:
+                one = hashlib.md5(key + number.to_bytes(3, "little") + b"\0\0").digest()[:10]
+                stream = rc4(one, stream)
+            out += f"<<{each[0]}/Length {len(stream)}>>\nstream\n".encode() + stream + b"\nendstream"
+        else:
+            out += each.encode()
+        out += b"\nendobj\n"
+    start = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    for place in places:
+        out += f"{place:010} 00000 n \n".encode()
+    out += f"trailer\n<</Size {len(objects) + 1}{trailer}>>\nstartxref\n{start}\n%%EOF\n".encode()
+    (pathlib.Path(__file__).parent / name).write_bytes(out)
+
+
+def page(content, size="0 0 200 300", more=""):
+    return (f"<</Type/Page/Parent 2 0 R/MediaBox[{size}]/Contents {content} 0 R"
+            f"/Resources<</Font<</F 3 0 R>>>>{more}>>")
+
+
+FONT = "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"
+
+write("sample.pdf", [
+    "<</Type/Catalog/Pages 2 0 R/AcroForm<</Fields[14 0 R]/DA(/F 12 Tf 0 g)/DR<</Font<</F 3 0 R>>>>>>"
+    "/OpenAction<</S/JavaScript/JS(app.alert\\(1\\))>>>>",
+    "<</Type/Pages/Kids[4 0 R 6 0 R 8 0 R]/Count 3>>",
+    FONT,
+    page(5, more="/Annots[10 0 R 11 0 R 12 0 R 13 0 R 14 0 R]"),
+    ("", b"1 0 0 rg 20 250 40 30 re f 0 g BT /F 12 Tf 20 200 Td (Hello World) Tj 0 -20 Td"
+         b" (see https://example.org/a now) Tj ET"),
+    page(7, "0 0 200 300", "/Rotate 90"),
+    ("", b"BT /F 12 Tf 20 200 Td (Turned page) Tj ET"),
+    page(9, "0 0 400 300"),
+    ("", b"BT /F 12 Tf 20 200 Td (hello again, helloworld) Tj ET"),
+    "<</Type/Annot/Subtype/Link/Rect[20 100 60 120]/Border[0 0 0]/Dest[8 0 R/XYZ 0 200 0]>>",
+    "<</Type/Annot/Subtype/Link/Rect[70 100 110 120]/Border[0 0 0]/A<</S/URI/URI(https://example.com/)>>>>",
+    "<</Type/Annot/Subtype/Link/Rect[120 100 160 120]/Border[0 0 0]/A<</S/Launch/F(other.txt)>>>>",
+    "<</Type/Annot/Subtype/Link/Rect[20 60 60 80]/Border[0 0 0]/A<</S/JavaScript/JS(app.alert\\(2\\))>>>>",
+    "<</Type/Annot/Subtype/Widget/FT/Tx/T(name)/V(Field)/F 4/Rect[20 20 120 40]/DA(/F 12 Tf 0 g)"
+    "/P 4 0 R/AP<</N 15 0 R>>>>",
+    ("/Type/XObject/Subtype/Form/BBox[0 0 100 20]/Resources<</Font<</F 3 0 R>>>>",
+     b"0 0 1 rg 0 0 100 20 re f"),
+])
+ONE = ["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[4 0 R]/Count 1>>", FONT, page(5),
+       ("", b"BT /F 12 Tf 20 200 Td (A secret) Tj ET")]
+write("locked.pdf", ONE, "sesame")
+write("no-copy.pdf", ONE, "", rights=-1 - (1 << 4))
+write("empty.pdf", ONE[:4] + [("", b"0 0 1 rg 20 20 100 100 re f")])

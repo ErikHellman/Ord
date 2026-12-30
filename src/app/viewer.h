@@ -4,6 +4,7 @@
 
 #include "commands.h"
 #include "core/file.h"
+#include "core/places.h"
 #include "picker.h"
 
 #include <QObject>
@@ -39,6 +40,10 @@ public:
 
     // Brings back the place that shows now, after goToLine().
     virtual std::function<void()> placeKeeper() { return {}; }
+
+    // For the next time that this file opens. Only the viewer knows what the numbers mean.
+    virtual std::optional<Place> placeToKeep() const { return std::nullopt; }
+    virtual void returnTo(const Place& /*place*/) {}
 
     virtual bool isModified() const { return false; }
     // Writes the content as it is now, on any thread.

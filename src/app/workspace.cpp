@@ -1072,7 +1072,7 @@ void Workspace::followLink(const QString& target) {
     };
     if (std::filesystem::is_regular_file(status)) {
         const std::string first = begin();
-        if (!first.contains('\0') || !picture_format(first).empty()) {
+        if (!first.contains('\0') || !picture_format(first).empty() || is_pdf(first)) {
             open({Target{.file = file}});
             return;
         }

@@ -20,6 +20,18 @@ include(GNUInstallDirs)
 set(ORD_GRAMMAR_FOLDER ${PROJECT_BINARY_DIR}/lib/ord/grammars)
 include(cmake/OrdCompileOptions.cmake)
 
+# For PDFs. tools/get-pdfium gets it. Ord loads it at the first PDF, and works without it.
+set(ORD_PDFIUM ${PROJECT_SOURCE_DIR}/third_party/pdfium/lib/libpdfium.so CACHE FILEPATH
+    "The library of PDFium that comes with Ord, or empty")
+if(EXISTS "${ORD_PDFIUM}")
+    configure_file(${ORD_PDFIUM} ${PROJECT_BINARY_DIR}/lib/ord/libpdfium.so COPYONLY)
+    install(PROGRAMS ${ORD_PDFIUM} DESTINATION ${CMAKE_INSTALL_LIBDIR}/ord)
+    install(DIRECTORY third_party/pdfium/licenses/
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ord/pdfium)
+elseif(ORD_PDFIUM)
+    message(WARNING "Without ${ORD_PDFIUM}, Ord shows no PDFs. Run tools/get-pdfium.")
+endif()
+
 set(QT_NO_PRIVATE_MODULE_WARNING ON)
 find_package(Qt6 6.12 REQUIRED COMPONENTS Core DBus Gui GuiPrivate Network Qml Quick
     WaylandClient WaylandClientPrivate)

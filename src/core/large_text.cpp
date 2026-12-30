@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "core/large_text.h"
 
+#include "core/file_kind.h"
+
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -95,7 +97,8 @@ std::string LargeText::read(std::uint64_t offset, std::size_t count) const {
 }
 
 bool LargeText::is_text() const {
-    return !read(0, step).contains('\0');
+    const std::string first = read(0, step);
+    return !first.contains('\0') && !is_pdf(first);
 }
 
 LargeText::Line LargeText::line(std::uint64_t begin) const {

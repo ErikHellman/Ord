@@ -35,3 +35,8 @@ TEST(AnimatedPng, AStillOrBrokenFileIsNone) {
     EXPECT_FALSE(read_animated_png("\x89PNG\r\n\x1a\n"));
     EXPECT_FALSE(read_animated_png("\x89PNG\r\n\x1a\n" + std::string(100, 'x')));
 }
+
+TEST(FileKind, APdfIsNoText) {
+    EXPECT_TRUE(is_pdf("%PDF-1.7\n1 0 obj"));
+    EXPECT_FALSE(is_pdf("% PDF-1.7"));
+}

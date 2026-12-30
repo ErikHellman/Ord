@@ -19,7 +19,10 @@ namespace ord {
 // away, what still runs is asked to stop, and the object waits for it.
 class Background {
 public:
-    ~Background() { stop_.request_stop(); }
+    ~Background() { stop(); }
+
+    // What runs now does not come to its end.
+    void stop() { stop_.request_stop(); }
 
     // Runs `work(stop)` there and then `then(result)` on the thread of `owner`.
     template <typename Work, typename Then>

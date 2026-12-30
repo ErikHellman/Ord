@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "core/encoding.h"
 
+#include "core/file_kind.h"
 #include "core/utf8.h"
 
 #include <algorithm>
@@ -310,6 +311,7 @@ DecodedText decode_text(const std::shared_ptr<const char>& data, std::size_t siz
         }
         result.binary = !converted;
     }
+    result.binary = result.binary || is_pdf(all);
     if (!converted && !result.format.bom && !is_utf8(all)) {
         result.format.encoding = Encoding::Windows1252;
         converted = windows_1252_to_utf8(all);
