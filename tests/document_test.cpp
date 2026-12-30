@@ -75,6 +75,43 @@ protected:
     std::unique_ptr<Storage> storage;
 };
 
+TEST_F(Documents, FormatsInOneStepAndKeepsTheCaretAtItsLetter) {
+    Document document(storage.get());
+    document.create(Text("{\"a\":1,\"b\":[1,2]}"));
+    QObject context;
+    Selections after;
+    QObject::connect(&document, &Document::selectionsRestored, &context,
+                     [&](const Selections& selections) { after = selections; });
+    const Selections before{{.anchor = 7, .caret = 7}}; // after the comma, before "b"
+    document.formatText(before, before.front(), {});
+    ASSERT_TRUE(wait([&] { return !after.empty(); }));
+    EXPECT_EQ(document.text().str(), "{\n  \"a\": 1,\n  \"b\": [1, 2]\n}\n");
+    EXPECT_EQ(document.language().id, "json");
+    EXPECT_EQ(document.text().substr(after.front().caret, 1), "b");
+    document.undo();
+    EXPECT_EQ(document.text().str(), "{\"a\":1,\"b\":[1,2]}");
+}
+
+TEST_F(Documents, FormatsASelection) {
+    Document document(storage.get());
+    document.create(Text("{\n    \"a\":   {\"b\":1}\n}"));
+    const Selection selection{.anchor = 13, .caret = 20};
+    document.formatText({selection}, selection, {});
+    ASSERT_TRUE(wait([&] { return document.modified() && document.text().line_count() > 3; }));
+    EXPECT_EQ(document.text().str(), "{\n    \"a\":   {\n        \"b\": 1\n    }\n}");
+}
+
+TEST_F(Documents, SaysWhyItDoesNotFormat) {
+    Document document(storage.get());
+    document.create(Text("{\n  \"a\" 1\n}"));
+    document.formatText({}, {}, {});
+    ASSERT_TRUE(wait([&] { return !document.problem().isEmpty(); }));
+    EXPECT_EQ(document.problemLine(), 2);
+    EXPECT_EQ(document.problemColumn(), 7);
+    type(document, 0, " ");
+    EXPECT_TRUE(document.problem().isEmpty());
+}
+
 TEST_F(Documents, SavesOnlyWhenAsked) {
     put("one\r\n");
     Document document(storage.get());

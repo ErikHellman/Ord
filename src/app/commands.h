@@ -59,6 +59,7 @@ enum class CommandId : std::uint8_t {
     ShiftLeft,
     InsertTab,
     ToggleComment,
+    FormatDocument,
     UpperCase,
     LowerCase,
     Capitalize,

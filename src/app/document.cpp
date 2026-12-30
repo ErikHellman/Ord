@@ -250,6 +250,7 @@ void Document::textChanged(const Text& old, const Change& change) {
     if (!detected_indentation_ && text().line_count() != old.line_count()) {
         detectIndentation();
     }
+    setProblem({}, {});
     Q_EMIT edited(old, change);
 }
 

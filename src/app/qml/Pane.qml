@@ -88,7 +88,9 @@ FocusScope {
                 if (editor.shownChange >= 0 || editor.cardLine >= 0) {
                     editor.shownChange = -1;
                     editor.cardLine = -1;
-                } else if (pane.side.search)
+                } else if (pane.side.document && pane.side.document.problem !== "")
+                    pane.side.document.forgetProblem();
+                else if (pane.side.search)
                     pane.side.search.close();
             }
         }
@@ -110,6 +112,26 @@ FocusScope {
                 search: Qt.binding(() => pane.side.search)
             })
             onLoaded: item.closed.connect(() => editor.forceActiveFocus())
+        }
+        Loader {
+            id: problemBar
+            anchors { top: parent.top; topMargin: findBar.active ? findBar.height + 20 : 12; horizontalCenter: parent.horizontalCenter }
+            active: pane.side.document !== null && pane.side.document.problem !== ""
+            Component.onCompleted: setSource("ProblemBar.qml", {
+                document: Qt.binding(() => pane.side.document),
+                most: Qt.binding(() => paper.width - 24)
+            })
+            onLoaded: {
+                item.wanted.connect((line, column) => {
+                    editor.forceActiveFocus();
+                    editor.showPlace(line, column);
+                    pane.side.document.forgetProblem();
+                });
+                item.closed.connect(() => {
+                    editor.forceActiveFocus();
+                    pane.side.document.forgetProblem();
+                });
+            }
         }
         Loader { // appears just after the text
             id: statusBar

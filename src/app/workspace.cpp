@@ -1285,6 +1285,13 @@ void Workspace::run(CommandId command) {
             editor()->run(command);
         }
         break;
+    case CommandId::FormatDocument:
+        if (editor() != nullptr && document != nullptr) {
+            document->formatText(editor()->selections(),
+                                 {.anchor = editor()->anchor(), .caret = editor()->caret()},
+                                 folder_ != nullptr ? folder_->root() : std::filesystem::path());
+        }
+        break;
     case CommandId::ToggleSidebar:
         if (folder_ != nullptr) {
             setSidebarShown(!sidebar_shown_);

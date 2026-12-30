@@ -110,6 +110,9 @@ public:
     void showState(const ViewState& state);
     // "42" or "42:7". Gives what to show in the picker.
     Picker::LineAnswer goToLine(QStringView text);
+    Q_INVOKABLE void showPlace(int line, int column) {
+        goTo(static_cast<std::size_t>(line), static_cast<std::size_t>(column));
+    }
     void goTo(std::size_t line, std::size_t column);
     // One of the commands that change text or carets.
     void run(CommandId command);

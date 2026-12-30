@@ -12,6 +12,9 @@ add_library(ord_core STATIC
     encoding.cpp encoding.h
     file.cpp file.h
     fields.h folder.cpp folder.h git.cpp git.h line_diff.cpp line_diff.h folding.cpp folding.h
+    format/format.cpp format/format.h format/json.cpp format/problem.h format/rules.cpp
+    format/toml.cpp format/tree.cpp format/tree.h format/xml.cpp format/yaml.cpp format/yaml.h
+    format/yaml_writer.cpp
     indentation.cpp indentation.h
     language.cpp language.h
     lexer.cpp lexer.h

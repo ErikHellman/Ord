@@ -132,6 +132,8 @@ constexpr std::array table{
     Command{CommandId::ToggleComment, "toggle-comment",
             QT_TRANSLATE_NOOP("Command", "Toggle Comment"), edit,
             keys<ctrl + Qt::Key_Slash, ctrl + shift + Qt::Key_Slash>},
+    Command{CommandId::FormatDocument, "format-document",
+            QT_TRANSLATE_NOOP("Command", "Format Document"), edit, keys<ctrl + shift + Qt::Key_I>},
     Command{CommandId::UpperCase,
             "upper-case",
             QT_TRANSLATE_NOOP("Command", "Make Upper Case"),

@@ -49,6 +49,10 @@ class Document : public QObject {
     Q_PROPERTY(QString indentationName READ indentationName NOTIFY indentationChanged FINAL)
     Q_PROPERTY(QString encodingName READ encodingName NOTIFY formatChanged FINAL)
     Q_PROPERTY(QString lineEndingName READ lineEndingName NOTIFY formatChanged FINAL)
+    // Why a command did nothing, until the next edit. The line is 0 if it has no place.
+    Q_PROPERTY(QString problem READ problem NOTIFY problemChanged FINAL)
+    Q_PROPERTY(int problemLine READ problemLine NOTIFY problemChanged FINAL)
+    Q_PROPERTY(int problemColumn READ problemColumn NOTIFY problemChanged FINAL)
 
 public:
     // Without a storage, for tests of views, nothing is read or written.
@@ -109,6 +113,15 @@ public:
     // Undo does not change the encoding back. Line breaks of a mixed text become equal.
     void setFormat(TextFormat format);
 
+    // Lays out the selected text, or all of it. Ends with formatted(), with a problem, or with
+    // nothing if the layout is right. A document without a file has the rules of `folder`.
+    void formatText(const Selections& selections, Selection selection,
+                    const std::filesystem::path& folder);
+    QString problem() const { return problem_; }
+    int problemLine() const { return problem_line_; }
+    int problemColumn() const { return problem_column_; }
+    Q_INVOKABLE void forgetProblem() { setProblem({}, {}); }
+
     enum class IfChanged : std::uint8_t { Ask, Overwrite };
     // Ends with saved() or saveFailed(). A document without a file needs saveAs().
     void save(IfChanged if_changed = IfChanged::Ask);
@@ -149,10 +162,16 @@ Q_SIGNALS:
     void edited(const ord::Text& old, const ord::Change& change);
     // After undo and redo.
     void selectionsRestored(const ord::Selections& selections);
+    void formatted();
+    void problemChanged();
     void saved();
     void saveFailed(ord::SaveError error);
 
 private:
+    struct FormatJob;
+    static void runFormat(FormatJob& job);
+    void useFormat(const FormatJob& job);
+    void setProblem(const QString& message, std::optional<std::size_t> offset);
     void show(const LoadedFile& content);
     void replaceBy(const FileContent& content, CommonParts same);
     void reload(bool only_if_changed);
@@ -194,6 +213,12 @@ private:
     std::pair<std::size_t, std::size_t> wanted_place_; // a line and a column, or 0
     std::vector<std::shared_ptr<const void>> kept_;
     QTimer disk_timer_; // after a change in the folder of the file
+
+    QString problem_;
+    int problem_line_ = 0;
+    int problem_column_ = 0;
+    bool formatting_ = false;
+    std::jthread formatter_;
 
     QTimer recovery_timer_;
     std::string recovery_id_; // empty: no copy on the disk

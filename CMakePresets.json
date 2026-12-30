@@ -65,7 +65,7 @@
     { "name": "debug", "configurePreset": "debug" },
     { "name": "asan", "configurePreset": "asan" },
     { "name": "tsan", "configurePreset": "tsan" },
-    { "name": "fuzz", "configurePreset": "fuzz", "targets": [ "fuzz_edit", "fuzz_editorconfig", "fuzz_encoding", "fuzz_search", "fuzz_state", "fuzz_syntax" ] }
+    { "name": "fuzz", "configurePreset": "fuzz", "targets": [ "all_fuzz_tests" ] }
   ],
   "testPresets": [
     {

@@ -145,6 +145,11 @@ void EditorView::setDocument(Document* document) {
         }
     });
     connect(document, &Document::indentationChanged, this, &EditorView::updateTabs);
+    connect(document, &Document::formatted, this, [this] {
+        normalizeCarets();
+        ensureCaretVisible();
+        Q_EMIT selectionChanged();
+    });
     connect(document, &Document::selectionsRestored, this, [this](const Selections& selections) {
         if (!selections.empty()) {
             carets_.clear();
