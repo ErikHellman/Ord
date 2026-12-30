@@ -179,6 +179,26 @@ TEST_F(Tabs, ALargeFileThatIsNoTextOpensInHexAtOnce) {
     EXPECT_TRUE(document->showsHex());
 }
 
+TEST_F(Tabs, LinksOfAPreview) {
+    const fs::path file = put("a.md", "text\n");
+    const fs::path other = put("other file.txt", "one\n");
+    put("data.bin", std::string("a\0b", 3));
+    open(file);
+    const int tabs = workspace->rowCount();
+    workspace->followLink(QStringLiteral("javascript:alert(1)"));
+    workspace->followLink(QStringLiteral("data:text/html,x"));
+    EXPECT_FALSE(asks());
+    for (const char* target : {"mailto:a@a.example", "data.bin", ".", "none.txt"}) {
+        workspace->followLink(QString::fromUtf8(target));
+        ASSERT_TRUE(asks()) << target;
+        workspace->answer(1);
+    }
+    EXPECT_EQ(workspace->rowCount(), tabs);
+    workspace->followLink(QStringLiteral("other%20file.txt#part"));
+    ASSERT_TRUE(wait([&] { return workspace->document()->file() == other; }));
+    EXPECT_FALSE(asks());
+}
+
 TEST_F(Tabs, HexAsksToSaveFirst) {
     const fs::path file = put("a.txt", "one\n");
     Document* document = open(file);

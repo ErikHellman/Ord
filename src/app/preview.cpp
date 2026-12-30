@@ -31,6 +31,15 @@ Preview::Kind Preview::kindOf(const Document& document) {
     if (language == "markdown") {
         return Kind::Markdown;
     }
+    if (language == "calendar") {
+        return Kind::Calendar;
+    }
+    if (language == "mail") {
+        return Kind::Mail;
+    }
+    if (language == "rtf") {
+        return Kind::RichText;
+    }
     return Kind::None;
 }
 
@@ -41,6 +50,9 @@ Preview* Preview::make(Kind kind, Document* document) {
     case Kind::Table:
         return new TablePreview(document);
     case Kind::Markdown:
+    case Kind::Calendar:
+    case Kind::Mail:
+    case Kind::RichText:
         return new PagePreview(kind, document);
     default:
         return nullptr;

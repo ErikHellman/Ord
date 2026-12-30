@@ -1,0 +1,9 @@
+gantt
+  title Phases
+  dateFormat YYYY-MM-DD
+  section Core
+    Phase 1 :done, a, 2026-01-05, 12d
+    Phase 2 :active, b, after a, 9d
+  section Views
+    Phase 3 :crit, c, after b, 14d
+    Gate :milestone, after c, 0d

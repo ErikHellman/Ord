@@ -1,0 +1,8 @@
+stateDiagram-v2
+  [*] --> Clean
+  Clean --> Changed : type
+  Changed --> Saving : Ctrl+S
+  Saving --> Clean
+  Saving --> Changed : error
+  note right of Saving : on a worker
+  Clean --> [*]

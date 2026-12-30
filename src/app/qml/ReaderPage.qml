@@ -38,7 +38,8 @@ FocusScope {
             clicked.x = at.x;
             clicked.y = at.y;
             page.pane.side.activate();
-            page.pane.menuWanted("edit", clicked);
+            page.file.setMenuLink(view.link);
+            page.pane.menuWanted("preview-page", clicked);
         }
         Item { id: clicked; height: 20 }
         Item {

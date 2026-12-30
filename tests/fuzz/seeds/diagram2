@@ -1,0 +1,14 @@
+sequenceDiagram
+  autonumber
+  participant U as You
+  actor O as Ord
+  U->>+O: Open the file
+  loop each part
+    O->>O: read
+  end
+  alt it works
+    O-->>-U: Text
+  else it fails
+    O--xU: Message
+  end
+  Note over U,O: done

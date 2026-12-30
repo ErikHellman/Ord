@@ -236,6 +236,13 @@ QTextCharFormat PageLayout::format(const PageStyle& style, const TextWish& wish)
     if (style.mark) {
         color = look.text;
     }
+    if (const std::int32_t back = style.background >= 0 ? style.background : wish.background;
+        back >= 0) { // The author chose both colors for each other.
+        const bool light = QColor::fromRgb(static_cast<QRgb>(back)).lightnessF() > 0.5F;
+        color = style.color >= 0 ? QColor::fromRgb(static_cast<QRgb>(style.color))
+                : light          ? QColor(0x1f, 0x1f, 0x1f)
+                                 : QColor(Qt::white);
+    }
     format.setForeground(color);
     return format;
 }
@@ -298,6 +305,7 @@ std::shared_ptr<QTextLayout> PageLayout::lay_out(const QString& string, const So
                         : wish.align == PageAlign::Right   ? Qt::AlignRight
                         : wish.align == PageAlign::Justify ? Qt::AlignJustify
                                                            : Qt::AlignLeft);
+    option.setTabStopDistance(24); // a quarter of an inch, as lists in RTF have it
     if (wish.code) {
         option.setTabStopDistance(4 * QFontMetricsF(base).horizontalAdvance(u' '));
     }
@@ -729,9 +737,10 @@ void PageLayout::add_table(Made& made, const PageBlock& block, double x, double&
                  ++i) {
                 cell_width += widths[i];
             }
-            const QSizeF size =
-                add_text(made, cell.text, {cell_x + side, y + above},
-                         {.width = std::max(10.0, cell_width - (2 * side)), .align = cell.align});
+            const QSizeF size = add_text(made, cell.text, {cell_x + side, y + above},
+                                         {.width = std::max(10.0, cell_width - (2 * side)),
+                                          .align = cell.align,
+                                          .background = cell.background});
             if (cell.header || cell.background >= 0) {
                 made.block.shapes.push_back(
                     {.rect = {cell_x, y, cell_width, 0},

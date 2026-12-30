@@ -317,6 +317,9 @@ void Document::show(const LoadedFile& content) {
     detectLanguage();
     loaded_ = true;
     updatePreview();
+    if (preview_kind_ == static_cast<int>(Preview::Kind::RichText)) {
+        setPreviewMode(PreviewOnly); // The code is for few people.
+    }
     findPlace();
     Q_EMIT formatChanged();
     Q_EMIT loadedChanged();

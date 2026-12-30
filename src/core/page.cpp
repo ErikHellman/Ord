@@ -442,6 +442,7 @@ void PageBuilder::open(std::string_view tag, const Attributes& attributes) {
         } else if (tag == "td" || tag == "th") {
             ends(" td th ", " table ");
         } else if (tag == "tr") {
+            ends(" td th ", " table "); // which can be without a row
             ends(" tr ", " table ");
         } else if (tag == "dt" || tag == "dd") {
             ends(" dt dd ", " dl table ");
@@ -557,6 +558,7 @@ void PageBuilder::open(std::string_view tag, const Attributes& attributes) {
     } else if (tag == "tr") {
         if (!tables_.empty()) {
             tables_.back().rows.emplace_back();
+            tables_.back().in_cell = false;
         }
     } else if (tag == "td" || tag == "th") {
         style.bold = style.bold || tag == "th";

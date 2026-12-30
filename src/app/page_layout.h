@@ -125,6 +125,7 @@ private:
         PageAlign align = PageAlign::Left;
         QColor color;
         double leading = 1.55;
+        std::int32_t background = -1; // of a cell
     };
 
     std::vector<std::int32_t> chain(std::int32_t container) const;

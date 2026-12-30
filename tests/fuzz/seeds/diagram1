@@ -1,0 +1,12 @@
+flowchart TD
+  A[Open a file] --> B{Text?}
+  B -->|yes| C(Read it)
+  B -- no --> D[[Show bytes]]
+  C --> E[(Session)]
+  D -.-> E
+  subgraph save [Saving]
+    direction LR
+    F([Write copy]) ==> G{{Rename}}
+  end
+  E --> F
+  G --> A

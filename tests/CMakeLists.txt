@@ -3,7 +3,7 @@
 find_package(GTest REQUIRED)
 include(GoogleTest)
 
-add_executable(ord_core_tests command_line_test.cpp csv_test.cpp page_test.cpp diagram_test.cpp default_apps_test.cpp edit_commands_test.cpp encoding_test.cpp file_test.cpp folder_test.cpp folding_test.cpp format_test.cpp large_text_test.cpp piped_input_test.cpp git_test.cpp file_kind_test.cpp hex_file_test.cpp line_diff_test.cpp session_test.cpp
+add_executable(ord_core_tests command_line_test.cpp csv_test.cpp page_test.cpp calendar_test.cpp mail_test.cpp rtf_test.cpp diagram_test.cpp default_apps_test.cpp edit_commands_test.cpp encoding_test.cpp file_test.cpp folder_test.cpp folding_test.cpp format_test.cpp large_text_test.cpp piped_input_test.cpp git_test.cpp file_kind_test.cpp hex_file_test.cpp line_diff_test.cpp session_test.cpp
     language_test.cpp places_test.cpp recovery_test.cpp search_test.cpp syntax_test.cpp text_test.cpp text_buffer_test.cpp
     utf8_test.cpp)
 target_compile_definitions(ord_core_tests PRIVATE ORD_GRAMMAR_FOLDER="${ORD_GRAMMAR_FOLDER}")

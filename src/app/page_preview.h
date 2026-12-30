@@ -27,6 +27,9 @@ public:
 
     QString page() const override { return QStringLiteral("ReaderPage.qml"); }
     bool run(CommandId command) override;
+    // "preview-page" is the menu of the right button.
+    QVariantList choices(const QString& menu) const override;
+    void choose(const QString& menu, int index) override;
     bool syncs() const override { return kind_ == Kind::Markdown; }
 
     bool isReady() const { return content_ != nullptr; }
@@ -36,6 +39,7 @@ public:
     int remotePictures() const { return remote_pictures_; }
     void setRemotePictures(int choice);
     bool asksForPictures() const;
+    Q_INVOKABLE void setMenuLink(const QString& link) { menu_link_ = link; }
     Q_INVOKABLE void showPictures();
     Q_INVOKABLE void forgetPictures(); // the notice goes
 
@@ -59,6 +63,7 @@ private:
     int remote_pictures_ = 0;
     bool blocked_ = false;
     bool asked_ = false;
+    QString menu_link_; // where the menu opened
     std::set<std::int32_t> ticked_;
 };
 

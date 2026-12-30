@@ -1,0 +1,18 @@
+From: =?utf-8?Q?K=C3=A4the_Field?= <kaethe@club.example>
+To: sam@club.example
+Subject: The honey is ready
+Date: Mon, 5 Jan 2026 10:00:00 +0100
+Content-Type: multipart/mixed; boundary=a
+
+--a
+Content-Type: text/html; charset=utf-8
+
+<div style="font-family:Arial"><h2 style="color:#c06000">Hello Sam,</h2><p>the honey is <b>ready</b>. We have <span style="background:#ffe9a8">24 jars</span>:</p>
+<table border="1"><tr><th>Kind</th><th>Jars</th></tr><tr><td>Clover</td><td align=right>16</td></tr><tr><td>Heather</td><td align=right>8</td></tr></table>
+<p style="color:#666;font-size:12px">See <a href="https://club.example">the site</a>.<img src="https://club.example/pixel.gif" width=1 height=1></p></div>
+--a
+Content-Type: application/pdf; name="price list.pdf"
+Content-Transfer-Encoding: base64
+
+AAAAAAAA
+--a--

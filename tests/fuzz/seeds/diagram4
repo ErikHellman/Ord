@@ -1,0 +1,9 @@
+classDiagram
+  class Viewer {
+    <<interface>>
+    +page() String
+  }
+  Viewer <|-- Preview
+  Viewer <|-- HexViewer
+  Preview "1" *-- "many" Page : makes
+  Preview : +render(Text)

@@ -1,0 +1,8 @@
+Date;City;Product;Amount;Note
+2026-01-01;Bergen;Item 0;17309,38;
+2026-02-02;Malmö;Item 1;80343,46;ok
+2026-03-03;Göteborg;Item 2;11160,38;
+2026-04-04;Malmö;Item 3;92175,33;
+2026-05-05;Göteborg;Item 4;37234,36;
+2026-06-06;Tromsø;Item 5;60440,06;A long remark about this order that does not fit into the width of the column at all, really
+2026-07-07;Oslo;Item 6;17815,60;

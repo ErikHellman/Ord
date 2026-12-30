@@ -2,13 +2,51 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "page_preview.h"
 
+#include "core/calendar.h"
+#include "core/mail.h"
 #include "core/markdown.h"
+#include "core/rtf.h"
+#include "desktop_actions.h"
 #include "document.h"
 
+#include <QDate>
+#include <QLocale>
+#include <QTime>
+#include <QTimeZone>
+
 #include <algorithm>
+#include <map>
 #include <utility>
 
 namespace ord {
+
+namespace {
+
+// Days and times as the user has them
+DayWords day_words() {
+    const QLocale locale;
+    return {.day =
+                [locale](std::chrono::local_days day) {
+                    const QDate date =
+                        QDate::fromStdSysDays(std::chrono::sys_days(day.time_since_epoch()));
+                    return locale.toString(date, QLocale::LongFormat).toStdString();
+                },
+            .time =
+                [locale](std::chrono::minutes time) {
+                    return locale
+                        .toString(QTime(0, 0).addSecs(static_cast<int>(time.count()) * 60),
+                                  QLocale::ShortFormat)
+                        .toStdString();
+                },
+            .zone = find_zone(QTimeZone::systemTimeZoneId().toStdString())};
+}
+
+struct Rendered {
+    Page page;
+    std::map<QString, QByteArray> pictures;
+};
+
+} // namespace
 
 PagePreview::PagePreview(Kind kind, Document* document) : Preview(document), kind_(kind) {
     connect(&pictures_, &PagePictures::blocked, this, [this] {
@@ -45,21 +83,65 @@ bool PagePreview::run(CommandId command) {
     }
 }
 
+QVariantList PagePreview::choices(const QString& /*menu*/) const {
+    QVariantList all;
+    const auto add = [&all](const QString& label) {
+        all.push_back(
+            QVariantMap{{QStringLiteral("label"), label}, {QStringLiteral("checked"), false}});
+    };
+    add(tr("Copy"));
+    add(tr("Select All"));
+    if (!menu_link_.isEmpty()) {
+        add(tr("Copy Link"));
+    }
+    return all;
+}
+
+void PagePreview::choose(const QString& /*menu*/, int index) {
+    if (index == 0) {
+        Q_EMIT copyWanted();
+    } else if (index == 1) {
+        Q_EMIT allWanted();
+    } else {
+        copy_text(menu_link_);
+    }
+}
+
 void PagePreview::render(const Text& text) {
-    pictures_.setFolder(document()->file().parent_path());
+    if (kind_ == Kind::Markdown) {
+        pictures_.setFolder(document()->file().parent_path());
+    }
     inBackground(
         [text, kind = kind_](const std::function<bool()>& /*stopped*/) {
-            Page page;
+            Rendered result;
+            const std::string all = text.str();
             switch (kind) {
             case Kind::Markdown:
-                page = read_markdown(text.str());
+                result.page = read_markdown(all);
                 break;
+            case Kind::Calendar:
+                result.page = read_calendar(all, day_words());
+                break;
+            case Kind::RichText:
+                result.page = read_rtf(all);
+                break;
+            case Kind::Mail: {
+                Mail mail = read_mail(all, day_words());
+                result.page = std::move(mail.page);
+                for (const auto& [name, bytes] : mail.pictures) {
+                    result.pictures[QString::fromStdString(name)] =
+                        QByteArray::fromStdString(bytes);
+                }
+                break;
+            }
             default:
                 break;
             }
-            return page;
+            return result;
         },
-        [this](Page&& page) {
+        [this](Rendered&& result) {
+            Page& page = result.page;
+            pictures_.setEmbedded(std::move(result.pictures));
             // Ticks stay while the tasks are the same.
             const auto same = [&] {
                 return content_ != nullptr &&

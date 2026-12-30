@@ -1,0 +1,10 @@
+{\rtf1\ansi\deff0{\fonttbl{\f0\froman Noto Serif;}{\f1\fswiss Noto Sans;}}{\colortbl;\red0\green0\blue0;\red200\green60\blue20;\red255\green230\blue150;}
+\pard\qc\f1\fs40\b The bee report\b0\par
+\pard\sa160\f0\fs24\cf1 This is a black text in {\i Noto Serif} with a {\cf2 colored} and a {\highlight3 marked} part, and {\field{\*\fldinst HYPERLINK "https://club.example"}{\fldrslt\ul a link}}.\par
+\pard\li720\fi-360\bullet\tab First point\par
+\bullet\tab Second point\par
+\pard\par
+\trowd\clbrdrt\brdrs\clcbpat3\cellx3000\clcbpat3\cellx6000\intbl\b Month\cell Jars\b0\cell\row
+\trowd\clbrdrt\brdrs\cellx3000\cellx6000\intbl May\cell 12\cell\row
+\trowd\clbrdrt\brdrs\cellx3000\cellx6000\intbl June\cell 31\cell\row
+\pard\par\qr Kim\par}

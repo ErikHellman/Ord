@@ -315,7 +315,9 @@ DecodedText decode_text(const std::shared_ptr<const char>& data, std::size_t siz
         result.format = {.encoding = mark.encoding, .bom = true};
         break;
     }
-    const bool has_zero = !result.format.bom && all.contains('\0');
+    // Some programs end an RTF text with a zero byte.
+    const bool is_rtf = all.starts_with("{\\rtf") && all.find('\0') == size - 1;
+    const bool has_zero = !result.format.bom && !is_rtf && all.contains('\0');
     if (has_zero) {
         if (const auto wide = guess_wide(all)) {
             converted = wide_to_utf8(all, *wide);

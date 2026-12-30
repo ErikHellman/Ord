@@ -190,6 +190,9 @@ TEST(Html, LayoutTablesAreNoTables) {
 }
 
 TEST(Html, WrongTagsDoNoHarm) {
+    const Page row = html("<table border=1><td>a<td>b<tr><td>d</table>");
+    ASSERT_FALSE(row.blocks.empty());
+    EXPECT_EQ(row.blocks[0].rows.size(), 2U);
     const Page page = html("</b></table><li>a<li>b</ul><i>c</p>d<td>e</td><img><a href=x");
     std::string all;
     for (const PageBlock& block : page.blocks) {
