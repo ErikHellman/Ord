@@ -20,7 +20,7 @@ Window {
     minimumHeight: 220
     title: (workspace.document && workspace.document.modified ? "• " : "") + documentName + (workspace.folder ? " – " + workspace.folder.name : "") + " – Ord"
     color: frame.floating ? "transparent" : Theme.canvas
-    flags: Qt.Window | Qt.FramelessWindowHint
+    flags: frame.system ? Qt.Window : Qt.Window | Qt.FramelessWindowHint
 
     // The first frame has only what is necessary. Parts that are not in it have a loader with a
     // file name, so that not even their code is loaded.

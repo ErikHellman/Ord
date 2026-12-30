@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Ord authors
 // SPDX-License-Identifier: Apache-2.0
-#include "commands.h"
 #include "fuzzy.h"
+#include "keymap.h"
 #include "picker.h"
 
 #include <gtest/gtest.h>
@@ -133,7 +133,8 @@ TEST(CommandTable, HasEachKeyAndNameOnce) {
         EXPECT_TRUE(names.insert(command.name).second) << command.name;
         for (const int key : command.keys) {
             EXPECT_TRUE(keys.insert(key).second) << command.name;
-            EXPECT_EQ(command_for(QKeyCombination::fromCombined(key)), &command);
+            EXPECT_EQ(Keymap().command(QKeyCombination::fromCombined(key)), &command);
+            EXPECT_EQ(problem_of(key), KeyProblem::None) << command.name;
         }
     }
     EXPECT_EQ(

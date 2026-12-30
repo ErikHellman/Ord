@@ -15,6 +15,7 @@ namespace ord {
 enum class CommandId : std::uint8_t {
     Palette,
     Shortcuts,
+    Settings,
     NewTab,
     NewWindow,
     Open,
@@ -102,8 +103,5 @@ std::span<const FixedKey> fixed_keys();
 
 // The names of the keys, as they are on a keyboard: "Ctrl", "Shift", "S".
 QStringList key_caps(int combined);
-
-// The command of this key, or nothing.
-const Command* command_for(QKeyCombination key);
 
 } // namespace ord

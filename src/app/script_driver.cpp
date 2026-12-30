@@ -120,6 +120,13 @@ int ScriptDriver::run(const QString& step) {
                   QEvent::MouseMove);
         }
         mouse(window, to, {}, Qt::LeftButton, QEvent::MouseButtonRelease);
+    } else if (name == "window"_L1) { // gives the keyboard to the window with this title
+        for (QWindow* other : QGuiApplication::topLevelWindows()) {
+            if (other->isVisible() && other->title().contains(rest)) {
+                QWindowSystemInterface::handleFocusWindowChanged(other,
+                                                                 Qt::ActiveWindowFocusReason);
+            }
+        }
     } else if (name == "shot"_L1) {
         window->grabWindow().save(rest);
     } else if (name == "print"_L1) {

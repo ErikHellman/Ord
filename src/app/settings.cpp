@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "settings.h"
 
+#include <QFontDatabase>
+#include <QFontInfo>
+#include <QJSEngine>
+
 #include <QQmlEngine>
 #include <QStandardPaths>
 
@@ -68,6 +72,15 @@ void Settings::load() {
     reopen_ = reopen == "last"_L1      ? Reopen::LastFile
               : reopen == "nothing"_L1 ? Reopen::Nothing
                                        : Reopen::AllTabs;
+    system_title_bar_ = file_.value("system-title-bar"_L1, system_title_bar_).toBool();
+    file_.beginGroup("keys"_L1);
+    for (const Command& command : commands()) {
+        const QLatin1StringView name(command.name);
+        if (file_.contains(name)) {
+            keymap_.set(command, Keymap::fromText(file_.value(name).toString()));
+        }
+    }
+    file_.endGroup();
     recent_ = file_.value("recent"_L1).toStringList();
 }
 
@@ -173,6 +186,71 @@ void Settings::setReopen(Reopen reopen) {
     store(u"reopen-at-launch"_s, reopen == Reopen::LastFile  ? u"last"_s
                                  : reopen == Reopen::Nothing ? u"nothing"_s
                                                              : u"all"_s);
+}
+
+void Settings::setFontFamily(const QString& family) {
+    font_family_ = family;
+    store(u"font"_s, family);
+}
+
+QStringList Settings::monospacedFonts() {
+    QStringList families{u"monospace"_s};
+    for (const QString& family : QFontDatabase::families()) {
+        // Fonts for symbols and for other alphabets cannot show a program.
+        if (QFontDatabase::isFixedPitch(family) && !QFontDatabase::isPrivateFamily(family) &&
+            QFontDatabase::writingSystems(family).contains(QFontDatabase::Latin)) {
+            families.append(family);
+        }
+    }
+    return families;
+}
+
+QString Settings::titleOfFont(const QString& family) {
+    return family == "monospace"_L1 ? tr("System (%1)").arg(QFontInfo(QFont(family)).family())
+                                    : family;
+}
+
+void Settings::setSpaces(int spaces) {
+    setIndentation({.tabs = spaces == 0, .width = spaces == 0 ? indentation_.width : spaces});
+}
+
+void Settings::setSystemTitleBar(bool on) {
+    system_title_bar_ = on;
+    store(u"system-title-bar"_s, on);
+}
+
+void Settings::setKeys(const Command& command, const std::optional<QList<int>>& keys) {
+    if (keys) {
+        keymap_.set(command, *keys);
+    } else {
+        keymap_.restore(command);
+    }
+    storeKeys();
+}
+
+void Settings::restoreAllKeys() {
+    keymap_.restoreAll();
+    storeKeys();
+}
+
+void Settings::storeKeys() {
+    file_.remove("keys"_L1);
+    file_.beginGroup("keys"_L1);
+    for (const Command& command : commands()) {
+        if (keymap_.isChanged(command)) {
+            file_.setValue(QLatin1StringView(command.name), Keymap::toText(keymap_.keys(command)));
+        }
+    }
+    file_.endGroup();
+    Q_EMIT changed();
+}
+
+ShortcutList* Settings::shortcuts() {
+    if (shortcuts_ == nullptr) {
+        shortcuts_ = std::make_unique<ShortcutList>(*this);
+        QJSEngine::setObjectOwnership(shortcuts_.get(), QJSEngine::CppOwnership);
+    }
+    return shortcuts_.get();
 }
 
 void Settings::addRecentFile(const QString& path) {

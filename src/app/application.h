@@ -61,7 +61,8 @@ public:
     static EditorView* editorOf(const QQuickWindow* window);
 
     Storage& storage() { return storage_; }
-    void quit();
+    Q_INVOKABLE void quit();
+    void showSettings();
     // The system ends the program, so there is no time for questions.
     void quitAtOnce();
     void updateTheme();
@@ -103,6 +104,7 @@ private:
     PortalFileChooser chooser_;
     std::unique_ptr<QQmlComponent> component_;
     std::vector<Window> windows_;
+    std::unique_ptr<QQuickWindow> settings_window_;
     QPointer<QQuickWindow> front_; // the last one that had the keyboard
     bool leaving_ = false;
     bool keeps_session_ = false;

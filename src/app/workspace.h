@@ -193,7 +193,7 @@ public:
     Q_INVOKABLE bool requestClose();
     Q_INVOKABLE void save() { run(CommandId::Save); }
     Q_INVOKABLE void runCommand(const QString& name);
-    Q_INVOKABLE static QStringList keysOf(const QString& name);
+    Q_INVOKABLE QStringList keysOf(const QString& name) const;
     Q_INVOKABLE QStringList recentFiles() const;
     Q_INVOKABLE void openRecent(const QString& path);
     Q_INVOKABLE void answer(int button, const QString& input = {});
@@ -248,6 +248,7 @@ Q_SIGNALS:
     void emptied(); // the last tab went to another window
     void arrived(); // a file is loaded in a new tab, and shows
     void quitWanted();
+    void settingsWanted();
     void fullScreenWanted();
 
 private:

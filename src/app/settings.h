@@ -3,10 +3,15 @@
 #pragma once
 
 #include "core/indentation.h"
+#include "keymap.h"
+#include "shortcut_list.h"
 
 #include <QObject>
+
 #include <QSettings>
 #include <QtQmlIntegration/qqmlintegration.h>
+#include <memory>
+#include <optional>
 
 class QQmlEngine;
 class QJSEngine;
@@ -21,14 +26,26 @@ class Settings : public QObject {
     Q_PROPERTY(bool wrap READ wrap WRITE setWrap NOTIFY changed FINAL)
     Q_PROPERTY(bool lineNumbers READ lineNumbers WRITE setLineNumbers NOTIFY changed FINAL)
     // Marks for what differs from the last commit
-    Q_PROPERTY(bool gitChanges READ gitChanges NOTIFY changed FINAL)
-    Q_PROPERTY(bool smartMarkdown READ smartMarkdown NOTIFY changed FINAL)
-    Q_PROPERTY(bool typingAnimations READ typingAnimations NOTIFY changed FINAL)
+    Q_PROPERTY(bool gitChanges READ gitChanges WRITE setGitChanges NOTIFY changed FINAL)
+    Q_PROPERTY(bool smartMarkdown READ smartMarkdown WRITE setSmartMarkdown NOTIFY changed FINAL)
+    Q_PROPERTY(
+        bool typingAnimations READ typingAnimations WRITE setTypingAnimations NOTIFY changed FINAL)
+    Q_PROPERTY(QString theme READ theme WRITE setTheme NOTIFY changed FINAL)
+    Q_PROPERTY(ord::Settings::Appearance appearance READ appearance WRITE setAppearance NOTIFY
+                   changed FINAL)
+    Q_PROPERTY(ord::Settings::Motion motion READ motion WRITE setMotion NOTIFY changed FINAL)
+    Q_PROPERTY(ord::Settings::Reopen reopen READ reopen WRITE setReopen NOTIFY changed FINAL)
+    Q_PROPERTY(
+        bool reopenSubfolders READ reopenSubfolders WRITE setReopenSubfolders NOTIFY changed FINAL)
+    Q_PROPERTY(bool systemTitleBar READ systemTitleBar WRITE setSystemTitleBar NOTIFY changed FINAL)
+    // 0 for tabs, or the number of spaces
+    Q_PROPERTY(int spaces READ spaces WRITE setSpaces NOTIFY changed FINAL)
+    Q_PROPERTY(ord::ShortcutList* shortcuts READ shortcuts CONSTANT FINAL)
     Q_PROPERTY(ord::Indentation indentation READ indentation NOTIFY changed FINAL)
-    Q_PROPERTY(double zoom READ zoom NOTIFY changed FINAL)
+    Q_PROPERTY(double zoom READ zoom WRITE setZoom NOTIFY changed FINAL)
     Q_PROPERTY(double fontSize READ fontSize NOTIFY changed FINAL)
     Q_PROPERTY(double sidebarWidth READ sidebarWidth WRITE setSidebarWidth NOTIFY changed FINAL)
-    Q_PROPERTY(QString fontFamily READ fontFamily NOTIFY changed FINAL)
+    Q_PROPERTY(QString fontFamily READ fontFamily WRITE setFontFamily NOTIFY changed FINAL)
 
 public:
     static constexpr double smallest_zoom = 0.6;
@@ -57,9 +74,11 @@ public:
     QString theme() const { return theme_; }
     void setTheme(const QString& name);
     // Shows it, but does not keep it.
-    void previewTheme(const QString& name);
+    Q_INVOKABLE void previewTheme(const QString& name);
     enum class Appearance : std::uint8_t { System, Light, Dark };
     enum class Motion : std::uint8_t { System, Full, Reduced, Off };
+    Q_ENUM(Appearance)
+    Q_ENUM(Motion)
     Motion motion() const { return motion_; }
     void setMotion(Motion motion);
     // The caret glides, brackets pulse, new colors fade in.
@@ -74,6 +93,23 @@ public:
     Q_INVOKABLE void zoomBy(double factor) { setZoom(zoom_ * factor); }
     double fontSize() const { return font_size_ * zoom_; }
     QString fontFamily() const { return font_family_; }
+    void setFontFamily(const QString& family);
+    // The installed families whose letters all have the same width. The first one is "monospace",
+    // the choice of the system.
+    Q_INVOKABLE static QStringList monospacedFonts();
+    // How a family is shown to the user
+    Q_INVOKABLE static QString titleOfFont(const QString& family);
+    int spaces() const { return indentation_.tabs ? 0 : indentation_.width; }
+    void setSpaces(int spaces);
+    // The title bar of the desktop instead of the one of Ord, for windows that open later
+    bool systemTitleBar() const { return system_title_bar_; }
+    void setSystemTitleBar(bool on);
+
+    const Keymap& keymap() const { return keymap_; }
+    // Without a list of keys, the usual ones
+    void setKeys(const Command& command, const std::optional<QList<int>>& keys);
+    void restoreAllKeys();
+    ShortcutList* shortcuts();
 
     static constexpr double narrowest_sidebar = 180;
     static constexpr double default_sidebar = 230;
@@ -86,6 +122,7 @@ public:
 
     // What a launch without a file opens
     enum class Reopen : std::uint8_t { AllTabs, LastFile, Nothing };
+    Q_ENUM(Reopen)
     Reopen reopen() const { return reopen_; }
     void setReopen(Reopen reopen);
 
@@ -99,6 +136,7 @@ Q_SIGNALS:
 private:
     void load();
     void store(const QString& key, const QVariant& value);
+    void storeKeys();
 
     QSettings file_;
     bool wrap_ = false;
@@ -115,6 +153,9 @@ private:
     QString font_family_ = QStringLiteral("monospace");
     double sidebar_width_ = default_sidebar;
     bool reopen_subfolders_ = true;
+    bool system_title_bar_ = false;
+    Keymap keymap_;
+    std::unique_ptr<ShortcutList> shortcuts_; // for the window with the settings
     Reopen reopen_ = Reopen::AllTabs;
     QStringList recent_;
 };

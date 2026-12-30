@@ -17,6 +17,7 @@ class WindowFrame : public QQuickItem {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(bool floating READ isFloating CONSTANT FINAL)
+    Q_PROPERTY(bool system READ systemTitleBar CONSTANT FINAL)
     Q_PROPERTY(bool shadowed READ isShadowed NOTIFY shadowedChanged FINAL)
     Q_PROPERTY(bool tiled READ isTiled NOTIFY tiledChanged FINAL)
     Q_PROPERTY(int margin READ margin NOTIFY shadowedChanged FINAL)
@@ -35,6 +36,9 @@ public:
 
     // Whether windows float on this desktop. ORD_FRAME=floating|tiling overrides it.
     static bool desktopFloats();
+    // Windows that open later get the title bar of the desktop, and no buttons of ours.
+    static void setSystemTitleBar(bool on) { system_title_bar_ = on; }
+    static bool systemTitleBar() { return system_title_bar_; }
 
 Q_SIGNALS:
     void shadowedChanged();
@@ -52,7 +56,8 @@ private:
     void updateTiled();
     Qt::Edges edgesAt(QPointF point) const;
 
-    bool floating_ = desktopFloats();
+    static inline bool system_title_bar_ = false;
+    bool floating_ = desktopFloats() && !system_title_bar_;
     bool shadowed_ = false;
     bool tiled_ = false;
 };

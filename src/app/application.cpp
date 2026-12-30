@@ -4,6 +4,7 @@
 
 #include "desktop_settings.h"
 #include "editor_view.h"
+#include "window_frame.h"
 
 #include "core/piped_input.h"
 
@@ -80,6 +81,7 @@ QQuickWindow* Application::openWindow(std::unique_ptr<Document> first,
 QQuickWindow* Application::openWindow(const Session::Window& wanted,
                                       std::unique_ptr<Document> front) {
     updateTheme();
+    WindowFrame::setSystemTitleBar(settings_.systemTitleBar());
     auto workspace = std::make_unique<Workspace>(
         Services{.storage = storage_, .settings = settings_, .chooser = chooser_, .git = git_});
     const bool given = front != nullptr;
@@ -123,6 +125,7 @@ QQuickWindow* Application::openWindow(const Session::Window& wanted,
     });
     connect(workspace.get(), &Workspace::sessionChanged, this, &Application::noteSession);
     connect(workspace.get(), &Workspace::quitWanted, this, &Application::quit);
+    connect(workspace.get(), &Workspace::settingsWanted, this, &Application::showSettings);
     connect(workspace.get(), &Workspace::newWindowWanted, this,
             [this] { newWindow(documentOf({})); });
     connect(workspace.get(), &Workspace::moveToNewWindow, this,
@@ -352,6 +355,35 @@ void Application::closed(QQuickWindow* window) {
             }
         },
         Qt::QueuedConnection);
+}
+
+// Its code loads at the first use. A window that closes is gone, with its memory.
+void Application::showSettings() {
+    if (settings_window_ != nullptr) {
+        settings_window_->show();
+        settings_window_->raise();
+        settings_window_->requestActivate();
+        return;
+    }
+    QQmlComponent component(component_->engine(),
+                            QUrl(u"qrc:/qt/qml/Ord/qml/SettingsWindow.qml"_s));
+    std::unique_ptr<QObject> root(
+        component.createWithInitialProperties({{u"desktop"_s, QVariant::fromValue(&desktop_)},
+                                               {u"program"_s, QVariant::fromValue(this)}}));
+    auto* window = qobject_cast<QQuickWindow*>(root.get());
+    if (window == nullptr) {
+        qCritical("%s", qPrintable(component.errorString()));
+        return;
+    }
+    std::ignore = root.release();
+    settings_window_.reset(window);
+    connect(window, &QWindow::visibleChanged, this, [this](bool visible) {
+        if (!visible) {
+            settings_window_.release()->deleteLater();
+        }
+    });
+    window->show();
+    window->requestActivate();
 }
 
 bool Application::eventFilter(QObject* object, QEvent* event) {

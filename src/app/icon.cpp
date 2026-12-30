@@ -83,6 +83,8 @@ constexpr std::array drawings{
     // Two panels next to each other
     Drawing{"split", lines<22, 34, 138, 34, 138, 126, 22, 126, 22, 34, -1, 80, 34, 80, 126>},
     // Lines that get shorter
+    Drawing{"undo", lines<55, 40, 30, 65, 55, 90, -1, 30, 65, 95, 65, 115, 73, 125, 92, 115, 112,
+                          95, 120, 60, 120>},
     Drawing{"filter", lines<30, 48, 130, 48, -1, 50, 80, 110, 80, -1, 68, 112, 92, 112>},
     Drawing{"arrow-up", lines<80, 130, 80, 35, -1, 45, 68, 80, 33, 115, 68>},
     Drawing{"arrow-down", lines<80, 30, 80, 125, -1, 45, 92, 80, 127, 115, 92>},

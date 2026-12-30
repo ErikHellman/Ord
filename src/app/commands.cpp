@@ -5,7 +5,6 @@
 #include <QCoreApplication>
 #include <QKeySequence>
 
-#include <algorithm>
 #include <array>
 
 namespace ord {
@@ -32,6 +31,8 @@ constexpr std::array table{
             app,
             keys<static_cast<int>(Qt::Key_F1), ctrl + shift + Qt::Key_Question,
                  ctrl + Qt::Key_Question>},
+    Command{CommandId::Settings, "settings", QT_TRANSLATE_NOOP("Command", "Settings"), app,
+            keys<ctrl + Qt::Key_Comma>},
     Command{CommandId::NewTab, "new-tab", QT_TRANSLATE_NOOP("Command", "New Tab"), files,
             keys<ctrl + Qt::Key_N, ctrl + Qt::Key_T>},
     Command{CommandId::NewWindow, "new-window", QT_TRANSLATE_NOOP("Command", "New Window"), files,
@@ -281,16 +282,6 @@ QStringList key_caps(int combined) {
 
 std::span<const Command> commands() {
     return table;
-}
-
-const Command* command_for(QKeyCombination key) {
-    // Keys of the number pad are the same as the others.
-    const int wanted =
-        QKeyCombination(key.keyboardModifiers() & ~Qt::KeypadModifier, key.key()).toCombined();
-    const auto* const found = std::ranges::find_if(table, [wanted](const Command& command) {
-        return std::ranges::contains(command.keys, wanted);
-    });
-    return found != table.end() ? found : nullptr;
 }
 
 } // namespace ord

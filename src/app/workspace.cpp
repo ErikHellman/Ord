@@ -1020,8 +1020,8 @@ QVariantList Workspace::choices(const QString& menu) const {
         const bool viewer = document->viewer() != nullptr;
         for (const CommandId id : viewer ? std::span<const CommandId>(viewer_menu) : edit_menu) {
             const auto command = std::ranges::find(commands(), id, &Command::id);
-            const QString keys =
-                command->keys.empty() ? QString() : key_caps(command->keys.front()).join(u'+');
+            const QList<int> key = services_.settings.keymap().keys(*command);
+            const QString keys = key.empty() ? QString() : key_caps(key.front()).join(u'+');
             all.push_back(
                 QVariantMap{{u"label"_s, QCoreApplication::translate("Command", command->title)},
                             {u"checked"_s, false},
@@ -1155,16 +1155,17 @@ std::vector<Picker::Entry> Workspace::commandEntries(bool shortcuts) {
             continue;
         }
         const QString group = QCoreApplication::translate("Command", command.group);
-        entries.push_back(
-            {.title = QCoreApplication::translate("Command", command.title),
-             .detail = shortcuts ? QString() : group,
-             .keys = command.keys.empty() ? QStringList() : key_caps(command.keys.front()),
-             .section = group,
-             .checked = !shortcuts && isOn(command.id),
-             // Later, when the editor has the keyboard again
-             .run = [this, id = command.id] {
-                 QMetaObject::invokeMethod(this, [this, id] { run(id); }, Qt::QueuedConnection);
-             }});
+        const QList<int> keys = services_.settings.keymap().keys(command);
+        entries.push_back({.title = QCoreApplication::translate("Command", command.title),
+                           .detail = shortcuts ? QString() : group,
+                           .keys = keys.empty() ? QStringList() : key_caps(keys.front()),
+                           .section = group,
+                           .checked = !shortcuts && isOn(command.id),
+                           // Later, when the editor has the keyboard again
+                           .run = [this, id = command.id] {
+                               QMetaObject::invokeMethod(
+                                   this, [this, id] { run(id); }, Qt::QueuedConnection);
+                           }});
     }
     return entries;
 }
@@ -1437,6 +1438,9 @@ void Workspace::run(CommandId command) {
     case CommandId::Palette:
         openPicker(Picker::Mode::Everything);
         break;
+    case CommandId::Settings:
+        Q_EMIT settingsWanted();
+        break;
     case CommandId::Shortcuts:
         openPicker(Picker::Mode::Shortcuts);
         break;
@@ -1535,11 +1539,12 @@ void Workspace::runCommand(const QString& name) {
     }
 }
 
-QStringList Workspace::keysOf(const QString& name) {
+QStringList Workspace::keysOf(const QString& name) const {
     const auto found = std::ranges::find(
         commands(), name, [](const Command& c) { return QLatin1StringView(c.name); });
-    return found != commands().end() && !found->keys.empty() ? key_caps(found->keys.front())
-                                                             : QStringList();
+    const QList<int> keys =
+        found != commands().end() ? services_.settings.keymap().keys(*found) : QList<int>();
+    return keys.empty() ? QStringList() : key_caps(keys.front());
 }
 
 QStringList Workspace::recentFiles() const {
@@ -1563,7 +1568,7 @@ bool Workspace::handleKey(const QKeyEvent& event) {
         select(std::min(event.key() - Qt::Key_1, count() - 1));
         return true;
     }
-    const Command* command = command_for(event.keyCombination());
+    const Command* command = services_.settings.keymap().command(event.keyCombination());
     if (command != nullptr && sidebar_active_ && folder_ != nullptr && picker_ == nullptr) {
         // The sidebar has a search of its own.
         if (command->id == CommandId::Find) {

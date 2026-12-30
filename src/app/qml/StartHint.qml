@@ -67,22 +67,22 @@ Item {
         visible: hint.height >= 4 * hint.line && hint.width >= 230
         Line {
             label: qsTr("Open a file")
-            keys: hint.workspace.keysOf("open")
+            keys: Settings.shortcuts.changes, hint.workspace.keysOf("open")
             onChosen: hint.workspace.runCommand("open")
         }
         Line {
             label: qsTr("Open a folder")
-            keys: hint.workspace.keysOf("open-folder")
+            keys: Settings.shortcuts.changes, hint.workspace.keysOf("open-folder")
             onChosen: hint.workspace.runCommand("open-folder")
         }
         Line {
             label: qsTr("Everything else")
-            keys: hint.workspace.keysOf("palette")
+            keys: Settings.shortcuts.changes, hint.workspace.keysOf("palette")
             onChosen: hint.workspace.runCommand("palette")
         }
         Line {
             label: qsTr("Keyboard shortcuts")
-            keys: hint.workspace.keysOf("shortcuts")
+            keys: Settings.shortcuts.changes, hint.workspace.keysOf("shortcuts")
             onChosen: hint.workspace.runCommand("shortcuts")
         }
         Text {

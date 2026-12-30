@@ -90,7 +90,7 @@ Item {
                         elide: Text.ElideMiddle
                         text: row.modelData.label
                         color: menu.marked === row.index ? Theme.accentInk : Theme.fg
-                        font { family: Theme.font; pixelSize: 13; weight: Font.DemiBold }
+                        font { family: row.modelData.font ?? Theme.font; pixelSize: 13; weight: Font.DemiBold }
                         textFormat: Text.PlainText
                         Component.onCompleted: widths.widest = Math.max(widths.widest, implicitWidth + 42 + (keys.text ? keys.implicitWidth + 24 : 0))
                     }
