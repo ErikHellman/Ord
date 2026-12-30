@@ -16,7 +16,7 @@ add_library(ord_core STATIC
     format/format.cpp format/format.h format/json.cpp format/problem.h format/rules.cpp
     format/toml.cpp format/tree.cpp format/tree.h format/xml.cpp format/yaml.cpp format/yaml.h
     format/yaml_writer.cpp
-    hex_file.cpp hex_file.h
+    hex_file.cpp hex_file.h file_kind.cpp file_kind.h animated_png.cpp animated_png.h
     indentation.cpp indentation.h
     large_text.cpp large_text.h
     piped_input.cpp piped_input.h

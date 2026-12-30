@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "document.h"
 
+#include "core/file_kind.h"
 #include "hex_viewer.h"
 #include "highlighter.h"
 #include "large_file.h"
+#include "picture_viewer.h"
 
 #include "startup_trace.h"
 #include "storage.h"
@@ -12,7 +14,10 @@
 #include <QCoreApplication>
 #include <QPointer>
 
+#include <algorithm>
+#include <array>
 #include <chrono>
+#include <fstream>
 
 namespace ord {
 namespace {
@@ -149,7 +154,7 @@ void Document::openLarge(const std::filesystem::path& file, bool stream) {
         return;
     }
     if (!stream && !(*text)->is_text()) {
-        showHex(true);
+        showBytes();
         return;
     }
     auto* large = new LargeFile(file, std::move(*text), stream, this);
@@ -159,6 +164,25 @@ void Document::openLarge(const std::filesystem::path& file, bool stream) {
         large->showLineWhenCounted(wanted_place_.first);
     }
     setViewer(large);
+}
+
+// A file that is no text, by its first bytes
+void Document::showBytes() {
+    std::array<char, file_kind_bytes> first{};
+    std::ifstream in(file_, std::ios::binary);
+    in.read(first.data(), first.size());
+    if (picture_format({first.data(), static_cast<std::size_t>(in.gcount())}).empty()) {
+        showHex(true);
+        return;
+    }
+    auto* picture = new PictureViewer(file_, this);
+    connect(picture, &PictureViewer::failed, this, [this, picture](const QString& reason) {
+        if (picture == viewer_) {
+            showHex(true);
+            setProblem(tr("This picture cannot show: %1").arg(reason), {});
+        }
+    });
+    setViewer(picture);
 }
 
 bool Document::showsHex() const {
@@ -235,7 +259,7 @@ void Document::show(const LoadedFile& content) {
         return; // the unsaved text came back while the file was loading
     }
     if (content && content->binary && !file_.empty()) {
-        showHex(true);
+        showBytes();
         if (viewer_ != nullptr) {
             return;
         }

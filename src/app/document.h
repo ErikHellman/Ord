@@ -204,6 +204,7 @@ private:
     void setProblem(const QString& message, std::optional<std::size_t> offset);
     void show(const LoadedFile& content);
     void setViewer(Viewer* viewer);
+    void showBytes();
     void openLarge(const std::filesystem::path& file, bool stream);
     void replaceBy(const FileContent& content, CommonParts same);
     void reload(bool only_if_changed);
