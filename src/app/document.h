@@ -7,6 +7,7 @@
 #include "core/language.h"
 #include "core/recovery.h"
 #include "core/text_buffer.h"
+#include "preview.h"
 #include "viewer.h"
 
 #include <QObject>
@@ -47,6 +48,11 @@ class Document : public QObject {
     Q_PROPERTY(bool unused READ unused NOTIFY unusedChanged FINAL)
     // Shows the file in place of the editor, or null
     Q_PROPERTY(ord::Viewer* viewer READ viewer NOTIFY viewerChanged FINAL)
+    // Shows the text in another way, or null if nobody has asked for it
+    Q_PROPERTY(ord::Preview* preview READ preview NOTIFY previewChanged FINAL)
+    Q_PROPERTY(ord::Document::PreviewMode previewMode READ previewMode NOTIFY previewChanged FINAL)
+    // "Preview" or "Table", or empty if this text has none
+    Q_PROPERTY(QString previewName READ previewName NOTIFY previewChanged FINAL)
     // For the status bar
     Q_PROPERTY(QString languageName READ languageName NOTIFY languageChanged FINAL)
     Q_PROPERTY(QString indentationName READ indentationName NOTIFY indentationChanged FINAL)
@@ -58,6 +64,9 @@ class Document : public QObject {
     Q_PROPERTY(int problemColumn READ problemColumn NOTIFY problemChanged FINAL)
 
 public:
+    enum PreviewMode : std::uint8_t { TextOnly, PreviewOnly, Beside };
+    Q_ENUM(PreviewMode)
+
     // Without a storage, for tests of views, nothing is read or written.
     explicit Document(Storage* storage = nullptr, QObject* parent = nullptr);
     ~Document() override;
@@ -79,6 +88,12 @@ public:
     // The bytes of the file, or its text again. Forgets changes that are not saved.
     void showHex(bool shown);
     bool showsHex() const;
+
+    Preview* preview() const { return preview_mode_ != TextOnly ? preview_ : nullptr; }
+    PreviewMode previewMode() const { return preview_mode_; }
+    QString previewName() const;
+    // Has no effect on a text without a preview.
+    void setPreviewMode(PreviewMode mode);
     void follow(const std::filesystem::path& stream);
     // Goes from the viewer to the editor.
     Q_INVOKABLE void editLarge();
@@ -179,6 +194,7 @@ public:
 Q_SIGNALS:
     void loadedChanged();
     void viewerChanged();
+    void previewChanged();
     void recoveryChanged();
     void fileChanged();
     void errorChanged();
@@ -205,6 +221,7 @@ private:
     void show(const LoadedFile& content);
     void setViewer(Viewer* viewer);
     void showBytes();
+    void updatePreview();
     void openLarge(const std::filesystem::path& file, bool stream);
     void replaceBy(const FileContent& content, CommonParts same);
     void reload(bool only_if_changed);
@@ -223,8 +240,11 @@ private:
     void inBackground(Work work, Then then);
 
     Storage* storage_;
-    Highlighter* highlighter_; // a child
-    Viewer* viewer_ = nullptr; // a child
+    Highlighter* highlighter_;   // a child
+    Viewer* viewer_ = nullptr;   // a child
+    Preview* preview_ = nullptr; // a child, which stays for the next time
+    PreviewMode preview_mode_ = TextOnly;
+    std::uint8_t preview_kind_ = 0; // Preview::Kind
     TextBuffer buffer_;
     std::filesystem::path file_;
     TextFormat format_;

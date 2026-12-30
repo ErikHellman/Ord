@@ -183,6 +183,15 @@ Window {
                         })
                         onLoaded: item.clicked.connect(() => root.workspace.runCommand("git-blame"))
                     }
+                    Loader {
+                        readonly property Document document: root.workspace.document
+                        active: root.shown && document !== null && document.previewName !== ""
+                        visible: active
+                        Component.onCompleted: setSource("PreviewSwitch.qml", {
+                            document: Qt.binding(() => root.workspace.document),
+                            workspace: root.workspace
+                        })
+                    }
                     SaveButton {
                         document: root.workspace.document
                         onClicked: root.workspace.save()

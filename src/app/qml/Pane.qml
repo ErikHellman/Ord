@@ -13,6 +13,8 @@ FocusScope {
     required property bool menuOpen
     readonly property alias editor: editor
     readonly property bool viewing: side.document !== null && side.document.viewer !== null
+    readonly property Preview preview: side.document ? side.document.preview : null
+    readonly property bool alone: preview !== null && side.document.previewMode === Document.PreviewOnly
     signal menuWanted(string kind, Item opener)
 
     onActiveFocusChanged: if (activeFocus) side.activate()
@@ -24,13 +26,21 @@ FocusScope {
         forceActiveFocus();
         if (viewing && viewer.item)
             viewer.item.takeFocus();
+        else if (alone && previewPage.item)
+            previewPage.item.takeFocus();
         else
             editor.forceActiveFocus();
     }
 
+    property real textPart: 0.5
+    readonly property real textWidth: Math.round(Math.max(120, Math.min((width - 10) * textPart, width - 130)))
+
     Rectangle {
         id: paper
-        anchors.fill: parent
+        height: parent.height
+        // The preview takes a part of the panel, or all of it.
+        width: pane.preview && !pane.alone ? pane.textWidth : parent.width
+        visible: !pane.alone
         radius: 20
         color: Theme.surface
         // The side with the keyboard has an edge, if there are two.
@@ -40,7 +50,7 @@ FocusScope {
         EditorView {
             id: editor
             anchors { fill: parent; leftMargin: 7; rightMargin: 7; topMargin: 12; bottomMargin: 2 }
-            focus: !pane.viewing
+            focus: !pane.viewing && !pane.alone
             visible: !pane.viewing
             document: pane.side.document
             font { family: Settings.fontFamily; pixelSize: Settings.fontSize }
@@ -190,16 +200,6 @@ FocusScope {
             }
         }
         HoverHandler { id: pointer }
-        WheelHandler {
-            acceptedModifiers: Qt.ControlModifier
-            onWheel: event => Settings.zoomBy(Math.pow(1.1, event.angleDelta.y / 120))
-        }
-        PinchHandler {
-            target: null
-            property real begin: 1
-            onActiveChanged: begin = Settings.zoom
-            onActiveScaleChanged: Settings.zoomBy(begin * activeScale / Settings.zoom)
-        }
         ScrollMark {
             anchors { right: parent.right; rightMargin: 3; top: parent.top; topMargin: 18; bottom: parent.bottom; bottomMargin: 18 }
             editor: editor
@@ -215,5 +215,90 @@ FocusScope {
             font { family: Theme.font; pixelSize: 15 }
             textFormat: Text.PlainText
         }
+    }
+
+    Rectangle {
+        id: previewPaper
+        x: pane.alone ? 0 : pane.textWidth + 10
+        width: parent.width - x
+        height: parent.height
+        visible: pane.preview !== null
+        radius: 20
+        color: Theme.surface
+        readonly property bool marked: paper.marked && pane.alone
+        border { width: marked ? 1.5 : 1; color: marked ? Qt.alpha(Theme.accent, 0.75) : Theme.line }
+
+        Loader {
+            id: previewPage
+            anchors.fill: parent
+            active: pane.preview !== null
+            focus: pane.alone
+            readonly property Preview wanted: pane.preview
+            onWantedChanged: show()
+            Component.onCompleted: show()
+            function show(): void {
+                if (wanted)
+                    setSource(wanted.page, { pane: pane, document: pane.side.document, file: wanted });
+            }
+            onLoaded: {
+                if (pane.alone && pane.side.active && !pane.workspace.sidebarActive)
+                    item.takeFocus();
+            }
+            onActiveFocusChanged: if (pane.preview) pane.preview.focused = activeFocus
+            Connections {
+                target: pane.preview
+                function onFocusWanted(): void { previewPage.item?.takeFocus(); }
+            }
+        }
+    }
+    Loader {
+        active: pane.preview !== null && !pane.alone
+        x: pane.textWidth
+        width: 10
+        height: parent.height
+        Component.onCompleted: setSource("SplitGrip.qml", { label: qsTr("Width of the text") })
+        property real before
+        onLoaded: {
+            item.value = Qt.binding(() => pane.textWidth);
+            item.started.connect(() => before = pane.textWidth);
+            item.moved.connect(by => pane.textPart = (before + by) / Math.max(1, pane.width - 10));
+            item.reset.connect(() => pane.textPart = 0.5);
+            item.stepped.connect(by => pane.textPart = Math.max(0.1, Math.min(0.9, pane.textPart + 0.02 * by)));
+        }
+    }
+    // The side that the user moved last leads, and the other one follows.
+    QtObject {
+        id: sync
+        readonly property bool on: pane.preview !== null && !pane.alone && pane.preview.syncs && Settings.syncScrolling
+        property bool previewLeads: false
+    }
+    Connections {
+        target: editor
+        enabled: sync.on
+        function onScrolledByUser(): void { sync.previewLeads = false; }
+        function onTextInput(): void { sync.previewLeads = false; }
+        function onScrolled(): void {
+            if (!sync.previewLeads)
+                pane.preview.showLine(editor.topLine);
+        }
+    }
+    Connections {
+        target: sync.on ? previewPage.item : null
+        ignoreUnknownSignals: true
+        function onScrolledByUser(): void { sync.previewLeads = true; }
+        function onScrolled(): void {
+            if (sync.previewLeads)
+                editor.showLine(pane.preview.topLine);
+        }
+    }
+    WheelHandler {
+        acceptedModifiers: Qt.ControlModifier
+        onWheel: event => Settings.zoomBy(Math.pow(1.1, event.angleDelta.y / 120))
+    }
+    PinchHandler {
+        target: null
+        property real begin: 1
+        onActiveChanged: begin = Settings.zoom
+        onActiveScaleChanged: Settings.zoomBy(begin * activeScale / Settings.zoom)
     }
 }

@@ -4,6 +4,7 @@
 
 #include "hex_viewer.h"
 #include "large_file.h"
+#include "preview.h"
 
 #include "editor_view.h"
 #include "file_chooser.h"
@@ -994,7 +995,27 @@ void Workspace::explain(Document* document, const SaveError& error, const Saved&
     then(false);
 }
 
-// ---------------------------------------------------------------- hex
+// ---------------------------------------------------------------- preview and hex
+
+void Workspace::showPreview(Document::PreviewMode mode) {
+    Document* document = this->document();
+    if (document == nullptr || document->viewer() != nullptr || mode == document->previewMode()) {
+        return;
+    }
+    const Document::PreviewMode before = document->previewMode();
+    const Preview* const left = document->preview();
+    const double line = before == Document::PreviewOnly && left != nullptr ? left->topLine()
+                        : editor() != nullptr                              ? editor()->topLine()
+                                                                           : 0;
+    document->setPreviewMode(mode);
+    if (Preview* now = document->preview(); now != nullptr && before == Document::TextOnly) {
+        now->showLine(line);
+    }
+    if (before == Document::PreviewOnly && editor() != nullptr && left->syncs()) {
+        editor()->showLine(line);
+    }
+    Q_EMIT editorWanted();
+}
 
 void Workspace::toggleHex() {
     Document* document = this->document();
@@ -1206,6 +1227,11 @@ bool Workspace::isOn(CommandId command) const {
            (command == CommandId::GitBlame && git_ != nullptr && git_->blameShown()) ||
            (command == CommandId::LineNumbers && services_.settings.lineNumbers()) ||
            (command == CommandId::SplitEditor && isSplit()) ||
+           (command == CommandId::SyncScrolling && services_.settings.syncScrolling()) ||
+           (command == CommandId::Preview && document() != nullptr &&
+            document()->previewMode() == Document::PreviewOnly) ||
+           (command == CommandId::PreviewToSide && document() != nullptr &&
+            document()->previewMode() == Document::Beside) ||
            (command == CommandId::HexView && document() != nullptr && document()->showsHex()) ||
            (command == CommandId::MultiLine && editor() != nullptr && editor()->multiLine());
 }
@@ -1409,6 +1435,17 @@ void Workspace::run(CommandId command) {
     if (document != nullptr && document->viewer() != nullptr && document->viewer()->run(command)) {
         return;
     }
+    if (Preview* preview = document != nullptr ? document->preview() : nullptr;
+        preview != nullptr &&
+        (document->previewMode() == Document::PreviewOnly || preview->isFocused())) {
+        if (preview->run(command)) {
+            return;
+        }
+        if (Viewer::isForText(command)) {
+            document->previewMode() == Document::PreviewOnly ? showPreview(Document::TextOnly)
+                                                             : Q_EMIT editorWanted();
+        }
+    }
     switch (command) {
     case CommandId::NewTab:
         newTab();
@@ -1460,6 +1497,12 @@ void Workspace::run(CommandId command) {
         break;
     case CommandId::FocusLeft:
     case CommandId::FocusRight:
+        if (Preview* preview = document != nullptr ? document->preview() : nullptr;
+            preview != nullptr && document->previewMode() == Document::Beside &&
+            preview->isFocused() == (command == CommandId::FocusLeft)) {
+            command == CommandId::FocusLeft ? Q_EMIT editorWanted() : Q_EMIT preview->focusWanted();
+            break;
+        }
         if (isSplit() && beside_left_ == (command == CommandId::FocusLeft)) {
             activateOther();
         }
@@ -1571,6 +1614,19 @@ void Workspace::run(CommandId command) {
         break;
     case CommandId::WrapLines:
         settings.setWrap(!settings.wrap());
+        break;
+    case CommandId::Preview:
+        showPreview(document != nullptr && document->previewMode() == Document::PreviewOnly
+                        ? Document::TextOnly
+                        : Document::PreviewOnly);
+        break;
+    case CommandId::PreviewToSide:
+        showPreview(document != nullptr && document->previewMode() == Document::Beside
+                        ? Document::TextOnly
+                        : Document::Beside);
+        break;
+    case CommandId::SyncScrolling:
+        settings.setSyncScrolling(!settings.syncScrolling());
         break;
     case CommandId::HexView:
         toggleHex();

@@ -136,6 +136,25 @@ Flickable {
             }
         }
         SettingRow {
+            title: qsTr("Preview width")
+            Segments {
+                label: qsTr("Preview width")
+                options: [qsTr("Standard"), qsTr("Wide"), qsTr("Full")]
+                current: Settings.previewWidth
+                onChosen: index => Settings.previewWidth = index
+            }
+        }
+        SettingRow {
+            title: qsTr("Pictures from elsewhere in previews")
+            note: qsTr("A server can see that you opened the file.")
+            Segments {
+                label: qsTr("Pictures from elsewhere in previews")
+                options: [qsTr("Ask"), qsTr("Never"), qsTr("Always")]
+                current: Settings.remotePictures
+                onChosen: index => Settings.remotePictures = index
+            }
+        }
+        SettingRow {
             title: qsTr("Text size")
             Row {
                 spacing: 6

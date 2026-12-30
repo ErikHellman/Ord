@@ -40,6 +40,7 @@ constexpr std::array drawings{
                              80, 130, 61, 126, 45, 115, 34, 99, 30, 80>},
     // A sheet with a folded corner
     Drawing{"file", lines<95, 25, 40, 25, 40, 135, 120, 135, 120, 50, 95, 25, 95, 50, 120, 50>},
+    Drawing{"columns", lines<25, 32, 135, 32, 135, 128, 25, 128, 25, 32, -1, 80, 32, 80, 128>},
     Drawing{"chevron-down", lines<45, 65, 80, 100, 115, 65>},
     Drawing{"chevron-left", lines<95, 45, 60, 80, 95, 115>},
     Drawing{"chevron-right", lines<65, 45, 100, 80, 65, 115>},

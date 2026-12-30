@@ -29,6 +29,7 @@ FocusScope {
         selectionColor: Theme.selection
         changedColor: Theme.accentSoft
         gutterColor: Theme.gutter
+        onScrolledByUser: bar.rest()
         onMenuWanted: at => {
             clicked.x = at.x;
             clicked.y = at.y;
@@ -60,41 +61,29 @@ FocusScope {
         editor: view
     }
 
-    Rectangle {
+    PageBar {
         id: bar
-        anchors { bottom: parent.bottom; bottomMargin: 8; horizontalCenter: parent.horizontalCenter }
-        width: row.width + 8
-        height: 28
-        radius: 14
-        color: Theme.surface2
-        border.color: Theme.line
-        opacity: page.pane.workspace.isSplit && !page.pane.side.active ? 0.35 : 1
-        Behavior on opacity { NumberAnimation { duration: Theme.quick } }
-        Row {
-            id: row
-            x: 4
-            anchors.verticalCenter: parent.verticalCenter
-            StatusItem {
-                text: page.file.place
-                name: qsTr("Go to offset")
-                onClicked: { page.pane.side.activate(); page.pane.workspace.goToLine(); }
-            }
-            StatusItem {
-                visible: text !== ""
-                text: page.file.selection
-                name: qsTr("Selected")
-            }
-            StatusItem {
-                visible: page.width > 460
-                text: page.file.size
-                name: qsTr("Size")
-            }
-            StatusItem {
-                text: page.file.editing ? qsTr("Typing changes bytes") : qsTr("Read-only")
-                name: qsTr("State")
-                pill: page.file.editing
-                onClicked: { page.pane.side.activate(); page.pane.workspace.toggleHexEditing(); }
-            }
+        pane: page.pane
+        StatusItem {
+            text: page.file.place
+            name: qsTr("Go to offset")
+            onClicked: { page.pane.side.activate(); page.pane.workspace.goToLine(); }
+        }
+        StatusItem {
+            visible: text !== ""
+            text: page.file.selection
+            name: qsTr("Selected")
+        }
+        StatusItem {
+            visible: page.width > 460
+            text: page.file.size
+            name: qsTr("Size")
+        }
+        StatusItem {
+            text: page.file.editing ? qsTr("Typing changes bytes") : qsTr("Read-only")
+            name: qsTr("State")
+            pill: page.file.editing
+            onClicked: { page.pane.side.activate(); page.pane.workspace.toggleHexEditing(); }
         }
     }
 }

@@ -7,6 +7,7 @@
 #include "highlighter.h"
 #include "large_file.h"
 #include "picture_viewer.h"
+#include "preview.h"
 
 #include "startup_trace.h"
 #include "storage.h"
@@ -166,6 +167,43 @@ void Document::openLarge(const std::filesystem::path& file, bool stream) {
     setViewer(large);
 }
 
+// ---------------------------------------------------------------- preview
+
+QString Document::previewName() const {
+    const auto kind = static_cast<Preview::Kind>(preview_kind_);
+    return kind == Preview::Kind::None    ? QString()
+           : kind == Preview::Kind::Table ? tr("Table")
+                                          : tr("Preview");
+}
+
+// After the language, the name or all of the text has changed
+void Document::updatePreview() {
+    const auto kind = static_cast<std::uint8_t>(
+        viewer_ != nullptr || !loaded_ ? Preview::Kind::None : Preview::kindOf(*this));
+    if (kind == preview_kind_) {
+        return;
+    }
+    preview_kind_ = kind;
+    preview_mode_ = TextOnly;
+    Preview* const before = std::exchange(preview_, nullptr);
+    Q_EMIT previewChanged();
+    if (before != nullptr) {
+        before->deleteLater();
+    }
+}
+
+void Document::setPreviewMode(PreviewMode mode) {
+    if (mode == preview_mode_ || preview_kind_ == 0) {
+        return;
+    }
+    if (preview_ == nullptr) {
+        preview_ = Preview::make(static_cast<Preview::Kind>(preview_kind_), this);
+    }
+    preview_mode_ = mode;
+    preview_->setActive(mode != TextOnly);
+    Q_EMIT previewChanged();
+}
+
 // A file that is no text, by its first bytes
 void Document::showBytes() {
     std::array<char, file_kind_bytes> first{};
@@ -221,6 +259,7 @@ void Document::setViewer(Viewer* viewer) {
     Viewer* before = std::exchange(viewer_, viewer);
     loaded_ = viewer != nullptr;
     updateModified();
+    updatePreview();
     setProblem({}, {});
     Q_EMIT viewerChanged();
     Q_EMIT loadedChanged();
@@ -277,6 +316,7 @@ void Document::show(const LoadedFile& content) {
     saved_format_ = format_;
     detectLanguage();
     loaded_ = true;
+    updatePreview();
     findPlace();
     Q_EMIT formatChanged();
     Q_EMIT loadedChanged();
@@ -333,6 +373,7 @@ void Document::recover(const std::string& id, const RecoveryCopy& copy) {
     recovery_id_ = id;
     detectLanguage();
     loaded_ = true;
+    updatePreview();
     updateModified();
     Q_EMIT formatChanged();
     Q_EMIT loadedChanged();
@@ -454,6 +495,7 @@ void Document::setLanguage(const Language& language, bool chosen) {
     if (&language != language_) {
         language_ = &language;
         updateIndentation();
+        updatePreview();
         Q_EMIT languageChanged();
     }
 }
@@ -464,6 +506,7 @@ void Document::detectLanguage() {
         const Language& found = language_of(file_, text().substr(0, end));
         if (&found != language_) {
             language_ = &found;
+            updatePreview();
             Q_EMIT languageChanged();
         }
     }

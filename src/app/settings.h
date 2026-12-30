@@ -30,6 +30,12 @@ class Settings : public QObject {
     Q_PROPERTY(bool smartMarkdown READ smartMarkdown WRITE setSmartMarkdown NOTIFY changed FINAL)
     Q_PROPERTY(
         bool typingAnimations READ typingAnimations WRITE setTypingAnimations NOTIFY changed FINAL)
+    // Of the column of a preview: standard, wide or full
+    Q_PROPERTY(int previewWidth READ previewWidth WRITE setPreviewWidth NOTIFY changed FINAL)
+    // Pictures from other places in previews: ask, never or always
+    Q_PROPERTY(int remotePictures READ remotePictures WRITE setRemotePictures NOTIFY changed FINAL)
+    // A text and its preview beside it
+    Q_PROPERTY(bool syncScrolling READ syncScrolling WRITE setSyncScrolling NOTIFY changed FINAL)
     Q_PROPERTY(QString theme READ theme WRITE setTheme NOTIFY changed FINAL)
     Q_PROPERTY(ord::Settings::Appearance appearance READ appearance WRITE setAppearance NOTIFY
                    changed FINAL)
@@ -68,6 +74,13 @@ public:
     void setGitChanges(bool on);
     bool smartMarkdown() const { return smart_markdown_; }
     void setSmartMarkdown(bool on);
+    int previewWidth() const { return preview_width_; }
+    void setPreviewWidth(int width);
+    enum RemotePictures : std::uint8_t { Ask, Never, Always };
+    int remotePictures() const { return remote_pictures_; }
+    void setRemotePictures(int choice);
+    bool syncScrolling() const { return sync_scrolling_; }
+    void setSyncScrolling(bool on);
     // Of new texts, and of those that say nothing about it
     Indentation indentation() const { return indentation_; }
     void setIndentation(Indentation indentation);
@@ -147,6 +160,9 @@ private:
     bool wrap_ = false;
     bool line_numbers_ = true;
     bool git_changes_ = true;
+    int preview_width_ = 0;
+    int remote_pictures_ = Ask;
+    bool sync_scrolling_ = true;
     bool smart_markdown_ = true;
     Indentation indentation_;
     QString theme_ = QStringLiteral("honey");

@@ -75,6 +75,7 @@ class EditorView : public QQuickItem {
     // For a scroll bar: the line at the top and the visible lines, as parts of all lines.
     Q_PROPERTY(double scrollPosition READ scrollPosition NOTIFY scrolled FINAL)
     Q_PROPERTY(double visiblePart READ visiblePart NOTIFY scrolled FINAL)
+    Q_PROPERTY(double topLine READ topLine NOTIFY scrolled FINAL)
     // For the status bar: "Ln 12, Col 5", or the length of the selection in place of the column
     Q_PROPERTY(QString place READ placeText NOTIFY selectionChanged FINAL)
     Q_PROPERTY(int caretCount READ caretCount NOTIFY selectionChanged FINAL)
@@ -123,6 +124,9 @@ public:
     void scrollTo(double x, double y);
     void scrollBy(double dx, double dy);
     Q_INVOKABLE void scrollToPart(double position);
+    // The line at the top, and the part of it that is hidden
+    double topLine() const;
+    Q_INVOKABLE void showLine(double line);
     double scrollPosition() const;
     double visiblePart() const;
     double lineHeight() const { return layouts_.rowHeight(); }

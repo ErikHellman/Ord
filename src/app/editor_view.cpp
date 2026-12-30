@@ -782,6 +782,34 @@ void EditorView::moveTop(double dy) {
     top_hidden_ = hidden;
 }
 
+double EditorView::topLine() const {
+    // The rows of the line above the part at the top are hidden too.
+    double above = std::max(0.0, top_hidden_);
+    double all = 0;
+    for (std::optional<BlockId> id = BlockId{.line = top_.line}; id && id->line == top_.line;
+         id = layouts_.next(*id)) {
+        above += id->part < top_.part ? layouts_.height(*id) : 0;
+        all += layouts_.height(*id);
+        if (id->part > top_.part + 4) { // a very long line: about right
+            break;
+        }
+    }
+    return static_cast<double>(top_.line) + std::min(0.999, above / std::max(1.0, all));
+}
+
+void EditorView::showLine(double line) {
+    line = std::clamp(line, 0.0, static_cast<double>(text().line_count()));
+    const auto whole = std::min(static_cast<std::size_t>(line), text().line_count() - 1);
+    top_ = {.line = whole};
+    top_canvas_ = 0;
+    top_hidden_ = (line - static_cast<double>(whole)) * layouts_.height(top_);
+    if (line <= 0) {
+        top_hidden_ = -top_inset_;
+    }
+    moveTop(0);
+    scrollChanged();
+}
+
 double EditorView::scrollPosition() const {
     const double inside = std::max(0.0, top_hidden_) / layouts_.height(top_);
     return (static_cast<double>(layouts_.folded().index_of(top_.line)) +

@@ -50,6 +50,11 @@ Settings* Settings::create(QQmlEngine* /*engine*/, QJSEngine* /*script*/) {
 void Settings::load() {
     wrap_ = file_.value("wrap"_L1, wrap_).toBool();
     line_numbers_ = file_.value("line-numbers"_L1, line_numbers_).toBool();
+    const QString width = file_.value("preview-width"_L1).toString();
+    preview_width_ = width == "full"_L1 ? 2 : width == "wide"_L1 ? 1 : 0;
+    const QString remote = file_.value("remote-pictures"_L1).toString();
+    remote_pictures_ = remote == "always"_L1 ? Always : remote == "never"_L1 ? Never : Ask;
+    sync_scrolling_ = file_.value("sync-scrolling"_L1, sync_scrolling_).toBool();
     git_changes_ = file_.value("git-changes"_L1, git_changes_).toBool();
     smart_markdown_ = file_.value("smart-markdown"_L1, smart_markdown_).toBool();
     zoom_ = std::clamp(file_.value("zoom"_L1, zoom_).toDouble(), smallest_zoom, largest_zoom);
@@ -122,6 +127,31 @@ void Settings::setSmartMarkdown(bool on) {
     if (on != smart_markdown_) {
         smart_markdown_ = on;
         store(u"smart-markdown"_s, on);
+    }
+}
+
+void Settings::setPreviewWidth(int width) {
+    if (width != preview_width_) {
+        preview_width_ = std::clamp(width, 0, 2);
+        store(u"preview-width"_s, preview_width_ == 2   ? u"full"_s
+                                  : preview_width_ == 1 ? u"wide"_s
+                                                        : u"standard"_s);
+    }
+}
+
+void Settings::setRemotePictures(int choice) {
+    if (choice != remote_pictures_) {
+        remote_pictures_ = std::clamp<int>(choice, Ask, Always);
+        store(u"remote-pictures"_s, remote_pictures_ == Always  ? u"always"_s
+                                    : remote_pictures_ == Never ? u"never"_s
+                                                                : u"ask"_s);
+    }
+}
+
+void Settings::setSyncScrolling(bool on) {
+    if (on != sync_scrolling_) {
+        sync_scrolling_ = on;
+        store(u"sync-scrolling"_s, on);
     }
 }
 

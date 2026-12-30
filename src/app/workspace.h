@@ -213,6 +213,8 @@ public:
     Q_INVOKABLE void pickLanguage() { run(CommandId::PickLanguage); }
     Q_INVOKABLE void goToLine() { run(CommandId::GoToLine); }
     Q_INVOKABLE void toggleHexEditing();
+    // The place in the text stays.
+    Q_INVOKABLE void showPreview(ord::Document::PreviewMode mode);
     // The output of a program that goes on
     Document* follow(const std::filesystem::path& stream);
     void checkDisk() const;

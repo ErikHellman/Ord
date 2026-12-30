@@ -8,6 +8,9 @@
 
 namespace ord {
 
+// Zoom and copy. False for all others.
+bool run_picture_command(Picture& picture, CommandId command);
+
 // A file that is a picture
 class PictureViewer : public Viewer {
     Q_OBJECT

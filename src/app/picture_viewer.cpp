@@ -33,25 +33,29 @@ void PictureViewer::checkDisk() {
     }
 }
 
-bool PictureViewer::run(CommandId command) {
+bool run_picture_command(Picture& picture, CommandId command) {
     switch (command) {
     case CommandId::ZoomIn:
-        Q_EMIT picture_.zoomWanted(zoom_step);
+        Q_EMIT picture.zoomWanted(zoom_step);
         return true;
     case CommandId::ZoomOut:
-        Q_EMIT picture_.zoomWanted(1 / zoom_step);
+        Q_EMIT picture.zoomWanted(1 / zoom_step);
         return true;
     case CommandId::ZoomReset:
-        Q_EMIT picture_.zoomWanted(0);
+        Q_EMIT picture.zoomWanted(0);
         return true;
     case CommandId::Copy:
-        if (picture_.isReady()) {
-            QGuiApplication::clipboard()->setImage(picture_.image());
+        if (picture.isReady()) {
+            QGuiApplication::clipboard()->setImage(picture.image());
         }
         return true;
     default:
-        return Viewer::run(command);
+        return false;
     }
+}
+
+bool PictureViewer::run(CommandId command) {
+    return run_picture_command(picture_, command) || Viewer::run(command);
 }
 
 QString PictureViewer::format() const {

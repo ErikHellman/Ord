@@ -11,6 +11,14 @@ bool Viewer::run(CommandId command) {
     case CommandId::Revert:
     case CommandId::Undo:
     case CommandId::Redo:
+        return true;
+    default:
+        return isForText(command);
+    }
+}
+
+bool Viewer::isForText(CommandId command) {
+    switch (command) {
     case CommandId::Cut:
     case CommandId::Copy:
     case CommandId::Paste:

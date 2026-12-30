@@ -31,6 +31,8 @@ public:
     // True if the command has no other meaning for this file. Those that change a text never have
     // one.
     virtual bool run(CommandId command);
+    // Reads or changes a text in the editor
+    static bool isForText(CommandId command);
     virtual Picker::LineAnswer goToLine(QStringView /*text*/) { return {}; }
 
     // Brings back the place that shows now, after goToLine().

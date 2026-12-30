@@ -39,31 +39,20 @@ FocusScope {
             }
         }
     }
-    Rectangle {
-        anchors { bottom: parent.bottom; bottomMargin: 8; horizontalCenter: parent.horizontalCenter }
-        width: row.width + 8
-        height: 28
-        radius: 14
-        color: Theme.surface2
-        border.color: Theme.line
+    PageBar {
+        pane: page.pane
         visible: page.file.picture.ready
-        opacity: page.pane.workspace.isSplit && !page.pane.side.active ? 0.35 : 1
-        Row {
-            id: row
-            x: 4
-            anchors.verticalCenter: parent.verticalCenter
-            StatusItem { text: page.file.format; name: qsTr("Format"); pill: true }
-            StatusItem { text: page.file.picture.dimensions; name: qsTr("Size in pixels") }
-            StatusItem {
-                visible: page.width > 420
-                text: page.file.size
-                name: qsTr("Size")
-            }
-            StatusItem {
-                text: view.zoomText
-                name: qsTr("Fit the picture")
-                onClicked: view.fit()
-            }
+        StatusItem { text: page.file.format; name: qsTr("Format"); pill: true }
+        StatusItem { text: page.file.picture.dimensions; name: qsTr("Size in pixels") }
+        StatusItem {
+            visible: page.width > 420
+            text: page.file.size
+            name: qsTr("Size")
+        }
+        StatusItem {
+            text: view.zoomText
+            name: qsTr("Fit the picture")
+            onClicked: view.fit()
         }
     }
 }
