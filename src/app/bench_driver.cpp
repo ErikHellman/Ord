@@ -11,6 +11,7 @@
 #include <QTimer>
 #include <qguiapplication_platform.h>
 #include <qpa/qplatformwindow_p.h>
+#include <qpa/qwindowsysteminterface.h>
 
 #include <presentation-time-client-protocol.h>
 #include <wayland-client.h>
@@ -433,6 +434,23 @@ private:
     int step_ = 0;
 };
 
+// Presses Ctrl and a key that should end the program. It fails if the program still runs.
+class Close : public BenchDriver {
+public:
+    Close(QQuickWindow* window, Qt::Key key) {
+        QTimer::singleShot(500, window, [window, key] {
+            for (const auto type : {QEvent::KeyPress, QEvent::KeyRelease}) {
+                // Through the platform layer, because shortcuts are handled there.
+                QWindowSystemInterface::handleKeyEvent(window, type, key, Qt::ControlModifier);
+            }
+        });
+        QTimer::singleShot(3000, qGuiApp, [] {
+            std::fputs("ord-bench still running\n", stderr);
+            QCoreApplication::exit(1);
+        });
+    }
+};
+
 } // namespace
 
 std::unique_ptr<BenchDriver> BenchDriver::create(QQuickWindow* window, EditorView* editor) {
@@ -450,6 +468,9 @@ std::unique_ptr<BenchDriver> BenchDriver::create(QQuickWindow* window, EditorVie
     }
     if (scenario == "idle") {
         return std::make_unique<Idle>(window);
+    }
+    if (scenario == "ctrl+q" || scenario == "ctrl+w") {
+        return std::make_unique<Close>(window, scenario == "ctrl+q" ? Qt::Key_Q : Qt::Key_W);
     }
     if (scenario == "frame") {
         return std::make_unique<Frame>(window);

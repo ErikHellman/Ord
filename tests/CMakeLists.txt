@@ -16,3 +16,12 @@ target_include_directories(ord_view_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
 target_link_libraries(ord_view_tests PRIVATE ord_core ord_options GTest::gtest Qt6::DBus Qt6::Quick)
 gtest_discover_tests(ord_view_tests DISCOVERY_MODE PRE_TEST PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+
+# The whole program: these keys must end it.
+if(ORD_BENCH_HOOKS)
+    foreach(keys ctrl+q ctrl+w)
+        add_test(NAME Program.EndsWith_${keys} COMMAND ord ${PROJECT_SOURCE_DIR}/README.md)
+        set_tests_properties(Program.EndsWith_${keys} PROPERTIES TIMEOUT 20 ENVIRONMENT
+            "ORD_BENCH=${keys};QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+    endforeach()
+endif()

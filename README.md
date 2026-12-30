@@ -16,6 +16,7 @@ build/release/src/app/ord --dark README.md
 ```
 
 Ord is light or dark like the desktop. `--light` and `--dark` override that.
+Ctrl+Q or Ctrl+W quits. Ord cannot save yet, so changes are lost.
 
 Presets: `release` (GCC, hardened), `debug` (GCC), `asan` (address and undefined behavior
 sanitizers) and `tsan` (thread sanitizer).

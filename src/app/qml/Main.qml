@@ -27,6 +27,12 @@ Window {
     color: frame.floating ? "transparent" : canvasColor
     flags: Qt.Window | Qt.FramelessWindowHint
 
+    // Ord has one window, so closing it also quits.
+    Shortcut {
+        sequences: ["Ctrl+W", "Ctrl+Q"]
+        onActivated: root.close()
+    }
+
     WindowFrame {
         id: frame
         anchors.fill: parent
