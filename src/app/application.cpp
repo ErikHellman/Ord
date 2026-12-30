@@ -6,10 +6,13 @@
 #include "editor_view.h"
 
 #include <QCoreApplication>
+#include <QFont>
+#include <QFontMetricsF>
 #include <QKeyEvent>
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QSurfaceFormat>
+#include <QUrl>
 
 #include <algorithm>
 
@@ -26,7 +29,29 @@ Application::Application(DesktopSettings& desktop)
 Application::~Application() = default;
 
 void Application::load(QQmlEngine& engine) {
-    component_ = std::make_unique<QQmlComponent>(&engine, u"Ord"_s, u"Main"_s);
+    component_ = std::make_unique<QQmlComponent>(&engine);
+    component_->loadUrl(QUrl(u"qrc:/qt/qml/Ord/qml/Main.qml"_s), QQmlComponent::Asynchronous);
+}
+
+void Application::loadFonts() const {
+    QFont text(settings_.fontFamily());
+    text.setPixelSize(static_cast<int>(settings_.fontSize()));
+    QFont interface(Theme::font());
+    interface.setPixelSize(13);
+    interface.setWeight(QFont::Bold);
+    QFont weaker = interface;
+    weaker.setPixelSize(12);
+    weaker.setWeight(QFont::DemiBold);
+    for (const QFont& font : {text, interface, weaker}) {
+        std::ignore = QFontMetricsF(font).ascent();
+    }
+}
+
+void Application::waitUntilLoaded() const {
+    while (!component_->isReady() && !component_->isError()) {
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents |
+                                        QEventLoop::WaitForMoreEvents);
+    }
 }
 
 void Application::updateTheme() {

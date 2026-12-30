@@ -24,6 +24,7 @@ protected:
         QGuiApplication::styleHints()->setCursorFlashTime(0);
         window.resize(400, 200);
         view = new EditorView(window.contentItem());
+        view->start();
         view->setSize(QSizeF(400, 200));
         QMetaObject::invokeMethod(view, [this] { view->forceActiveFocus(); });
         window.show();

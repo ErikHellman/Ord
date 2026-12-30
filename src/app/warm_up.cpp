@@ -10,7 +10,9 @@
 #include <fontconfig/fontconfig.h>
 
 #include <QByteArray>
+#include <QFont>
 #include <QFontDatabase>
+#include <QFontMetricsF>
 #include <QQuickWindow>
 
 #include <algorithm>
@@ -115,6 +117,12 @@ WarmUp::WarmUp()
           FcInit();
           application_created_.acquire();
           QFontDatabase::hasFamily(QStringLiteral("monospace")); // fills the database of Qt
+          QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Nunito.ttf"));
+          // The search for the fonts that replace missing characters takes the most time. All
+          // threads share its results.
+          for (const char* family : {"Nunito", "monospace"}) {
+              std::ignore = QFontMetricsF(QFont(QString::fromLatin1(family))).ascent();
+          }
           trace::mark("fonts_ready");
       }) {}
 
@@ -128,6 +136,12 @@ void WarmUp::applicationCreated() {
         vulkan_usable_ = std::async(std::launch::async, load_vulkan_driver);
     } else {
         opengl_ = std::jthread(load_opengl_driver);
+    }
+}
+
+void WarmUp::waitForFonts() {
+    if (fonts_.joinable()) {
+        fonts_.join();
     }
 }
 

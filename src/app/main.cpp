@@ -13,8 +13,8 @@
 #include "script_driver.h"
 #endif
 
+#include <QAccessible>
 #include <QEventLoop>
-#include <QFontDatabase>
 #include <QGuiApplication>
 #include <QQmlEngine>
 #include <QQuickWindow>
@@ -214,6 +214,10 @@ int main(int argc, char** argv) {
     }
     ord::Application ord_application(settings);
 
+    // The first item with a role connects to the accessibility bus, which takes some milliseconds.
+    // It is not necessary for the first frame: a screen reader asks for the items later.
+    QAccessible::installUpdateHandler([](QAccessibleEvent* /*event*/) {});
+
     choose_text_rendering();
     // The threaded loop of Qt keeps a queue of frames while something moves, which shows a key
     // press one frame later. Drawing takes less than 1 ms, so it does not need a thread.
@@ -230,11 +234,13 @@ int main(int argc, char** argv) {
     QQmlEngine engine;
     ord::trace::mark("qml_engine");
     ord_application.load(engine);
+    warm_up.waitForFonts();
+    ord_application.loadFonts();
+    ord::trace::mark("fonts_loaded");
+    ord_application.waitUntilLoaded();
     ord::trace::mark("qml_loaded");
     warm_up.chooseGraphicsApi();
     settings.waitFor(std::chrono::milliseconds(40));
-    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Nunito.ttf"));
-    ord::trace::mark("interface_font");
 
     std::unique_ptr<ord::Document> document;
     if (targets.empty()) {
@@ -280,6 +286,7 @@ int main(int argc, char** argv) {
     window->show();
     ord::trace::mark("shown");
     wait_for_first_frame(window);
+    QAccessible::installUpdateHandler(nullptr);
     settings.watch();
     ord_application.recover(window);
     if (process.caller != nullptr) {

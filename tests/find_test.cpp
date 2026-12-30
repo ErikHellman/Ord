@@ -17,6 +17,7 @@ using namespace Qt::StringLiterals;
 class Find : public testing::Test {
 protected:
     void load(std::string_view text) {
+        view.start();
         document.create(Text(text));
         view.setSize(QSizeF(400, 300));
         view.setDocument(&document);

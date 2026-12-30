@@ -31,8 +31,11 @@ public:
     explicit Application(DesktopSettings& desktop);
     ~Application() override;
 
-    // Loads the window from QML. Takes some milliseconds.
+    // Loads the window from QML on the thread of the engine, which takes some milliseconds.
     void load(QQmlEngine& engine);
+    // Loads the fonts of the first frame on this thread, which has nothing else to do then.
+    void loadFonts() const;
+    void waitUntilLoaded() const;
     // A window with this first document. Null if the QML has an error.
     QQuickWindow* openWindow(std::unique_ptr<Document> first);
     // Opens what a command asks for, in the front window or a new one. The caller waits until

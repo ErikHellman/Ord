@@ -117,6 +117,9 @@ public:
     void setFont(const QFont& font);
     bool wrap() const { return wrap_; }
     void setWrap(bool wrap);
+    // QML has set all properties. A font takes milliseconds to load, so nothing uses one before.
+    // Code that makes a view without QML calls this.
+    void start();
     int motion() const { return motion_; }
     void setMotion(int motion);
     bool lineNumbers() const { return line_numbers_; }
@@ -270,6 +273,7 @@ private:
     QColor gutter_color_ = Qt::gray;
     QColor caret_line_color_ = Qt::black;
     int motion_ = 2;
+    bool started_ = false;
     bool wrap_ = false;
     bool line_numbers_ = false;
     bool smart_markdown_ = true;

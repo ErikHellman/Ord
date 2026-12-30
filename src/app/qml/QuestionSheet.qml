@@ -11,9 +11,14 @@ Rectangle {
     required property Workspace workspace
     readonly property bool asks: workspace.question.title !== undefined
     signal done
+    Component.onCompleted: {
+        loader.take();
+        ready = true;
+    }
 
     color: Qt.alpha(Theme.canvas, 0.6)
-    opacity: asks ? 1 : 0
+    property bool ready: false
+    opacity: asks && ready ? 1 : 0
     visible: opacity > 0
     Behavior on opacity { NumberAnimation { duration: Theme.quick } }
     onAsksChanged: {
@@ -30,12 +35,13 @@ Rectangle {
         property var question: ({})
         Connections {
             target: sheet.workspace
-            function onQuestionChanged(): void {
-                if (sheet.asks) {
-                    loader.active = false;
-                    loader.question = sheet.workspace.question;
-                    loader.active = true;
-                }
+            function onQuestionChanged(): void { loader.take() }
+        }
+        function take(): void {
+            if (sheet.asks) {
+                active = false;
+                question = sheet.workspace.question;
+                active = true;
             }
         }
         active: false

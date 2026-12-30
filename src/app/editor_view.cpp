@@ -97,7 +97,6 @@ EditorView::EditorView(QQuickItem* parent)
         update();
     });
     connect(this, &EditorView::scrolled, this, &QQuickItem::polish);
-    updateColors();
     motion_ = 0;
     setMotion(2);
     setDocument(nullptr);
@@ -155,6 +154,9 @@ void EditorView::setText(Text text) {
 }
 
 void EditorView::load() {
+    if (!started_) {
+        return;
+    }
     caret_glide_.stop();
     line_glide_.stop();
     wheel_glide_.stop();
@@ -258,6 +260,9 @@ void EditorView::restoreState() {
 }
 
 void EditorView::showTop(std::size_t offset, double hidden) {
+    if (!started_) {
+        return;
+    }
     offset = std::min(offset, text().size());
     top_ = layouts_.blockOf(offset);
     const QTextLine row =
@@ -287,6 +292,9 @@ void EditorView::documentEdited(const Text& /*old*/, const Change& change) {
 // ---------------------------------------------------------------- syntax colors
 
 void EditorView::updatePolish() {
+    if (!started_) {
+        return;
+    }
     if (revision_ == 0 || document_ == nullptr) {
         return;
     }
@@ -300,6 +308,9 @@ void EditorView::updatePolish() {
 }
 
 void EditorView::updateSyntax() {
+    if (!started_) {
+        return;
+    }
     if (color_fade_.state() == QAbstractAnimation::Running) {
         color_fade_.stop();
         layouts_.setFade(1);
@@ -310,6 +321,9 @@ void EditorView::updateSyntax() {
 }
 
 void EditorView::updateColors() {
+    if (!started_) {
+        return;
+    }
     TextLayouts::SyntaxColors colors;
     colors.fill(text_color_);
     const auto known = std::min(static_cast<std::size_t>(syntax_colors_.size()), colors.size() - 1);
@@ -324,6 +338,9 @@ void EditorView::updateColors() {
 // ---------------------------------------------------------------- metrics
 
 void EditorView::updateMetrics() {
+    if (!started_) {
+        return;
+    }
     const std::size_t top = layouts_.at(top_).begin;
     layouts_.setFont(font_, window() != nullptr ? window()->effectiveDevicePixelRatio() : 1);
     gutter_digits_ = 0;
@@ -334,12 +351,18 @@ void EditorView::updateMetrics() {
 }
 
 void EditorView::updateTabs() {
+    if (!started_) {
+        return;
+    }
     const Indentation indentation = document_->indentation();
     layouts_.setTabSize(indentation.tabs ? indentation.width : usual_tab_size);
     update();
 }
 
 void EditorView::updateWidths() {
+    if (!started_) {
+        return;
+    }
     if (line_numbers_) {
         const auto digits = static_cast<int>(std::to_string(text().line_count()).size());
         if (std::max(digits, fewest_gutter_digits) != gutter_digits_) {
@@ -355,12 +378,20 @@ void EditorView::updateWidths() {
 
 void EditorView::componentComplete() {
     QQuickItem::componentComplete();
-    updateMetrics();
+    start();
+}
+
+void EditorView::start() {
+    if (!std::exchange(started_, true)) {
+        updateColors();
+        updateMetrics();
+        load();
+    }
 }
 
 void EditorView::geometryChange(const QRectF& now, const QRectF& before) {
     QQuickItem::geometryChange(now, before);
-    if (now.size() == before.size()) {
+    if (now.size() == before.size() || !started_) {
         return;
     }
     polish();
@@ -394,7 +425,7 @@ void EditorView::setFont(const QFont& font) {
 
 void EditorView::setWrap(bool wrap) {
     if (wrap != wrap_) {
-        const std::size_t top = layouts_.at(top_).begin;
+        const std::size_t top = started_ ? layouts_.at(top_).begin : 0;
         wrap_ = wrap;
         scroll_x_ = 0;
         updateWidths();
@@ -407,7 +438,7 @@ void EditorView::setWrap(bool wrap) {
 
 void EditorView::setLineNumbers(bool shown) {
     if (shown != line_numbers_) {
-        const std::size_t top = layouts_.at(top_).begin;
+        const std::size_t top = started_ ? layouts_.at(top_).begin : 0;
         line_numbers_ = shown;
         updateWidths();
         showTop(top, 0);
@@ -660,6 +691,9 @@ void EditorView::scrollChanged() {
 }
 
 void EditorView::moveTop(double dy) {
+    if (!started_) {
+        return;
+    }
     double hidden = top_hidden_ + dy;
     if (std::abs(dy) > jump_height) {
         const auto lines = static_cast<std::ptrdiff_t>(dy / lineHeight());

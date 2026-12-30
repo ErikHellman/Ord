@@ -20,9 +20,13 @@ Window {
     color: frame.floating ? "transparent" : Theme.canvas
     flags: Qt.Window | Qt.FramelessWindowHint
 
-    // The first frame has only what is necessary.
+    // The first frame has only what is necessary. Parts that are not in it have a loader with a
+    // file name, so that not even their code is loaded.
     property bool shown: false
-    onFrameSwapped: shown = true
+    Connections {
+        enabled: !root.shown
+        function onFrameSwapped(): void { root.shown = true }
+    }
 
     WindowFrame {
         id: frame
@@ -186,17 +190,17 @@ Window {
                     anchors { fill: parent; topMargin: findBar.active ? 70 : 12; bottomMargin: 56 }
                     opacity: wanted && root.shown ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: Theme.quick } }
-                    sourceComponent: StartHint { workspace: root.workspace }
+                    Component.onCompleted: setSource("StartHint.qml", { workspace: root.workspace })
                 }
                 Loader {
                     id: findBar
                     anchors { top: parent.top; topMargin: 12; horizontalCenter: parent.horizontalCenter }
                     active: root.workspace.search !== null && root.workspace.search.open
-                    sourceComponent: FindBar {
-                        width: Math.min(560, paper.width - 24)
-                        search: root.workspace.search
-                        onClosed: editor.forceActiveFocus()
-                    }
+                    Component.onCompleted: setSource("FindBar.qml", {
+                        width: Qt.binding(() => Math.min(560, paper.width - 24)),
+                        search: Qt.binding(() => root.workspace.search)
+                    })
+                    onLoaded: item.closed.connect(() => editor.forceActiveFocus())
                 }
                 StatusBar {
                     id: statusBar
@@ -219,7 +223,7 @@ Window {
                     active: root.workspace.picker !== null
                     anchors.fill: parent
                     onActiveChanged: if (!active) editor.forceActiveFocus()
-                    sourceComponent: PickerPanel { picker: root.workspace.picker }
+                    Component.onCompleted: setSource("PickerPanel.qml", { picker: Qt.binding(() => root.workspace.picker) })
                 }
                 WheelHandler {
                     acceptedModifiers: Qt.ControlModifier
@@ -288,24 +292,28 @@ Window {
                 property Item opener
                 active: false
                 anchors.fill: parent
-                sourceComponent: PopupMenu {
-                    item: menu.opener
-                    choices: root.workspace.choices(menu.kind)
-                    onChosen: index => {
+                Component.onCompleted: setSource("PopupMenu.qml", {
+                    item: Qt.binding(() => menu.opener),
+                    choices: Qt.binding(() => root.workspace.choices(menu.kind))
+                })
+                onLoaded: {
+                    item.chosen.connect(index => {
                         root.workspace.choose(menu.kind, index);
-                        closed();
-                    }
-                    onClosed: {
+                        item.closed();
+                    });
+                    item.closed.connect(() => {
                         menu.active = false;
                         editor.forceActiveFocus();
-                    }
+                    });
                 }
             }
-            QuestionSheet {
+            Loader {
+                readonly property bool asks: root.workspace.question.title !== undefined
                 anchors.fill: parent
-                workspace: root.workspace
-                radius: canvas.radius
-                onDone: editor.forceActiveFocus()
+                active: false
+                onAsksChanged: if (asks) active = true
+                Component.onCompleted: setSource("QuestionSheet.qml", { workspace: root.workspace, radius: canvas.radius })
+                onLoaded: item.done.connect(() => editor.forceActiveFocus())
             }
         }
     }

@@ -103,6 +103,7 @@ TEST_F(Colors, FadeInTheView) {
     QQuickWindow window;
     window.resize(400, 200);
     auto* view = new EditorView(window.contentItem());
+    view->start();
     view->setSize(QSizeF(400, 200));
     view->setProperty("textColor", QColor(Qt::black));
     view->setProperty("syntaxColors", QVariant::fromValue(QList<QColor>(12, QColor(Qt::red))));
