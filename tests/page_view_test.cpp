@@ -4,6 +4,7 @@
 #include "page_preview.h"
 #include "page_view.h"
 #include "storage.h"
+#include "theme.h"
 
 #include <QClipboard>
 #include <QDeadlineTimer>
@@ -109,6 +110,17 @@ std::string many(int count) {
 }
 
 } // namespace
+
+TEST_F(PageViews, LeaveTheThemeOfTheAppAlone) {
+    {
+        const Theme theme(false);
+        show("text\n");
+        EXPECT_EQ(Theme::instance(), &theme);
+        const Theme other(true);
+        EXPECT_EQ(Theme::instance(), &theme);
+    }
+    EXPECT_EQ(Theme::instance(), nullptr);
+}
 
 TEST_F(PageViews, CopiesWhatIsSelected) {
     show("# One\n\ntext **bold**\n\n- item\n\n| a | b |\n|---|---|\n| 1 | 2 |\n");

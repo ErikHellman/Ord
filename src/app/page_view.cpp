@@ -137,9 +137,9 @@ PageView::PageView(QQuickItem* parent) : QQuickItem(parent) {
 PageView::~PageView() = default;
 
 void PageView::readTheme() {
-    static const Theme usual(true);
     const Theme* const instance = Theme::instance();
-    const Theme& theme = instance != nullptr ? *instance : usual;
+    std::optional<Theme> usual; // in a test without a theme
+    const Theme& theme = instance != nullptr ? *instance : usual.emplace(true);
     look_.dark = theme.isDark();
     look_.paper = theme.surface();
     look_.text = theme.fg();

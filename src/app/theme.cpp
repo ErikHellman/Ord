@@ -24,7 +24,9 @@ Theme* the_theme = nullptr;
 } // namespace
 
 Theme::Theme(bool dark) : dark_(dark), now_(palette()) {
-    the_theme = this;
+    if (the_theme == nullptr) {
+        the_theme = this;
+    }
     fade_.setDuration(medium());
     fade_.setStartValue(0.0);
     fade_.setEndValue(1.0);
@@ -46,7 +48,9 @@ Theme::Theme(bool dark) : dark_(dark), now_(palette()) {
 }
 
 Theme::~Theme() {
-    the_theme = nullptr;
+    if (the_theme == this) {
+        the_theme = nullptr;
+    }
 }
 
 Theme* Theme::create(QQmlEngine* /*engine*/, QJSEngine* /*script*/) {
