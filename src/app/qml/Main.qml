@@ -355,6 +355,15 @@ Window {
                 }
             }
 
+            Loader { // until the user has read it once
+                active: root.shown && Telemetry.noticeWanted
+                anchors { horizontalCenter: papers.horizontalCenter; bottom: papers.bottom; bottomMargin: 46 }
+                Component.onCompleted: setSource("PrivacyNotice.qml", { most: Qt.binding(() => papers.width - 24) })
+                onLoaded: {
+                    item.settingsWanted.connect(() => root.workspace.privacyWanted());
+                    item.finished.connect(() => root.giveBack());
+                }
+            }
             DropArea {
                 id: drops
                 anchors.fill: parent

@@ -16,7 +16,10 @@
 #include <QTimer>
 #include <qpa/qwindowsysteminterface.h>
 
+#include <chrono>
+#include <csignal>
 #include <cstdio>
+#include <thread>
 
 namespace ord {
 namespace {
@@ -129,6 +132,12 @@ int ScriptDriver::run(const QString& step) {
         }
     } else if (name == "shot"_L1) {
         window->grabWindow().save(rest);
+    } else if (name == "run"_L1) { // a command by its name
+        window->property("workspace").value<Workspace*>()->runCommand(rest);
+    } else if (name == "crash"_L1) { // for the tests of the crash reports
+        ::raise(SIGSEGV);
+    } else if (name == "freeze"_L1) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(words.value(0).toInt()));
     } else if (name == "print"_L1) {
         const auto* workspace = window->property("workspace").value<Workspace*>();
         const EditorView* editor = Application::editorOf(window);

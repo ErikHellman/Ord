@@ -16,7 +16,7 @@ What Ord can do, next to the [feature list of Kiri](https://github.com/ErikHellm
 | Syntax highlighting | done | 23 languages with tree-sitter, a simple lexer for the others and for texts above 10 MB. |
 | Find and replace | done | Regular expressions are those of PCRE2, not ICU. There is no search text that all programs share on Linux. |
 | Command palette, language picker, Go to Line | done | Commands, tabs, files of the folder, recent files, themes, languages, lines, articles of the help. `>` finds only commands, `?` only articles. |
-| Help | done | A window (Shift+F1) with 30 articles, 15 pictures, a search that accepts typing mistakes and keys, and buttons that run the commands. The articles show the keys that the user has. There is no feedback form, because Ord sends nothing. |
+| Help | done | A window (Shift+F1) with 30 articles, 15 pictures, a search that accepts typing mistakes and keys, and buttons that run the commands. The articles show the keys that the user has. There is no feedback form yet. |
 | Git blame, changes, branch | done | No program that a repository names runs, also no filter. The short form of the branch in a narrow window is not tested. |
 | Markdown preview | done | A page of its own, without a web engine. Diagrams: flowchart, sequence, state, class, entity, pie and Gantt. The other kinds of Mermaid show as code with a message, and the colors that a diagram sets are ignored. HTML in Markdown shows without its style sheets, and `<details>` is always open. Footnotes and formulas show as text. |
 | CSV files as a table | done | A screen reader reads the cells with the names of their columns. |
@@ -32,7 +32,7 @@ What Ord can do, next to the [feature list of Kiri](https://github.com/ErikHellm
 | Status bar | done | |
 | Themes and animations | partly | Six themes, light, dark and high contrast, typing animations, levels of motion. Translucent windows where the desktop can blur what is behind them. The icon does not follow the theme. |
 | Settings | partly | General, Shortcuts and Default app, with the preview width and pictures from elsewhere. A key that another command has moves to the new command after a question. The setting for the title bar applies to windows that open later. |
-| Updates, feedback and privacy | decided | Ord sends nothing to any server. Packages bring the updates. |
+| Updates, feedback and privacy | partly | Crash reports, freezes and usage counts for Vaka, each with a switch, and a notice before the first one goes out. Only the packages of the project have the key, so other builds cannot send anything. `docs/privacy.md` lists all of it. Packages bring the updates. Missing: the feedback form, and names of functions in the crash reports until the debug files are uploaded. |
 
 ## Differences on purpose
 

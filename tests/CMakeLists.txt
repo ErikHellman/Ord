@@ -24,12 +24,14 @@ list(TRANSFORM app_sources PREPEND ${PROJECT_SOURCE_DIR}/src/app/)
 set(app_headers ${app_sources})
 list(TRANSFORM app_sources APPEND .cpp)
 list(TRANSFORM app_headers APPEND .h)
-qt_add_executable(ord_view_tests archive_viewer_test.cpp certificate_viewer_test.cpp font_viewer_test.cpp media_viewer_test.cpp secret_test.cpp pdf_view_test.cpp pdf_marks_test.cpp office_viewer_test.cpp midi_viewer_test.cpp program_viewer_test.cpp desktop_settings_test.cpp document_test.cpp editor_view_test.cpp
+qt_add_executable(ord_view_tests telemetry_test.cpp archive_viewer_test.cpp certificate_viewer_test.cpp font_viewer_test.cpp media_viewer_test.cpp secret_test.cpp pdf_view_test.cpp pdf_marks_test.cpp office_viewer_test.cpp midi_viewer_test.cpp program_viewer_test.cpp desktop_settings_test.cpp document_test.cpp editor_view_test.cpp
     remote_view_test.cpp find_test.cpp folder_model_test.cpp git_file_test.cpp hex_view_test.cpp help_test.cpp highlighter_test.cpp instance_test.cpp keymap_test.cpp large_view_test.cpp editor_accessible_test.cpp page_view_test.cpp picker_test.cpp picture_test.cpp preview_test.cpp theme_test.cpp workspace_test.cpp
     ${app_sources} ${app_headers}
     ${PROJECT_SOURCE_DIR}/src/app/document_format.cpp ${PROJECT_SOURCE_DIR}/src/app/pdf_view_marks.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_accessible.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_speech.cpp ${PROJECT_SOURCE_DIR}/src/app/spoken.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_folding.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_git.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_input.cpp ${PROJECT_SOURCE_DIR}/src/app/side.h ${PROJECT_SOURCE_DIR}/src/app/workspace_split.cpp ${PROJECT_SOURCE_DIR}/src/app/workspace_folder.cpp ${PROJECT_SOURCE_DIR}/src/app/workspace_remote.cpp ${PROJECT_SOURCE_DIR}/src/app/document_remote.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_paint.cpp
     ${PROJECT_SOURCE_DIR}/src/app/startup_trace.cpp ${PROJECT_SOURCE_DIR}/src/app/background.h)
 file(GLOB help_files CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/docs/help/*.md ${PROJECT_SOURCE_DIR}/docs/help/*.jpg)
+set_source_files_properties(${PROJECT_SOURCE_DIR}/docs/privacy.md PROPERTIES QT_RESOURCE_ALIAS 30-privacy.md)
+qt_add_resources(ord_view_tests privacy PREFIX /help FILES ${PROJECT_SOURCE_DIR}/docs/privacy.md)
 qt_add_resources(ord_view_tests help PREFIX /help BASE ${PROJECT_SOURCE_DIR}/docs/help FILES ${help_files})
 target_compile_definitions(ord_view_tests PRIVATE ORD_PDFIUM="${ORD_PDFIUM}" ORD_OFFICE="$<TARGET_FILE:ord-office>" ORD_ASKPASS="$<TARGET_FILE:ord-askpass>" ORD_SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}" ORD_GRAMMAR_FOLDER="${ORD_GRAMMAR_FOLDER}")
 target_include_directories(ord_view_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
@@ -74,6 +76,21 @@ if(ORD_BENCH_HOOKS)
             ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1;ORD_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/scripts/${script}.txt;QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;${private_folders}")
     endforeach()
 endif()
+# What the whole program sends to a server of the test
+if(ORD_BENCH_HOOKS AND ORD_VAKA_KEY)
+    qt_add_executable(ord_vaka_tests vaka_program_test.cpp vaka_server.h)
+    target_compile_definitions(ord_vaka_tests PRIVATE ORD_PROGRAM="$<TARGET_FILE:ord>" ORD_SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}")
+    target_link_libraries(ord_vaka_tests PRIVATE ord_core ord_options GTest::gtest Qt6::Network)
+    add_dependencies(ord_vaka_tests ord)
+    gtest_discover_tests(ord_vaka_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 60)
+endif()
+if(ORD_VAKA_KEY)
+    set(sends yes)
+else()
+    set(sends no)
+endif()
+add_test(NAME Program.CanSendOnlyWithAKey
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/key_test.sh $<TARGET_FILE:ord> ${sends})
 add_test(NAME Program.IsOneForAllCommands
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/one_program_test.sh $<TARGET_FILE:ord>)
 set_tests_properties(Program.IsOneForAllCommands PROPERTIES TIMEOUT 40)

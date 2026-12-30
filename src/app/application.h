@@ -70,7 +70,8 @@ public:
     // For the counts. The first page counts with the window.
     Q_INVOKABLE void settingsPageShown(int page);
     void showSettings();
-    void showHelp(const QString& article);
+    Q_INVOKABLE void showHelp(const QString& article);
+    void showPrivacy(); // the switches in the settings
     // Of the component, with the program and the desktop. It is gone when it closes.
     QQuickWindow* makeWindow(const QString& file, std::unique_ptr<QQuickWindow>& window);
     // The system ends the program, so there is no time for questions.

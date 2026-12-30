@@ -255,6 +255,7 @@ void Telemetry::switchCrashes() {
         return;
     }
     CrashGuard::remove();
+    QCoreApplication::instance()->removeEventFilter(this);
     freezes_.reset();
     std::erase_if(early_, [](const Counted& each) { return each.kind == Kind::Crash; });
     queue_.drop(Kind::Crash);
@@ -369,10 +370,18 @@ fs::path Telemetry::freezeFile() {
     return setup_.folder / ("freeze-" + new_id());
 }
 
+bool Telemetry::eventFilter(QObject* /*object*/, QEvent* /*event*/) {
+    if (freezes_ != nullptr) {
+        freezes_->busy();
+    }
+    return false;
+}
+
 void Telemetry::watchFreezes() {
     if (!begun_ || !crashes_) {
         return;
     }
+    QCoreApplication::instance()->installEventFilter(this);
     const auto file = std::make_shared<fs::path>(); // only the thread of the watcher uses it
     freezes_ = std::make_unique<FreezeWatch>(
         setup_.freeze,

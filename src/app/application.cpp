@@ -141,6 +141,7 @@ QQuickWindow* Application::openWindow(const Session::Window& wanted,
     connect(workspace.get(), &Workspace::sessionChanged, this, &Application::noteSession);
     connect(workspace.get(), &Workspace::quitWanted, this, &Application::quit);
     connect(workspace.get(), &Workspace::settingsWanted, this, &Application::showSettings);
+    connect(workspace.get(), &Workspace::privacyWanted, this, &Application::showPrivacy);
     connect(workspace.get(), &Workspace::helpWanted, this, &Application::showHelp);
     connect(workspace.get(), &Workspace::newWindowWanted, this,
             [this] { newWindow(documentOf({})); });
@@ -415,6 +416,13 @@ void Application::showSettings() {
         count_use("screen_view", {{"screen", "Settings"}});
     }
     makeWindow(u"SettingsWindow.qml"_s, settings_window_);
+}
+
+void Application::showPrivacy() {
+    showSettings();
+    if (settings_window_ != nullptr) {
+        QMetaObject::invokeMethod(settings_window_.get(), "showPrivacy");
+    }
 }
 
 void Application::showHelp(const QString& article) {

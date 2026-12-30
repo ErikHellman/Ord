@@ -1,6 +1,8 @@
 # Plan: crash reports and usage counts with Vaka
 
-A plan only. Until it is decided, Ord sends nothing to any server.
+Decided on 2026-12-30, as proposed: on by default with a notice at the first launch, no
+key in builds of others, and the feedback form later. `docs/privacy.md` is the page for users, and
+`docs/progress.md` says what is done.
 
 ## The principles of Kiri, for Ord
 
@@ -25,14 +27,15 @@ Vaka has no kit for C++, but it takes JSON over HTTP, and it takes minidumps of 
 **A minidump contains the stack of each thread, and that can hold text of the user's file.** This would
 break the most important rule. So Ord sends only:
 
-- the signal, such as "segmentation fault", and for a failed check of our own its place in the code
+- the signal, such as "segmentation fault", but not the address that it was about, because a broken pointer
+  can consist of letters of the text
 - the addresses of the calls of the thread that crashed
 - for each library of the stack: its name without the folder, its build id and where it was loaded
-- the version of Ord and Qt, the distribution, the desktop, Wayland or X11, and the graphics backend
+- the version of Ord and Qt, the distribution, the desktop, and Wayland or X11
 
 Vaka turns addresses into names with the debug files of the same build, which it finds by the build id.
 
-How it works: at a crash, a small handler writes these numbers to a file that was opened before, with
+How it works: at a crash, a small handler writes these numbers to a file, with
 calls that are safe at that moment, and then lets the system handle the crash as usual. Nothing is sent
 then. **The next launch** sends the file, after the first frame, if the switch is on. If it is off, Ord
 does not write the file. A freeze of two seconds or more is reported in the same way, as in Kiri: a
@@ -43,11 +46,11 @@ Ord cuts the folders from all names.
 
 ## Usage counts
 
-The names are those of Kiri, so that both can be compared: `launch`, `file_open`, `viewer_open`,
-`markdown_preview`, `table_preview`, `svg_preview`, `palette_open`, `find_open`, `split_open`,
-`folder_open`, `git_blame`, `pdf_annotate`, `help_search`, `shortcut_record` and `screen_view`. The
-properties are only words from fixed lists, such as the language and a class of size, never a free text
-except the help search. `launch` also gets the desktop, the session type and the package.
+The names are those of Kiri, so that both can be compared. The whole list is in `docs/privacy.md` and in
+`src/core/usage.cpp`, and a test compares the two. The properties are only words from fixed lists, such as
+the language and a class of size, never a free text except the help search. `launch` also gets the desktop,
+the session type and the package. Each run is a session with a start and an end. Files, folders and hosts
+over SSH are not counted.
 
 A random number, made at the first launch, tells installations apart and nothing about the person. It
 can be replaced in the settings. The privacy page of Kiri says that the server keeps only a scrambled
@@ -78,13 +81,23 @@ Steps 1 to 5 need no account and send nothing out of this computer. Step 6 is th
 A build from the source has no key and cannot send anything. So a distribution or a person who builds
 Ord gets a program without this part, and only our own packages have it.
 
-## Decisions for Erik
+## The contract with the server
 
-1. **A notice at the first launch?** Kiri has both switches on and says so on its privacy page. The
-   same for Ord follows your principles. Suggested in addition: one short notice in the window that says
-   it and leads to the switches, with nothing sent before it was shown. People on Linux, and
-   distributions, often look closely at this.
-2. **No sending from builds of others?** Suggested: yes, as above: only our own packages have the key.
-3. **A project "ord-linux" in Vaka?** It has to be created, with a key for writing only. Vaka also needs a
-   token for uploading debug files, which stays outside of the repository.
-4. **The feedback form** now or later? Suggested: later.
+From `docs/ingest.md` of Vaka. A batch is JSON to `/ingest/v1/batch`, with the key in `X-Vaka-Key`.
+
+- Crashes: the place of the crash is the first frame, and each library has its GNU build ID as `code_id`.
+- Freezes: the type `AppHang`, with the tag `mechanism` = `hang`.
+- A crash in the last run also ends its session, with the same `session_id` and the status `crashed`. A freeze
+  that never ended gives `abnormal`.
+- Answers: 400 drops the batch, 401 stops until the next launch, 413 halves it, and 429, 503 or no answer
+  try again after one to five minutes.
+- The server stores only a hash of the random number.
+
+## Rules that the code keeps
+
+- Nothing is sent before the notice was on the screen for 30 seconds, or the user closed it.
+- Turning a switch off deletes the waiting data of that kind. Without crash reports there is no handler, and
+  the files of earlier crashes go, too.
+- Only one Ord at a time owns `~/.local/state/ord/vaka`. The report of an Ord that still runs stays.
+- A build without `ORD_VAKA_KEY` does not contain the sender. A test looks for it in the program.
+- The key is not in the repository. The packages of the project get it while they build.

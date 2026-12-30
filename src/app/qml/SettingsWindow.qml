@@ -22,6 +22,10 @@ Window {
     color: frame.floating ? "transparent" : Theme.canvas
     flags: frame.system ? Qt.Window : Qt.Window | Qt.FramelessWindowHint
 
+    function showPrivacy(): void {
+        open(0);
+        Qt.callLater(general.showPrivacy);
+    }
     function open(number: int): void {
         if (page !== number)
             program.settingsPageShown(number);
@@ -116,6 +120,7 @@ Window {
                         id: general
                         anchors { fill: parent; margins: 1 }
                         focus: true
+                        onPrivacyWanted: root.program.showHelp("privacy")
                         onMenuWanted: (opener, choices, then) => menu.open(opener, choices, then)
                     }
                 }

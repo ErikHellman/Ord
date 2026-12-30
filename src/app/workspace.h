@@ -270,6 +270,7 @@ Q_SIGNALS:
     void quitWanted();
     void helpWanted(const QString& article); // empty for the start
     void settingsWanted();
+    void privacyWanted(); // the switches in the settings
     void fullScreenWanted();
 
 private:

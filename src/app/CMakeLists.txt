@@ -33,7 +33,7 @@ qt_add_qml_module(ord
     NO_PLUGIN
     QML_FILES qml/Field.qml qml/FindBar.qml qml/BranchLabel.qml qml/BlameCard.qml qml/ChangePeek.qml qml/IconButton.qml qml/HelpWindow.qml qml/HexPage.qml qml/KeyCap.qml qml/LargeFilePage.qml qml/Main.qml
         qml/Pane.qml qml/ProblemBar.qml qml/PickerPanel.qml qml/RemotePanel.qml qml/PicturePage.qml qml/DrawingPage.qml qml/PageBar.qml qml/AnnotateBar.qml qml/NoteCard.qml qml/ArchivePage.qml qml/PanelNotice.qml qml/PdfPage.qml qml/PlayBar.qml qml/MediaPage.qml qml/MediaPlayerView.qml qml/MidiPage.qml qml/CertificatePage.qml qml/FactsTable.qml qml/FontPage.qml qml/ProgramPage.qml qml/RowList.qml qml/PreviewSwitch.qml qml/TablePage.qml qml/ReaderPage.qml qml/TableHeader.qml qml/FilterPanel.qml qml/PopupMenu.qml qml/QuestionSheet.qml qml/SaveButton.qml
-        qml/PushButton.qml qml/Segments.qml qml/SettingRow.qml qml/SettingsGeneral.qml qml/SettingsShortcuts.qml qml/SettingsWindow.qml qml/DefaultApps.qml qml/SwitchButton.qml qml/ThemePicker.qml
+        qml/PrivacyNotice.qml qml/PushButton.qml qml/Segments.qml qml/SettingRow.qml qml/SettingsGeneral.qml qml/SettingsShortcuts.qml qml/SettingsWindow.qml qml/DefaultApps.qml qml/SwitchButton.qml qml/ThemePicker.qml
         qml/ScrollMark.qml qml/ScrollThumb.qml qml/Speaker.qml qml/Sidebar.qml qml/NameField.qml qml/SplitGrip.qml qml/StartHint.qml qml/StatusBar.qml qml/StatusItem.qml
         qml/TabStrip.qml qml/Tip.qml qml/WindowButton.qml
     SOURCES document_remote.cpp workspace_remote.cpp remotes.cpp remotes.h remote_log.cpp remote_log.h media_viewer.cpp media_viewer.h midi_viewer.cpp midi_viewer.h office_viewer.cpp office_viewer.h archive_viewer.cpp archive_viewer.h certificate_viewer.cpp certificate_viewer.h font_viewer.cpp font_viewer.h pdf_viewer.cpp pdf_viewer.h pdf_view.cpp pdf_view_marks.cpp pdf_view.h pdf_marks.cpp pdf_marks.h pdf_text_look.cpp pdf_text_look.h facts.h program_viewer.cpp program_viewer.h background.h make_viewer.cpp make_viewer.h
@@ -51,6 +51,8 @@ qt_add_resources(ord icon PREFIX /icon BASE ${PROJECT_SOURCE_DIR}/assets/desktop
     FILES ${PROJECT_SOURCE_DIR}/assets/desktop/ord.svg)
 # The help. It is small, and the pictures load only when they show.
 file(GLOB help_files CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/docs/help/*.md ${PROJECT_SOURCE_DIR}/docs/help/*.jpg)
+set_source_files_properties(${PROJECT_SOURCE_DIR}/docs/privacy.md PROPERTIES QT_RESOURCE_ALIAS 30-privacy.md)
+qt_add_resources(ord privacy PREFIX /help FILES ${PROJECT_SOURCE_DIR}/docs/privacy.md)
 qt_add_resources(ord help PREFIX /help BASE ${PROJECT_SOURCE_DIR}/docs/help FILES ${help_files})
 target_include_directories(ord PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_definitions(ord PRIVATE ORD_VERSION="${PROJECT_VERSION}"

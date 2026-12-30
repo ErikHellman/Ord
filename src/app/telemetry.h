@@ -71,6 +71,10 @@ public:
     // way, and the end of its thread can take long.
     bool finish(std::chrono::milliseconds most = std::chrono::milliseconds(300));
 
+    // Each event is work for the thread. With GLib, the event loop tells that it is awake only
+    // after the work is done.
+    bool eventFilter(QObject* object, QEvent* event) override;
+
 Q_SIGNALS:
     void noticeChanged();
     void batchDone(); // sent or not

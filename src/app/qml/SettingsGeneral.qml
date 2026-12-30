@@ -6,7 +6,12 @@ import Ord
 Flickable {
     id: page
 
+    signal privacyWanted
     signal menuWanted(Item opener, var choices, var then)
+
+    function showPrivacy(): void {
+        contentY = Math.max(0, Math.min(privacy.y - 10, contentHeight - height));
+    }
 
     contentHeight: all.height + 36
     boundsBehavior: Flickable.StopAtBounds
@@ -150,16 +155,6 @@ Flickable {
             }
         }
         SettingRow {
-            title: qsTr("Pictures from elsewhere in previews")
-            note: qsTr("A server can see that you opened the file.")
-            Segments {
-                label: qsTr("Pictures from elsewhere in previews")
-                options: [qsTr("Ask"), qsTr("Never"), qsTr("Always")]
-                current: Settings.remotePictures
-                onChosen: index => Settings.remotePictures = index
-            }
-        }
-        SettingRow {
             title: qsTr("Text size")
             Row {
                 spacing: 6
@@ -261,10 +256,45 @@ Flickable {
         DefaultApps { width: parent.width }
 
         Hairline {}
-        Section { text: qsTr("Privacy") }
+        Section { id: privacy; text: qsTr("Privacy") }
         SettingRow {
-            title: qsTr("Ord sends nothing to any server")
+            visible: Telemetry.available
+            title: qsTr("Crash reports")
+            note: qsTr("Where in Ord a crash or a freeze happened. Never your text.")
+            SwitchButton { label: qsTr("Crash reports"); on: Settings.crashReports; onToggled: on => Settings.crashReports = on }
+        }
+        SettingRow {
+            visible: Telemetry.available
+            title: qsTr("Usage counts")
+            note: qsTr("Which features are used, and searches in the help. Never your text or the names of your files.")
+            SwitchButton { label: qsTr("Usage counts"); on: Settings.usageCounts; onToggled: on => Settings.usageCounts = on }
+        }
+        SettingRow {
+            id: random
+            visible: Telemetry.available
+            title: qsTr("Random number")
+            note: random.renewed ? qsTr("Ord has a new number now.") : qsTr("It tells installations apart, and nothing about you.")
+            property bool renewed: false
+            PushButton { text: qsTr("New Number"); onClicked: { Telemetry.renew(); random.renewed = true } }
+        }
+        SettingRow {
+            visible: !Telemetry.available
+            title: qsTr("This build of Ord sends nothing")
             note: qsTr("No crash reports, no usage counts, no accounts.")
+        }
+        SettingRow {
+            title: qsTr("Everything that Ord can send")
+            PushButton { text: qsTr("Read the List"); onClicked: page.privacyWanted() }
+        }
+        SettingRow {
+            title: qsTr("Pictures from elsewhere in previews")
+            note: qsTr("A server can see that you opened the file.")
+            Segments {
+                label: qsTr("Pictures from elsewhere in previews")
+                options: [qsTr("Ask"), qsTr("Never"), qsTr("Always")]
+                current: Settings.remotePictures
+                onChosen: index => Settings.remotePictures = index
+            }
         }
     }
     ScrollThumb { parent: page; list: page }
