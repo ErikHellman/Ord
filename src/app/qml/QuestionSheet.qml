@@ -147,7 +147,7 @@ Rectangle {
                 Field {
                     id: field
                     secret: loader.question.secret
-                    hint: loader.question.secret ? loader.question.title : ""
+                    label: loader.question.title
                     visible: loader.question.input
                     width: parent.width
                     height: 34

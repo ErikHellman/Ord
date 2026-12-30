@@ -165,7 +165,8 @@ void Document::follow(const std::filesystem::path& stream) {
     openLarge(stream, true);
 }
 
-void Document::openLarge(const std::filesystem::path& file, bool stream) {
+void Document::openLarge(const std::filesystem::path& file, bool stream,
+                         const std::function<void(LargeFile&)>& prepare) {
     auto text = LargeText::open(file);
     if (!text) {
         error_ = QString::fromLocal8Bit(text.error().message());
@@ -181,6 +182,9 @@ void Document::openLarge(const std::filesystem::path& file, bool stream) {
             [this](const QString& message) { setProblem(message, {}); });
     if (wanted_place_.first > 1) {
         large->showLineWhenCounted(wanted_place_.first);
+    }
+    if (prepare) {
+        prepare(*large);
     }
     setViewer(large);
 }

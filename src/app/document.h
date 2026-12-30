@@ -20,6 +20,7 @@
 namespace ord {
 
 class Highlighter;
+class LargeFile;
 class RemoteLog;
 class Storage;
 struct RemoteError;
@@ -261,7 +262,9 @@ private:
     QString switch_name_;
     void showBytes();
     void updatePreview();
-    void openLarge(const std::filesystem::path& file, bool stream);
+    // `prepare` runs before the file shows.
+    void openLarge(const std::filesystem::path& file, bool stream,
+                   const std::function<void(LargeFile&)>& prepare = {});
     void openRemote(bool sudo);
     void showRemote(const RemoteFile& file);
     void failRemote(const QString& problem, bool may_sudo);

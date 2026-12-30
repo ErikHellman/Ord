@@ -44,7 +44,7 @@ FocusScope {
             horizontalAlignment: Text.AlignHCenter
             wrapMode: Text.Wrap
             text: panel.connecting ? qsTr("Connecting to %1").arg(panel.document.host)
-                : panel.failed ? qsTr("“%1” is not here").arg(panel.document.name)
+                : panel.failed ? qsTr("“%1” could not be opened").arg(panel.document.name)
                 : qsTr("Not connected to %1").arg(panel.document.host)
             color: Theme.fg
             font { family: Theme.font; pixelSize: 18; weight: Font.ExtraBold }
@@ -66,13 +66,14 @@ FocusScope {
             spacing: 8
             PushButton {
                 visible: panel.failed && panel.document.maySudo
+                focus: visible
                 text: qsTr("Open with sudo")
                 main: true
                 onClicked: panel.document.connectWithSudo()
             }
             PushButton {
                 id: action
-                focus: true
+                focus: !panel.document.maySudo
                 main: !panel.connecting && !panel.document.maySudo
                 text: panel.connecting ? qsTr("Cancel") : panel.failed ? qsTr("Try Again") : qsTr("Connect")
                 onClicked: panel.connecting ? panel.document.cancelConnection() : panel.document.connectNow()

@@ -252,7 +252,7 @@ QString Remotes::explain(const RemoteError& error, const QString& host) {
     case Kind::NoSudo:
         return with_detail(tr("%1 does not permit sudo.").arg(host));
     case Kind::NoPermission:
-        return tr("%1 does not permit this.").arg(host);
+        return tr("You have no permission for this on %1.").arg(host);
     case Kind::NotFound:
         return tr("There is no such file or folder on %1.").arg(host);
     default:

@@ -342,6 +342,7 @@ TEST_F(RemoteTabs, FollowALog) {
     ASSERT_NE(file->log(), nullptr);
     EXPECT_LE(file->text()->size(), RemoteTail::shown);
     EXPECT_FALSE(file->canEdit());
+    EXPECT_TRUE(file->stay_at_end);
     EXPECT_FALSE(file->log()->isLost());
     std::ofstream(server.home() / "log", std::ios::app) << "the last line\n";
     EXPECT_TRUE(wait([&] {

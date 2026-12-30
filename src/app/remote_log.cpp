@@ -172,10 +172,9 @@ QString RemoteLog::part() const {
         return tr("Loading %1 of %2")
             .arg(LargeFile::nameOf(size - whole_.state.missing), LargeFile::nameOf(size));
     }
-    return shown_.state.cut ? tr("Last %1 of %2")
-                                  .arg(LargeFile::nameOf(RemoteTail::shown),
-                                       LargeFile::nameOf(shown_.state.size))
-                            : LargeFile::nameOf(shown_.state.size);
+    return shown_.state.cut
+               ? tr("Last %1 of %2").arg(tr("10 MB"), LargeFile::nameOf(shown_.state.size))
+               : LargeFile::nameOf(shown_.state.size);
 }
 
 QString RemoteLog::state() const {

@@ -108,8 +108,9 @@ void LargeView::setFile(LargeFile* file) {
         connect(file, &LargeFile::grew, this, &LargeView::fileGrew);
         connect(file, &LargeFile::isNew, this, [this] {
             anchor_ = caret_ = 0;
+            const bool at_end = file_->stay_at_end;
             load(0);
-            if (file_->stay_at_end) {
+            if (at_end) {
                 showEnd();
             }
         });

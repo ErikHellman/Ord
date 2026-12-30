@@ -166,17 +166,16 @@ void Document::followRemote() {
         }
     });
     const auto show = [this](const LargeFile::State* place) {
-        openLarge(log_->copy(), false);
-        auto* large = qobject_cast<LargeFile*>(viewer_);
-        if (large == nullptr) {
+        openLarge(log_->copy(), false, [&](LargeFile& large) {
+            large.setLog(log_);
+            if (place != nullptr) {
+                large.state = *place;
+            } else {
+                large.stay_at_end = wanted_place_.first == 0;
+            }
+        });
+        if (qobject_cast<LargeFile*>(viewer_) == nullptr) {
             failRemote(tr("Only text files open from a host."), false);
-            return;
-        }
-        large->setLog(log_);
-        if (place != nullptr) {
-            large->state = *place;
-        } else if (wanted_place_.first == 0) {
-            large->showEnd();
         }
     };
     connect(log_, &RemoteLog::ready, this, [this, show] {

@@ -11,6 +11,7 @@ Rectangle {
     property alias input: input
     property bool secret: false
     property string hint
+    property string label: hint // for screen readers
     property real endMargin: 10 // free for something at the end
     property Item other: null // Tab goes there
     signal submitted(bool shift)
@@ -50,7 +51,7 @@ Rectangle {
             color: Theme.focus
             visible: input.activeFocus
         }
-        Accessible.name: field.hint
+        Accessible.name: field.label
     }
     Text {
         anchors { fill: input }
