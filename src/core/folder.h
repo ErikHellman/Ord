@@ -22,6 +22,11 @@ struct FolderEntry {
 // The order of names for people: letter case does not matter, and "file2" is before "file10".
 bool name_before(std::string_view a, std::string_view b);
 
+// ".git" and similar
+bool is_hidden_from_people(std::string_view name);
+// Folders first, then files
+void sort_for_people(std::vector<FolderEntry>& entries);
+
 // The content of a folder: folders first, then files. Without ".git" and similar.
 std::expected<std::vector<FolderEntry>, std::error_code>
 list_folder(const std::filesystem::path& folder);

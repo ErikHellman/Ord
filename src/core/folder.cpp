@@ -108,6 +108,16 @@ bool name_before(std::string_view a, std::string_view b) {
     return order != 0 ? order < 0 : a < b;
 }
 
+bool is_hidden_from_people(std::string_view name) {
+    return std::ranges::contains(hidden, name);
+}
+
+void sort_for_people(std::vector<FolderEntry>& entries) {
+    std::ranges::sort(entries, [](const FolderEntry& a, const FolderEntry& b) {
+        return a.folder != b.folder ? a.folder : name_before(a.name, b.name);
+    });
+}
+
 std::expected<std::vector<FolderEntry>, std::error_code>
 list_folder(const std::filesystem::path& folder) {
     std::error_code error;
@@ -115,7 +125,7 @@ list_folder(const std::filesystem::path& folder) {
     std::filesystem::directory_iterator next(folder, error);
     for (; !error && next != std::filesystem::directory_iterator(); next.increment(error)) {
         std::string name = next->path().filename().string();
-        if (std::ranges::contains(hidden, name)) {
+        if (is_hidden_from_people(name)) {
             continue;
         }
         std::error_code ignored; // a link to nothing is a file
@@ -126,9 +136,7 @@ list_folder(const std::filesystem::path& folder) {
     if (error) {
         return std::unexpected(error);
     }
-    std::ranges::sort(entries, [](const FolderEntry& a, const FolderEntry& b) {
-        return a.folder != b.folder ? a.folder : name_before(a.name, b.name);
-    });
+    sort_for_people(entries);
     return entries;
 }
 

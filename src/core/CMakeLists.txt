@@ -36,7 +36,8 @@ add_library(ord_core STATIC
     lexer.cpp lexer.h
     markdown_edit.cpp markdown_edit.h
     places.cpp places.h
-    session.cpp session.h recovery.cpp recovery.h
+    remote_host.cpp remote_host.h remote_path.cpp remote_path.h sftp.cpp sftp.h ssh_question.cpp
+    ssh_question.h session.cpp session.h recovery.cpp recovery.h
     search.cpp search.h
     syntax.cpp syntax.h
     text.cpp text.h
