@@ -1430,6 +1430,11 @@ void Workspace::run(CommandId command) {
             search->previous();
         }
         break;
+    case CommandId::ShowSelection:
+        if (editor() != nullptr) {
+            editor()->showSelection();
+        }
+        break;
     case CommandId::UseSelectionForFind:
         if (Search* search = makeSearch()) {
             search->useSelection();

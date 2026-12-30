@@ -149,6 +149,19 @@ Flickable {
                     color: Theme.fg
                     font { family: Theme.font; pixelSize: 13; weight: Font.Bold; features: { "tnum": 1 } }
                     TapHandler { onTapped: Settings.zoom = 1 }
+                    activeFocusOnTab: true
+                    Keys.onLeftPressed: Settings.zoomBy(1 / 1.1)
+                    Keys.onRightPressed: Settings.zoomBy(1.1)
+                    Accessible.role: Accessible.Slider
+                    Accessible.name: qsTr("Text size") + ", " + text
+                    Accessible.onIncreaseAction: Settings.zoomBy(1.1)
+                    Accessible.onDecreaseAction: Settings.zoomBy(1 / 1.1)
+                    Rectangle {
+                        anchors { fill: parent; topMargin: 2; bottomMargin: 2 }
+                        radius: 12
+                        color: "transparent"
+                        border { width: parent.activeFocus ? 2 : 0; color: Theme.focus }
+                    }
                 }
                 IconButton { glyph: "+"; label: qsTr("Bigger text"); onClicked: Settings.zoomBy(1.1) }
             }
@@ -214,6 +227,10 @@ Flickable {
             note: qsTr("The caret glides, brackets pulse, and new colors fade in.")
             SwitchButton { label: qsTr("Typing animations"); on: Settings.typingAnimations; onToggled: on => Settings.typingAnimations = on }
         }
+
+        Hairline {}
+        Section { text: qsTr("Default app") }
+        DefaultApps { width: parent.width }
 
         Hairline {}
         Section { text: qsTr("Privacy") }

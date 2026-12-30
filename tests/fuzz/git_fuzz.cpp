@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: 2026 The Ord authors
 // SPDX-License-Identifier: Apache-2.0
 // What git writes has names of files and people from any repository.
+#include "core/default_apps.h"
 #include "core/git.h"
 #include "core/line_diff.h"
 #include "core/session.h"
@@ -8,7 +9,7 @@
 
 int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
     fuzz::Input input(data, size);
-    switch (input.byte() % 5) {
+    switch (input.byte() % 6) {
     case 0:
         ord::parse_git_status(input.rest());
         break;
@@ -27,6 +28,12 @@ int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
             fuzz::check(ord::Session::decode(session->encode()) == session);
         }
         break;
+    case 4: {
+        const std::map<std::string, std::string> apps{{"text/plain", "ord.desktop"}, {"a", ""}};
+        const std::string changed = ord::change_default_apps(input.rest(), apps);
+        fuzz::check(ord::change_default_apps(changed, apps) == changed);
+        break;
+    }
     default: {
         const std::string all(input.rest());
         const std::size_t middle = all.size() / 2;

@@ -49,6 +49,7 @@ enum class CommandId : std::uint8_t {
     FindPrevious,
     UseSelectionForFind,
     GoToLine,
+    ShowSelection,
     Undo,
     Redo,
     Cut,

@@ -518,6 +518,14 @@ void EditorView::showMatch(const Match& match, bool select) {
     }
 }
 
+void EditorView::showSelection() {
+    ensureCaretVisible();
+    const RowId row = rowOf(carets_[primary_]);
+    if (const auto top = topOf(row.block)) {
+        scrollBy(0, *top + (row.row * lineHeight()) - ((height() - lineHeight()) / 2));
+    }
+}
+
 void EditorView::setBottomInset(double inset) {
     if (inset != bottom_inset_) {
         bottom_inset_ = inset;

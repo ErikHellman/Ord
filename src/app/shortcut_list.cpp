@@ -48,7 +48,9 @@ std::vector<ShortcutList::Row> ShortcutList::found() const {
         }
         QStringList more;
         for (const int key : keys.mid(1)) {
-            more.append(text_of(key));
+            if (const QString text = text_of(key); text != row.keys.join(u'+')) {
+                more.append(text);
+            }
         }
         row.more = more.join(u", "_s);
         all.push_back(std::move(row));

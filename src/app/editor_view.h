@@ -107,6 +107,8 @@ public:
     Q_INVOKABLE void setMultiLine(bool on);
     // Selections and scroll position, to come back to later
     ViewState viewState() const;
+    // The caret comes to the middle.
+    void showSelection();
     void showState(const ViewState& state);
     // "42" or "42:7". Gives what to show in the picker.
     Picker::LineAnswer goToLine(QStringView text);

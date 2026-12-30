@@ -9,6 +9,7 @@ add_library(ord_core STATIC
     brackets.cpp brackets.h
     command_line.cpp command_line.h
     edit_commands.cpp edit_commands.h
+    default_apps.cpp default_apps.h
     encoding.cpp encoding.h
     file.cpp file.h
     fields.h folder.cpp folder.h git.cpp git.h line_diff.cpp line_diff.h folding.cpp folding.h

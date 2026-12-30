@@ -162,6 +162,8 @@ constexpr std::array table{
             keys<static_cast<int>(Qt::Key_F3), ctrl + Qt::Key_G>},
     Command{CommandId::FindPrevious, "find-previous", QT_TRANSLATE_NOOP("Command", "Find Previous"),
             find, keys<shift + Qt::Key_F3, ctrl + shift + Qt::Key_G>},
+    Command{CommandId::ShowSelection, "show-selection",
+            QT_TRANSLATE_NOOP("Command", "Scroll to Selection"), find, keys<ctrl + Qt::Key_J>},
     Command{CommandId::UseSelectionForFind, "use-selection-for-find",
             QT_TRANSLATE_NOOP("Command", "Use Selection for Find"), find, keys<ctrl + Qt::Key_E>},
     Command{CommandId::ToggleSidebar, "toggle-sidebar", QT_TRANSLATE_NOOP("Command", "Sidebar"),
@@ -273,6 +275,9 @@ QStringList key_caps(int combined) {
         break;
     case Qt::Key_Down:
         caps.append(QStringLiteral("↓"));
+        break;
+    case Qt::Key_Backtab: // the same key for the user
+        caps.append(key_caps(Qt::Key_Tab));
         break;
     default:
         caps.append(QKeySequence(key.key()).toString(QKeySequence::NativeText));

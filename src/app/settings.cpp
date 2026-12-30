@@ -38,6 +38,10 @@ Settings::~Settings() {
     }
 }
 
+Settings* Settings::instance() {
+    return the_settings;
+}
+
 Settings* Settings::create(QQmlEngine* /*engine*/, QJSEngine* /*script*/) {
     QJSEngine::setObjectOwnership(the_settings, QJSEngine::CppOwnership);
     return the_settings;
@@ -73,6 +77,10 @@ void Settings::load() {
               : reopen == "nothing"_L1 ? Reopen::Nothing
                                        : Reopen::AllTabs;
     system_title_bar_ = file_.value("system-title-bar"_L1, system_title_bar_).toBool();
+    // The names of types have a slash, which is a level of the settings.
+    for (const QString& entry : file_.value("apps-before"_L1).toStringList()) {
+        apps_before_[entry.section(u'=', 0, 0)] = entry.section(u'=', 1);
+    }
     file_.beginGroup("keys"_L1);
     for (const Command& command : commands()) {
         const QLatin1StringView name(command.name);
@@ -217,6 +225,15 @@ void Settings::setSpaces(int spaces) {
 void Settings::setSystemTitleBar(bool on) {
     system_title_bar_ = on;
     store(u"system-title-bar"_s, on);
+}
+
+void Settings::setAppsBefore(const QVariantMap& apps) {
+    apps_before_ = apps;
+    QStringList entries;
+    for (const auto& [type, app] : apps.asKeyValueRange()) {
+        entries.append(type + u'=' + app.toString());
+    }
+    store(u"apps-before"_s, entries);
 }
 
 void Settings::setKeys(const Command& command, const std::optional<QList<int>>& keys) {

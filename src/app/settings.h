@@ -57,6 +57,7 @@ public:
     explicit Settings(const QString& file);
     ~Settings() override;
 
+    static Settings* instance();
     static Settings* create(QQmlEngine* engine, QJSEngine* script);
 
     bool wrap() const { return wrap_; }
@@ -104,6 +105,10 @@ public:
     // The title bar of the desktop instead of the one of Ord, for windows that open later
     bool systemTitleBar() const { return system_title_bar_; }
     void setSystemTitleBar(bool on);
+
+    // The apps that opened files before Ord, by type. Empty if the user had not chosen one.
+    QVariantMap appsBefore() const { return apps_before_; }
+    void setAppsBefore(const QVariantMap& apps);
 
     const Keymap& keymap() const { return keymap_; }
     // Without a list of keys, the usual ones
@@ -155,6 +160,7 @@ private:
     bool reopen_subfolders_ = true;
     bool system_title_bar_ = false;
     Keymap keymap_;
+    QVariantMap apps_before_;
     std::unique_ptr<ShortcutList> shortcuts_; // for the window with the settings
     Reopen reopen_ = Reopen::AllTabs;
     QStringList recent_;

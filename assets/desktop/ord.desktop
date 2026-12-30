@@ -13,7 +13,7 @@ StartupNotify=true
 StartupWMClass=ord
 SingleMainWindow=false
 Actions=new-window;
-MimeType=text/plain;text/markdown;text/html;text/css;text/csv;text/xml;text/x-c++hdr;text/x-c++src;text/x-chdr;text/x-csrc;text/x-csharp;text/x-go;text/x-java;text/x-kotlin;text/x-log;text/x-makefile;text/x-cmake;text/x-patch;text/x-python;text/rust;text/x-swift;text/javascript;text/x-typescript;application/json;application/xml;application/yaml;application/toml;application/x-shellscript;application/x-zerosize;
+MimeType=text/plain;text/markdown;text/html;text/css;text/csv;text/xml;text/x-c++hdr;text/x-c++src;text/x-chdr;text/x-csrc;text/x-csharp;text/x-go;text/x-java;text/x-kotlin;text/x-log;text/x-makefile;text/x-cmake;text/x-patch;text/x-python;text/rust;text/x-swift;text/javascript;text/x-typescript;application/json;application/xml;application/yaml;application/toml;application/x-shellscript;application/x-zerosize;text/x-lua;text/x-objcsrc;text/x-python3;text/x-shellscript;text/tab-separated-values;application/x-yaml;application/x-ruby;application/sql;application/typescript;
 
 [Desktop Action new-window]
 Name=New Window
