@@ -9,7 +9,7 @@ certificates and the bytes of all files. It edits files on other computers throu
 ## Build
 
 You need GCC 16, CMake 4.2, Ninja, mold, ccache, Qt 6.12 (Base, Declarative, Wayland, Svg, with
-private headers), md4c, libarchive, freetype, harfbuzz, wayland-protocols and GoogleTest.
+private headers), md4c, libarchive, freetype, harfbuzz, zlib, wayland-protocols and GoogleTest.
 `tools/get-pdfium` gets the library for PDFs. These are optional and load at their first use: Qt
 Multimedia for videos and sounds, LibreOffice for office documents, FluidSynth for MIDI files,
 OpenSSH for other computers and libsecret for their passwords. The `asan` and `tsan` presets use Clang.
@@ -25,6 +25,7 @@ Ord is light or dark like the desktop. `--light` and `--dark` override that.
 `tools/check` runs all checks: format, licenses, lint, and the tests with each sanitizer.
 
 `tools/fuzz` gives random files to all readers.
+`tools/help-pictures build/release/src/app/ord` makes the pictures of the help again.
 
 Presets: `release` (GCC, hardened), `debug` (GCC), `asan` (address and undefined behavior
 sanitizers), `tsan` (thread sanitizer) and `fuzz`.

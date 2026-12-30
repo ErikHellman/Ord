@@ -5,7 +5,7 @@
 %global _build_id_links none
 
 Name:           ord
-Version:        0.4.0
+Version:        0.5.0
 Release:        1%{?dist}
 Summary:        A beautiful and fast text editor
 License:        Apache-2.0 AND BSD-3-Clause AND MIT AND OFL-1.1
@@ -16,7 +16,7 @@ BuildRequires:  cmake ninja-build gcc-c++ gtest-devel git-core dbus-daemon
 BuildRequires:  desktop-file-utils appstream
 BuildRequires:  wayland-protocols-devel wayland-devel fontconfig-devel libglvnd-devel
 BuildRequires:  pcre2-devel libtree-sitter-devel md4c-devel
-BuildRequires:  libarchive-devel freetype-devel harfbuzz-devel openssh-server openssh-clients
+BuildRequires:  libarchive-devel zlib-devel freetype-devel harfbuzz-devel openssh-server openssh-clients
 BuildRequires:  qt6-qtbase-devel qt6-qtbase-private-devel qt6-qtdeclarative-devel qt6-qtdeclarative-private-devel qt6-qtwayland-devel
 BuildRequires:  qt6-qtsvg qt6-qtimageformats
 # Ord uses some private parts of Qt, which can change with each version.

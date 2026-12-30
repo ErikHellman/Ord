@@ -41,6 +41,16 @@ Rectangle {
     }
     MouseArea { anchors.fill: parent; acceptedButtons: Qt.AllButtons; onWheel: event => event.accepted = true }
     Keys.onEscapePressed: closed()
+    Speaker {
+        text: bar.limited ? bar.marks.reason
+            : bar.marks.tool === PdfMarks.Highlight ? qsTr("Highlight: drag over text")
+            : bar.marks.tool === PdfMarks.Underline ? qsTr("Underline: drag over text")
+            : bar.marks.tool === PdfMarks.Strikethrough ? qsTr("Strikethrough: drag over text")
+            : bar.marks.tool === PdfMarks.Note ? qsTr("Note: click on a page")
+            : bar.marks.tool === PdfMarks.TextBox ? qsTr("Text box: click on a page")
+            : bar.marks.tool === PdfMarks.Pen ? qsTr("Pen: draw on a page")
+            : bar.marks.selected || bar.marks.cardOpen || bar.marks.typing ? "" : bar.Accessible.name
+    }
 
     Accessible.role: Accessible.ToolBar
     Accessible.name: qsTr("Annotation bar")
@@ -66,7 +76,7 @@ Rectangle {
         Row {
             id: options
             spacing: 4
-            Line {}
+            Line { opacity: options.y === 0 ? 1 : 0 } // not visible, which would change the width and so the row
             Repeater {
                 model: bar.marks.colors
                 Item {

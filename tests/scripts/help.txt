@@ -1,0 +1,23 @@
+# The help: a search, an article, a button, and the articles in the palette
+wait 500
+key shift+F1
+wait 500
+window Help – Ord
+text side by side
+wait 300
+key Down
+key Return
+key Escape
+wait 200
+text xyzzyq
+wait 300
+key Escape
+key Escape
+wait 300
+key ctrl+k
+wait 200
+text ?root
+wait 300
+key Return
+wait 400
+exit

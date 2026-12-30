@@ -67,6 +67,12 @@ if(ORD_BENCH_HOOKS)
             FAIL_REGULAR_EXPRESSION "qrc:/" # a message about our QML
             ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1;ORD_BENCH=${keys};QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;${private_folders}")
     endforeach()
+    # Steps through the interface. A message about our QML or a hang is a fault.
+    foreach(script annotations help)
+        add_test(NAME Program.Script_${script} COMMAND ord ${PROJECT_SOURCE_DIR}/tests/pdf/sample.pdf)
+        set_tests_properties(Program.Script_${script} PROPERTIES TIMEOUT 40 FAIL_REGULAR_EXPRESSION "qrc:/"
+            ENVIRONMENT "QT_FORCE_STDERR_LOGGING=1;ORD_SCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/scripts/${script}.txt;QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;${private_folders}")
+    endforeach()
 endif()
 add_test(NAME Program.IsOneForAllCommands
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/one_program_test.sh $<TARGET_FILE:ord>)

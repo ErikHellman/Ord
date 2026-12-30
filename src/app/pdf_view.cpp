@@ -181,12 +181,12 @@ double PdfView::fitting() const {
     return std::max(1.0, width() - (2 * margin)) / widest_;
 }
 
-double PdfView::scale() const {
+double PdfView::perPoint() const {
     return fitting() * at_.zoom;
 }
 
 double PdfView::topOf(int page) const {
-    return gap + (tops_[static_cast<std::size_t>(page)] * scale()) + (page * gap);
+    return gap + (tops_[static_cast<std::size_t>(page)] * perPoint()) + (page * gap);
 }
 
 double PdfView::heightOfAll() const {
@@ -195,7 +195,7 @@ double PdfView::heightOfAll() const {
 
 double PdfView::top() const {
     // The space above a page belongs to it.
-    return tops_.size() < 2 ? 0 : topOf(at_.page) - gap + (at_.top * scale());
+    return tops_.size() < 2 ? 0 : topOf(at_.page) - gap + (at_.top * perPoint());
 }
 
 int PdfView::pageAt(double y) const {
@@ -211,7 +211,7 @@ int PdfView::pageAt(double y) const {
 
 QRectF PdfView::areaOf(int page) const {
     const Pdf::Size& size = pdf_->pages()[static_cast<std::size_t>(page)];
-    const double now = scale();
+    const double now = perPoint();
     const double wide = double{size.width} * now;
     const double all = widest_ * now;
     // All pages have their middle in one line.
@@ -223,7 +223,7 @@ QRectF PdfView::areaOf(int page) const {
 void PdfView::setTop(double y) {
     y = std::clamp(y, 0.0, std::max(0.0, heightOfAll() - height()));
     at_.page = pageAt(y + gap);
-    at_.top = (y + gap - topOf(at_.page)) / scale();
+    at_.top = (y + gap - topOf(at_.page)) / perPoint();
 }
 
 void PdfView::hasMoved() {
@@ -233,7 +233,7 @@ void PdfView::hasMoved() {
     at_.page = std::clamp(at_.page, 0, static_cast<int>(tops_.size()) - 2);
     setTop(top());
     at_.left =
-        std::clamp(at_.left, 0.0, std::max(0.0, (widest_ * scale()) + (2 * margin) - width()));
+        std::clamp(at_.left, 0.0, std::max(0.0, (widest_ * perPoint()) + (2 * margin) - width()));
     // The page with the most room, for the usual case that is the one in the upper half
     viewer_->moveTo(at_, pageAt(top() + (height() * 0.4)));
     hover({});
@@ -269,7 +269,7 @@ void PdfView::scrollToPart(double position) {
 
 // Of the size that the page has on paper
 QString PdfView::zoomText() const {
-    return QStringLiteral("%1 %").arg(std::lround(scale() * 72 / 96 * 100));
+    return QStringLiteral("%1 %").arg(std::lround(perPoint() * 72 / 96 * 100));
 }
 
 void PdfView::zoomAt(QPointF point, double factor) {
@@ -309,7 +309,7 @@ void PdfView::showMatch() {
     if (match.areas.empty()) {
         return;
     }
-    showArea(scaled(match.areas.front(), areaOf(match.range.page).topLeft(), scale()));
+    showArea(scaled(match.areas.front(), areaOf(match.range.page).topLeft(), perPoint()));
 }
 
 void PdfView::showArea(const QRectF& area) {
@@ -328,7 +328,7 @@ void PdfView::showArea(const QRectF& area) {
 
 int PdfView::deviceScale() const {
     const double ratio = window() != nullptr ? window()->effectiveDevicePixelRatio() : 1;
-    return static_cast<int>(std::lround(scale() * ratio * 1000));
+    return static_cast<int>(std::lround(perPoint() * ratio * 1000));
 }
 
 std::vector<PdfView::Key> PdfView::wanted() const {
@@ -337,7 +337,7 @@ std::vector<PdfView::Key> PdfView::wanted() const {
         return keys;
     }
     const int device = deviceScale();
-    const double ratio = device / 1000.0 / scale(); // pixels of the device for one here
+    const double ratio = device / 1000.0 / perPoint(); // pixels of the device for one here
     const auto add = [&](double from, double to) {
         for (int page = pageAt(top() + from);
              page < static_cast<int>(tops_.size()) - 1 && topOf(page) - top() < to; ++page) {
@@ -535,7 +535,7 @@ QSGNode* PdfView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {
     const int device = deviceScale();
     const auto place = [&](Tile& tile) {
         const QRectF area = areaOf(tile.key.page);
-        const double size = scale() * 1000 / tile.key.scale; // of a pixel of the tile
+        const double size = perPoint() * 1000 / tile.key.scale; // of a pixel of the tile
         const QSize pixels = tile.image.isNull()
                                  ? static_cast<QSGImageNode*>(tile.node)->texture()->textureSize()
                                  : tile.image.size();
@@ -574,7 +574,7 @@ QSGNode* PdfView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {
     const auto mark = [&](int page, const std::vector<Pdf::Rect>& areas, const QColor& color) {
         const QPointF origin = areaOf(page).topLeft();
         for (const Pdf::Rect& area : areas) {
-            scene::add_rectangle(window(), &root->marks, scaled(area, origin, scale()), color);
+            scene::add_rectangle(window(), &root->marks, scaled(area, origin, perPoint()), color);
         }
     };
     const PdfFind* const find = viewer_ != nullptr ? viewer_->find() : nullptr;
@@ -610,7 +610,7 @@ std::optional<PdfView::Place> PdfView::placeAt(QPointF point) const {
     if (text == nullptr) {
         return std::nullopt;
     }
-    const QPointF inside = (point - areaOf(page).topLeft()) / scale();
+    const QPointF inside = (point - areaOf(page).topLeft()) / perPoint();
     // The nearest character. A line counts more than a place in it.
     double least = 1e18;
     int nearest = 0;
@@ -693,7 +693,7 @@ const Pdf::Link* PdfView::linkAt(QPointF point, int* page) const {
     if (text == nullptr) {
         return nullptr;
     }
-    const QPointF inside = (point - areaOf(*page).topLeft()) / scale();
+    const QPointF inside = (point - areaOf(*page).topLeft()) / perPoint();
     const auto found = std::ranges::find_if(text->links, [&](const Pdf::Link& link) {
         return link.area.contains(static_cast<float>(inside.x()), static_cast<float>(inside.y()));
     });
@@ -707,13 +707,13 @@ void PdfView::hover(std::optional<QPointF> point) {
                            : link->page >= 0 ? tr("Page %1").arg(link->page + 1)
                                              : QString::fromStdString(link->target);
     const QRectF area =
-        link != nullptr ? scaled(link->area, areaOf(page).topLeft(), scale()) : QRectF();
+        link != nullptr ? scaled(link->area, areaOf(page).topLeft(), perPoint()) : QRectF();
     if (point) {
         const auto text = textOf(pageAt(top() + point->y()));
         const bool on_text =
             pdf_ != nullptr && pdf_->may_copy() && text != nullptr &&
             std::ranges::any_of(text->areas, [&](const Pdf::Rect& each) {
-                return scaled(each, areaOf(pageAt(top() + point->y())).topLeft(), scale())
+                return scaled(each, areaOf(pageAt(top() + point->y())).topLeft(), perPoint())
                     .contains(*point);
             });
         const auto on_mark = cursorAt(*point);

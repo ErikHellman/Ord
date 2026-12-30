@@ -32,6 +32,8 @@ public:
     void setCursorPosition(int /*position*/) override {}
     using QAccessibleQuickItem::text;
     QString text(int start, int end) const override;
+    // The text interface looks for the words in text(), as it does for all that have no own way.
+    // NOLINTBEGIN(bugprone-parent-virtual-call)
     QString textBeforeOffset(int offset, QAccessible::TextBoundaryType boundary, int* start,
                              int* end) const override {
         return QAccessibleTextInterface::textBeforeOffset(offset, boundary, start, end);
@@ -44,6 +46,7 @@ public:
                          int* end) const override {
         return QAccessibleTextInterface::textAtOffset(offset, boundary, start, end);
     }
+    // NOLINTEND(bugprone-parent-virtual-call)
     int characterCount() const override { return static_cast<int>(spoken_->spokenText().size()); }
     // Only the view as a whole has a place.
     QRect characterRect(int /*offset*/) const override { return rect(); }

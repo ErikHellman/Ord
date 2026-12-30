@@ -10,6 +10,7 @@
 #include <cmath>
 #include <format>
 #include <limits>
+#include <ranges>
 
 namespace ord {
 namespace {
@@ -162,11 +163,12 @@ std::optional<PdfValue> read_number(std::string_view text, std::size_t& at) {
         word.remove_prefix(1);
     }
     std::int64_t whole = 0;
-    const char* const last = word.data() + word.size();
-    if (const auto [next, error] = std::from_chars(word.data(), last, whole);
+    const char* const first = word.data(); // NOLINT(bugprone-suspicious-stringview-data-usage)
+    const char* const last = first + word.size();
+    if (const auto [next, error] = std::from_chars(first, last, whole);
         error == std::errc() && next == last) {
         at = end;
-        if (whole > 0 && whole <= most_objects) {
+        if (whole > 0 && std::cmp_less_equal(whole, most_objects)) {
             std::size_t after = end;
             if (after < text.size() && is_space(text[after])) {
                 const auto generation = take_number(text, after);
@@ -182,7 +184,7 @@ std::optional<PdfValue> read_number(std::string_view text, std::size_t& at) {
         return whole;
     }
     double value = 0;
-    if (std::from_chars(word.data(), last, value, std::chars_format::fixed).ec != std::errc() ||
+    if (std::from_chars(first, last, value, std::chars_format::fixed).ec != std::errc() ||
         !std::isfinite(value)) {
         return std::nullopt;
     }
@@ -492,9 +494,10 @@ bool PdfFile::read_places() {
         return false;
     }
     const auto size = trailer_["Size"].integer();
-    next_ = std::max(places_.rbegin()->first + 1, size && *size > 0 && *size < most_objects
-                                                      ? static_cast<std::uint32_t>(*size)
-                                                      : 1U);
+    next_ = std::max(places_.rbegin()->first + 1,
+                     size && *size > 0 && std::cmp_less(*size, most_objects)
+                         ? static_cast<std::uint32_t>(*size)
+                         : 1U);
     return next_ < most_objects;
 }
 
@@ -566,8 +569,8 @@ bool PdfFile::read_stream_table(std::size_t at, PdfValue* trailer) {
     for (std::size_t i = 0; i + 1 < sections.size(); i += 2) {
         const auto first = sections[i].integer();
         const auto count = sections[i + 1].integer();
-        if (!first || !count || *first < 0 || *count < 0 || *first > most_objects ||
-            *count > most_objects) {
+        if (!first || !count || *first < 0 || *count < 0 ||
+            std::cmp_greater(*first, most_objects) || std::cmp_greater(*count, most_objects)) {
             return false;
         }
         for (std::int64_t j = 0; j < *count && place + row <= data->size(); ++j) {
@@ -784,9 +787,9 @@ void PdfFile::read_pages() {
             }
         }
         if (const PdfValue::Array* kids = at(node["Kids"]).array()) {
-            for (auto kid = kids->rbegin(); kid != kids->rend(); ++kid) {
-                if (kid->ref() != nullptr) {
-                    steps.push_back({.ref = *kid->ref(), .above = now});
+            for (const PdfValue& kid : *kids | std::views::reverse) {
+                if (kid.ref() != nullptr) {
+                    steps.push_back({.ref = *kid.ref(), .above = now});
                 }
             }
             continue;

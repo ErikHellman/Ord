@@ -170,6 +170,9 @@ void PdfMarks::change(std::function<std::vector<int>(PdfAnnotations& file)> what
 }
 
 void PdfMarks::apply(const std::function<std::vector<int>(PdfAnnotations& file)>& what) {
+    if (!file_) {
+        return;
+    }
     const std::vector<int> pages = what(*file_);
     if (!pages.empty()) {
         ++edit_;
@@ -514,6 +517,7 @@ void PdfMarks::remove() {
 void PdfMarks::mark(Kind kind, const std::vector<PdfAnnotations::Mark>& marks) {
     change([kind, marks, color = static_cast<PdfColor>(color_)](PdfAnnotations& file) {
         std::vector<int> pages;
+        pages.reserve(marks.size());
         for (const PdfAnnotations::Mark& each : marks) {
             pages.push_back(each.page);
         }
@@ -834,6 +838,9 @@ Viewer::Saver PdfMarks::saver() {
     }
     cutStep();
     const bool draft = isEmptyDraft();
+    if (!file_) {
+        return {};
+    }
     saving_state_ = draft ? state_before_ : file_->state();
     PdfAnnotations copy = *file_;
     if (draft) {

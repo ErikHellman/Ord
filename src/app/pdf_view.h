@@ -38,7 +38,7 @@ class PdfView : public QQuickItem, public Spoken {
     Q_PROPERTY(QColor focusColor MEMBER focus_color_ NOTIFY lookChanged FINAL)
     // Where the annotation is that the user writes in, and the pixels of a point
     Q_PROPERTY(QRectF writingArea READ writingArea NOTIFY writingMoved FINAL)
-    Q_PROPERTY(double pointScale READ scale NOTIFY scrolled FINAL)
+    Q_PROPERTY(double pointScale READ perPoint NOTIFY scrolled FINAL)
     // The text that the user typed last has to stay until the page shows it.
     Q_PROPERTY(bool typedShows READ typedShows NOTIFY writingMoved FINAL)
     Q_PROPERTY(double scrollPosition READ scrollPosition NOTIFY scrolled FINAL)
@@ -62,7 +62,7 @@ public:
 
     QRectF writingArea() const;
     bool typedShows() const { return typed_page_ >= 0; }
-    double scale() const;
+    double perPoint() const;
 
     Q_INVOKABLE void scrollToPart(double position);
     Q_INVOKABLE void zoomAt(QPointF point, double factor);

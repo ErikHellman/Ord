@@ -21,11 +21,14 @@ constexpr std::size_t most_on_a_page = 20'000;
 constexpr std::size_t most_points = 100'000;
 
 // Bits of /F
-constexpr std::int64_t hidden = 2;
-constexpr std::int64_t print = 4;
-constexpr std::int64_t read_only = 64;
-constexpr std::int64_t locked = 128;
-constexpr std::int64_t locked_contents = 512;
+bool has(std::int64_t flags, std::uint64_t bits) {
+    return (static_cast<std::uint64_t>(flags) & bits) != 0;
+}
+constexpr std::uint64_t hidden_flag = 2;
+constexpr std::uint64_t print = 4;
+constexpr std::uint64_t read_only = 64;
+constexpr std::uint64_t locked = 128;
+constexpr std::uint64_t locked_contents = 512;
 
 constexpr std::array<PdfRgb, 5> fills{{{0xFF, 0xE0, 0x66},
                                        {0xB9, 0xEC, 0xA8},
@@ -182,7 +185,7 @@ std::string from_string_value(const std::string& value) {
         return static_cast<char32_t>(static_cast<unsigned char>(value[at]));
     };
     if (value.starts_with("\xFE\xFF") || value.starts_with("\xFF\xFE")) {
-        const bool big = value.starts_with("\xFE");
+        const bool big = value.starts_with('\xFE');
         for (std::size_t i = 2; i + 1 < value.size(); i += 2) {
             const auto unit = [&](std::size_t at) {
                 return big ? (byte(at) << 8U) | byte(at + 1) : (byte(at + 1) << 8U) | byte(at);
@@ -490,7 +493,7 @@ PdfAnnotations::open(std::shared_ptr<const std::string> bytes, bool only_to_read
     const PdfValue& root = file->at(file->trailer()["Root"]);
     const PdfValue& form = file->at(root["AcroForm"]);
     const auto flags = file->at(form["SigFlags"]).integer().value_or(0);
-    if (!only_to_read && ((flags & 1) != 0 || !file->at(root["Perms"]).empty())) {
+    if (!only_to_read && (has(flags, 1) || !file->at(root["Perms"]).empty())) {
         // Only a field that has a signature counts.
         std::vector<PdfValue> fields{form["Fields"]};
         std::size_t seen = 0;
@@ -655,8 +658,8 @@ PdfAnnotation PdfAnnotations::read(int page, std::uint32_t number) const {
         result.rgb = PdfRgb{byte(parts[0]), byte(parts[1]), byte(parts[2])};
     }
     const std::int64_t flags = at(from["F"]).integer().value_or(0);
-    result.locked = (flags & (locked | read_only)) != 0;
-    const bool may_write = !result.locked && (flags & locked_contents) == 0;
+    result.locked = has(flags, locked | read_only);
+    const bool may_write = !result.locked && !has(flags, locked_contents);
     const PdfValue& rich = at(from["RC"]);
     const bool plain = rich.empty() || (rich.string() != nullptr && is_plain(*rich.string()));
 
@@ -727,7 +730,8 @@ PdfAnnotation PdfAnnotations::read(int page, std::uint32_t number) const {
         if (const PdfValue::Array* strokes = at(from["InkList"]).array()) {
             for (const PdfValue& each : *strokes) {
                 auto stroke = points_of(file_, each);
-                if (stroke && (points += stroke->size()) <= most_points) {
+                points += stroke ? stroke->size() : 0;
+                if (stroke && points <= most_points) {
                     std::ranges::transform(*stroke, stroke->begin(),
                                            [&on](PdfPoint point) { return to_shown(on, point); });
                     result.strokes.push_back(std::move(*stroke));
@@ -760,7 +764,7 @@ void PdfAnnotations::read_page(int page) {
         if (from.dict() == nullptr || type.name() == nullptr || type.is("Link") ||
             type.is("Widget") || type.is("Popup") || type.is("PrinterMark") || type.is("TrapNet") ||
             type.is("Watermark") || !from["IRT"].empty() ||
-            (at(from["F"]).integer().value_or(0) & hidden) != 0 || places.contains(number)) {
+            has(at(from["F"]).integer().value_or(0), hidden_flag) || places.contains(number)) {
             continue;
         }
         places[number] = found.size();
@@ -892,6 +896,7 @@ void PdfAnnotations::apply(const Step& step, bool forward) {
 
 std::vector<int> PdfAnnotations::pages_of(const Step& step) const {
     std::vector<int> pages;
+    pages.reserve(step.lists.size() + step.objects.size());
     for (const ListChange& each : step.lists) {
         pages.push_back(each.page);
     }
@@ -974,7 +979,7 @@ std::uint32_t PdfAnnotations::add(int page, PdfValue annotation, Pdf::Rect area,
     page_of_[number] = page_of_[form] = page;
     put_look(form, page, area, look, multiply);
     annotation.set("P", file_.pages()[static_cast<std::size_t>(page)].ref);
-    annotation.set("F", print);
+    annotation.set("F", std::int64_t{print});
     annotation.set("M", now());
     annotation.set("AP", PdfValue::Dict{{"N", PdfValue::Ref{.number = form}}});
     place(annotation, page, area);

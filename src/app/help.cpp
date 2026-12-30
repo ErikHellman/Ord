@@ -166,7 +166,7 @@ bool is_nearly(QStringView typed, QStringView word) {
     std::vector<int> before(static_cast<std::size_t>(word.size()) + 1);
     std::vector<int> last(before.size());
     std::vector<int> now(before.size());
-    std::iota(last.begin(), last.end(), 0);
+    std::ranges::iota(last, 0);
     for (qsizetype i = 1; i <= typed.size(); ++i) {
         now[0] = static_cast<int>(i);
         for (qsizetype j = 1; j <= word.size(); ++j) {
@@ -383,7 +383,7 @@ QStringList Help::buttons() const {
 }
 
 void Help::runButton(int index) {
-    if (open_ != nullptr && index >= 0 && index < static_cast<int>(open_->runs.size())) {
+    if (open_ != nullptr && index >= 0 && std::cmp_less(index, open_->runs.size())) {
         Q_EMIT commandWanted(open_->runs[static_cast<std::size_t>(index)]->id);
     }
 }

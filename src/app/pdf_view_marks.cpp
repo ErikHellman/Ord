@@ -118,12 +118,12 @@ void add_ink(QSGNode* parent, const std::vector<PdfPoint>& points, QPointF origi
 // ---------------------------------------------------------------- places
 
 PdfPoint PdfView::inPage(int page, QPointF point) const {
-    const QPointF inside = (point - areaOf(page).topLeft()) / scale();
+    const QPointF inside = (point - areaOf(page).topLeft()) / perPoint();
     return {.x = static_cast<float>(inside.x()), .y = static_cast<float>(inside.y())};
 }
 
 QRectF PdfView::areaOf(const PdfAnnotation& annotation) const {
-    return scaled(annotation.area, areaOf(annotation.page).topLeft(), scale());
+    return scaled(annotation.area, areaOf(annotation.page).topLeft(), perPoint());
 }
 
 // At the end of the last line
@@ -131,8 +131,8 @@ QRectF PdfView::signOf(const PdfAnnotation& mark) const {
     if (!mark.is_mark() || mark.text.empty() || mark.lines.empty()) {
         return {};
     }
-    const QRectF line = scaled(mark.lines.back(), areaOf(mark.page).topLeft(), scale());
-    const double side = sign_side * scale();
+    const QRectF line = scaled(mark.lines.back(), areaOf(mark.page).topLeft(), perPoint());
+    const double side = sign_side * perPoint();
     return {line.right() - (side * 0.3), line.top() - (side * 0.6), side, side};
 }
 
@@ -141,11 +141,11 @@ PdfView::Hit PdfView::annotationAt(QPointF point) const {
         return {};
     }
     const int page = pageAt(top() + point.y());
-    if (page >= static_cast<int>(pdf_->pages().size())) {
+    if (std::cmp_greater_equal(page, pdf_->pages().size())) {
         return {};
     }
     const PdfPoint inside = inPage(page, point);
-    const float slack = static_cast<float>(near_line / scale());
+    const auto slack = static_cast<float>(near_line / perPoint());
     Hit hit;
     for (const PdfAnnotation& each : marks()->all()) { // the last one is on top
         if (each.page != page) {
@@ -161,7 +161,7 @@ PdfView::Hit PdfView::annotationAt(QPointF point) const {
                 return line.contains(inside.x, inside.y);
             });
         } else if (each.kind == Kind::Drawing && !each.strokes.empty()) {
-            const double reach = double{slack + (each.size / 2)};
+            const auto reach = double{slack + (each.size / 2)};
             on = std::ranges::any_of(each.strokes, [&](const std::vector<PdfPoint>& stroke) {
                 if (stroke.size() == 1) {
                     return distance(inside, stroke[0], stroke[0]) <= reach;
@@ -222,13 +222,13 @@ QRectF PdfView::writingArea() const {
     }
     const auto id = marks()->isTyping() ? marks()->typingId() : marks()->cardId();
     if (const PdfAnnotation* const now = marks()->find(id)) {
-        return now->is_mark() ? signOf(*now).united(
-                                    scaled(now->lines.back(), areaOf(now->page).topLeft(), scale()))
+        return now->is_mark() ? signOf(*now).united(scaled(now->lines.back(),
+                                                           areaOf(now->page).topLeft(), perPoint()))
                               : areaOf(*now);
     }
     if (typed_page_ >= 0) {
         const QPointF origin = areaOf(typed_page_).topLeft();
-        return {origin + (typed_area_.topLeft() * scale()), typed_area_.size() * scale()};
+        return {origin + (typed_area_.topLeft() * perPoint()), typed_area_.size() * perPoint()};
     }
     return {};
 }
@@ -521,12 +521,12 @@ void PdfView::paintMarks(QSGNode* parent, int first, int last) {
     const auto page_clip = [&](int page) { return clipped(parent, areaOf(page)); };
     for (const Ink& ink : inks_) {
         if (ink.page >= first && ink.page <= last) {
-            add_ink(page_clip(ink.page), ink.points, areaOf(ink.page).topLeft(), scale(),
+            add_ink(page_clip(ink.page), ink.points, areaOf(ink.page).topLeft(), perPoint(),
                     double{ink.width}, ink.color, ratio);
         }
     }
     if (drag_ == Drag::Pen && !pen_.points().empty()) {
-        add_ink(page_clip(drag_page_), pen_.points(), areaOf(drag_page_).topLeft(), scale(),
+        add_ink(page_clip(drag_page_), pen_.points(), areaOf(drag_page_).topLeft(), perPoint(),
                 marks->penWidth(), marks->colors()[std::max(marks->color(), 0)].value<QColor>(),
                 ratio);
     }
@@ -561,9 +561,9 @@ void PdfView::paintMarks(QSGNode* parent, int first, int last) {
         const QPointF origin = areaOf(drag_page_).topLeft();
         const auto [left, right] = std::minmax(drag_from_.x, drag_right_);
         const double high = marks->textSize() * 1.2;
-        frame(
-            QRectF(origin + (QPointF(double{left}, double{drag_from_.y} - (high * 0.6)) * scale()),
-                   QSizeF(double{right - left}, high) * scale()));
+        frame(QRectF(origin +
+                         (QPointF(double{left}, double{drag_from_.y} - (high * 0.6)) * perPoint()),
+                     QSizeF(double{right - left}, high) * perPoint()));
     }
     const PdfAnnotation* const now = marks->selected();
     if (now == nullptr || now->page < first || now->page > last) {
@@ -571,7 +571,7 @@ void PdfView::paintMarks(QSGNode* parent, int first, int last) {
     }
     if (now->is_mark()) {
         for (const Pdf::Rect& line : now->lines) {
-            frame(scaled(line, areaOf(now->page).topLeft(), scale()));
+            frame(scaled(line, areaOf(now->page).topLeft(), perPoint()));
         }
         return;
     }
