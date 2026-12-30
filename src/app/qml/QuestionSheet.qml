@@ -221,6 +221,8 @@ Rectangle {
                             TapHandler { id: press; onTapped: box.answer(choice.index) }
                             Accessible.role: Accessible.Button
                             Accessible.name: choice.modelData
+                            Accessible.focusable: true
+                            Accessible.focused: box.activeFocus && box.chosen === choice.index
                             Accessible.onPressAction: box.answer(choice.index)
                         }
                     }
