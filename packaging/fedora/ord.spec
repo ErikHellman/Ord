@@ -1,6 +1,9 @@
 # SPDX-FileCopyrightText: 2026 The Ord authors
 # SPDX-License-Identifier: Apache-2.0
 # The source is an archive that tools/package makes from the repository.
+# PDFium comes built, with a build ID that is too short for rpm.
+%global _build_id_links none
+
 Name:           ord
 Version:        0.4.0
 Release:        1%{?dist}

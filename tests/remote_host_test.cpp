@@ -10,6 +10,7 @@
 #include <mutex>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 namespace ord {
 namespace {
@@ -186,6 +187,9 @@ TEST_F(RemoteHostTest, SavesInAFolderThatIsClosed) {
 }
 
 TEST_F(RemoteHostTest, SaysWhatIsNotAllowed) {
+    if (::geteuid() == 0) {
+        GTEST_SKIP() << "nothing is forbidden for root";
+    }
     SshServer::write(at("a.txt"), "one");
     std::filesystem::permissions(at("a.txt"), std::filesystem::perms(0400));
     const auto saved = host->save(at("a.txt"), Text("two"), {}, std::nullopt);

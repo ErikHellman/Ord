@@ -9,6 +9,7 @@
 #include "workspace.h"
 
 #include <gtest/gtest.h>
+#include <unistd.h>
 
 #include <QCoreApplication>
 #include <QDeadlineTimer>
@@ -219,6 +220,9 @@ TEST_F(RemoteTabs, LoadAChangedFileAgain) {
 }
 
 TEST_F(RemoteTabs, OpenWithSudo) {
+    if (::geteuid() == 0) {
+        GTEST_SKIP() << "nothing is forbidden for root";
+    }
     put("secret", "root only");
     fs::permissions(server.home() / "secret", fs::perms::none);
     Document* document = workspace->openFile(at("secret"));
@@ -243,6 +247,9 @@ TEST_F(RemoteTabs, OpenWithSudo) {
 }
 
 TEST_F(RemoteTabs, SaveWithSudo) {
+    if (::geteuid() == 0) {
+        GTEST_SKIP() << "nothing is forbidden for root";
+    }
     put("a", "1");
     fs::permissions(server.home() / "a", fs::perms::owner_read);
     Document* document = open("a");
@@ -259,6 +266,9 @@ TEST_F(RemoteTabs, SaveWithSudo) {
 }
 
 TEST_F(RemoteTabs, KeepTheTextWhenSudoIsCancelled) {
+    if (::geteuid() == 0) {
+        GTEST_SKIP() << "nothing is forbidden for root";
+    }
     put("a", "1");
     fs::permissions(server.home() / "a", fs::perms::owner_read);
     Document* document = open("a");
@@ -381,6 +391,9 @@ TEST_F(RemoteTabs, FollowASmallFileAndEditItAgain) {
 }
 
 TEST_F(RemoteTabs, ShowAFolder) {
+    if (::geteuid() == 0) {
+        GTEST_SKIP() << "nothing is forbidden for root";
+    }
     put("site/index.html", "<p>");
     put("site/css/a.css", "a{}");
     put("site/closed/x", "");

@@ -25,9 +25,22 @@ printf '{\\rtf1\\ansi{\\colortbl;\\red200\\green60\\blue20;}\\fs40\\b A preview\
 ord page.rtf || fail 'The running Ord did not take an RTF text'
 sleep 1
 (cd /work/pictures && weston-screenshooter) || echo 'No second picture'
+# These load with their first file.
+loads() { sleep 1; grep -q "$1" /proc/$first/maps || fail "$1 did not load"; }
+printf '%%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 200]>>endobj\ntrailer<</Root 1 0 R>>\n' >page.pdf
+ord page.pdf && loads libpdfium
+tar -cf some.tar main.cpp second.txt && ord some.tar && loads libarchive
+if [ "$(find /usr/lib* -name libquickmultimediaplugin.so | head -1)" ]; then
+    { printf 'RIFF\044\175\0\0WAVEfmt \020\0\0\0\001\0\001\0\100\037\0\0\200\076\0\0\002\0\020\0data\0\175\0\0'
+        head -c 32000 /dev/zero; } >second.wav
+    ord second.wav && loads libffmpegmediaplugin && echo "Sound opened"
+else
+    echo 'No Qt Multimedia here, so videos and sounds were not tried'
+fi
 [ "$(find /usr/lib* -name libqsvg.so -path '*imageformats*' | head -1)" ] || fail 'No reader for SVG'
 kill $first
 wait $first || fail 'Ord did not end well'
+echo "PDF and archive opened"
 grep -q second.txt "$HOME/.local/state/ord/session" || fail 'The tabs were not kept'
 grep -iE 'qrc:|qt\.|error|not found' /tmp/ord.log | grep -v wl_ | sort -u | head
 ord --version

@@ -32,8 +32,10 @@ arch)
         status=$?; chown -R root /work; exit $status'
     ;;
 fedora)
-    run -w /work ord-build-fedora sh -c 'rpmbuild -bb --define "_topdir /tmp/rpm" \
-        --define "_sourcedir /work" --define "_rpmdir /work" ord.spec'
+    # As a normal user: root has a locked account there, which the ssh server of the tests refuses.
+    run -w /work ord-build-fedora sh -c 'chown -R builder /work && su builder -c "rpmbuild -bb \
+        --define \"_topdir /tmp/rpm\" --define \"_sourcedir /work\" --define \"_rpmdir /work\" \
+        ord.spec"; status=$?; chown -R root /work; exit $status'
     find "$out" -name '*.rpm' -mindepth 2 -exec mv {} "$out" \;
     ;;
 ubuntu)

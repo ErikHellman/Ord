@@ -37,7 +37,7 @@ tools/test-package arch
 ```
 
 They need podman, and build in containers. The results are in `build/packages`. Ubuntu has an older
-Qt, so its package brings one: put the archives of Qt 6.12.1 from download.qt.io in a folder, and
+Qt, so its package brings one: put the archives of Qt 6.12.1 (with Multimedia) from download.qt.io in a folder, and
 its path in `ORD_QT`.
 
 ## Layout

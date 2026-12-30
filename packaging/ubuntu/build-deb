@@ -54,7 +54,7 @@ while :; do
 done
 find $own -name '*.so*' -exec strip --strip-unneeded {} +
 mkdir -p $root/usr/share/doc/ord $root/DEBIAN
-cp /usr/share/common-licenses/LGPL-3 /usr/share/common-licenses/GPL-3 $root/usr/share/licenses/ord/
+cp /usr/share/common-licenses/LGPL-2.1 /usr/share/common-licenses/LGPL-3 /usr/share/common-licenses/GPL-3 $root/usr/share/licenses/ord/
 cp ICU-LICENSE $root/usr/share/licenses/ord/
 cat > $root/usr/share/doc/ord/copyright <<EOF
 Ord is under the Apache License 2.0. The colors of the languages and the font Nunito have
