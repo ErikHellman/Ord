@@ -7,7 +7,8 @@
 #   tools/package arch|fedora|ubuntu
 #
 # The results are in build/packages. The Ubuntu package brings its own Qt, because Ubuntu has an
-# older one. It needs the archives of Qt 6.12.1 and its ICU in the folder ORD_QT.
+# older one. It needs the archives of Qt 6.12.1 (Base, Declarative, Wayland, Svg,
+# Multimedia) and its ICU in the folder ORD_QT.
 set -e
 cd "$(dirname "$0")/.."
 version=$(sed -n 's/^project(ord VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
@@ -16,8 +17,9 @@ out=$PWD/build/packages/$distribution
 [ -d "packaging/$distribution" ] && [ "$distribution" ] || { sed -n '/^#  /s/^# *//p' "$0"; exit 2; }
 rm -rf "$out"
 mkdir -p "$out"
-# All that git knows, with the changes that have no commit yet
-git ls-files -z | tar --null -T - --transform "s,^,ord-$version/," -czf "$out/ord-$version.tar.gz"
+tools/get-pdfium
+# All that git knows, with the changes that have no commit yet, and the library for PDFs
+{ git ls-files -z; printf 'third_party/pdfium/lib/libpdfium.so\0'; } | tar --null -T - --transform "s,^,ord-$version/," -czf "$out/ord-$version.tar.gz"
 cp packaging/"$distribution"/* "$out"
 
 podman build -q -t "ord-build-$distribution" -f "packaging/$distribution/Containerfile" packaging

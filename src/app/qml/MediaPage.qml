@@ -28,5 +28,11 @@ FocusScope {
         StatusItem { text: page.file.format; name: qsTr("Format"); pill: true }
         StatusItem { visible: text !== ""; text: player.item ? player.item.dimensions : ""; name: qsTr("Dimensions") }
         StatusItem { text: page.file.size; name: qsTr("Size") }
+        StatusItem {
+            visible: page.file.zoom > 1
+            text: qsTr("%1 %").arg(Math.round(page.file.zoom * 100))
+            name: qsTr("Fit the video")
+            onClicked: page.file.fit()
+        }
     }
 }

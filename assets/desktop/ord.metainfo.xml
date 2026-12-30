@@ -9,6 +9,8 @@
   <summary>A beautiful and fast text editor</summary>
   <developer id="ord"><name>The Ord authors</name></developer>
   <description>
+    <p>Ord also shows PDFs, office documents, pictures, videos, archives and many other files, and
+      edits files on other computers through ssh.</p>
     <p>Ord opens text files at once, and only a save changes them. It has tabs, colors for many
       languages, find and replace with regular expressions, several carets, and six themes for
       light and dark desktops.</p>

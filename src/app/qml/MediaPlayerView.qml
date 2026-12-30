@@ -49,14 +49,75 @@ Item {
             player.source = view.file.source;
         }
     }
-    VideoOutput {
-        id: screen
+    Item {
+        id: room
         anchors { fill: parent; margins: 14; bottomMargin: 66 }
         visible: player.hasVideo
-        endOfStreamPolicy: VideoOutput.KeepLastFrame
-        TapHandler { onTapped: bar.toggled() }
-        Accessible.role: Accessible.Graphic
-        Accessible.name: view.name
+        clip: view.file.zoom > 1
+
+        // How large the picture is without zoom
+        readonly property size fitted: {
+            const from = screen.sourceRect;
+            if (!player.hasVideo || from.width <= 0 || from.height <= 0)
+                return Qt.size(0, 0);
+            const by = Math.min(width / from.width, height / from.height);
+            return Qt.size(from.width * by, from.height * by);
+        }
+        function tell(): void {
+            view.file.setRoom(Qt.size(width, height), fitted);
+        }
+        function fromMiddle(point): point {
+            return Qt.point(point.x - width / 2, point.y - height / 2);
+        }
+        onFittedChanged: tell()
+        onWidthChanged: tell()
+        onHeightChanged: tell()
+
+        VideoOutput {
+            id: screen
+            width: room.width * view.file.zoom
+            height: room.height * view.file.zoom
+            x: (room.width - width) / 2 + view.file.offset.x
+            y: (room.height - height) / 2 + view.file.offset.y
+            endOfStreamPolicy: VideoOutput.KeepLastFrame
+            Accessible.role: Accessible.Graphic
+            Accessible.name: view.name
+        }
+        TapHandler {
+            onTapped: bar.toggled()
+            onDoubleTapped: view.file.fit() // two taps leave it playing or not, as before
+        }
+        DragHandler {
+            target: null
+            enabled: view.file.zoom > 1
+            cursorShape: Qt.ClosedHandCursor
+            property point before
+            onActiveChanged: before = Qt.point(0, 0)
+            onActiveTranslationChanged: {
+                view.file.moveBy(Qt.point(activeTranslation.x - before.x, activeTranslation.y - before.y));
+                before = Qt.point(activeTranslation.x, activeTranslation.y);
+            }
+        }
+        PinchHandler {
+            target: null
+            property real before: 1
+            onActiveChanged: before = 1
+            onActiveScaleChanged: {
+                view.file.zoomAt(room.fromMiddle(centroid.position), activeScale / before);
+                before = activeScale;
+            }
+        }
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            acceptedModifiers: Qt.ControlModifier
+            onWheel: event => view.file.zoomAt(room.fromMiddle(point.position), Math.pow(1.1, event.angleDelta.y / 120))
+        }
+        WheelHandler {
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+            acceptedModifiers: Qt.NoModifier
+            enabled: view.file.zoom > 1
+            onWheel: event => view.file.moveBy(Qt.point(event.angleDelta.x / 2, event.angleDelta.y / 2))
+        }
     }
     Column {
         anchors { centerIn: parent; verticalCenterOffset: -30 }

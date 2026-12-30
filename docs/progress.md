@@ -10,7 +10,7 @@ What Ord can do, next to the [feature list of Kiri](https://github.com/ErikHellm
 | Tabs and windows | done | Dragging with a real compositor is not tested. The desktop decides what a double-click on the title bar does. |
 | Side by side | done | Dragging tabs and files with a real compositor is not tested. |
 | Folder sidebar | done | `ord.desktop` offers Ord for folders, and the default file manager stays. Dragging folders with a real compositor is not tested. |
-| Files on a host (SSH) | phase 4 | |
+| Files on a host (SSH) | done | Through the `ssh` of the system. Passwords can go to the Secret Service (GNOME Keyring, KWallet). Password sign-in and sudo are tested with stand-ins. SFTP gives times in whole seconds, so Ord does not see a change of the same size within one second. Save As does not reach a host. |
 | Editing | partly | Format Document follows Prettier for JSON, YAML, TOML and XML. Missing: long plain texts in YAML are not wrapped again as Prettier does, and the keys and quotes of JSON5 stay as they are. |
 | Folding | done | |
 | Syntax highlighting | done | 23 languages with tree-sitter, a simple lexer for the others and for texts above 10 MB. |
@@ -22,14 +22,14 @@ What Ord can do, next to the [feature list of Kiri](https://github.com/ErikHellm
 | CSV files as a table | done | What a screen reader says about the table is not tested (phase 5). |
 | Calendars, mails and RTF | partly | All that Kiri lists. Missing in mails: `<style>` sheets are ignored and layouts with columns become one column. Missing in RTF: pictures in WMF and EMF, headers, footers and footnotes. A table in a table loses its lines. |
 | Hex view | done | For all files, also for those that nothing else can show. |
-| Programs and libraries | phase 4 | |
+| Programs and libraries | partly | ELF, PE and Mach-O with symbols, filter, sort, and bytes in hex. Missing: names of Swift stay as they are, and `.pdb` files are not read. |
 | Large files and live logs | done | Tried with 5.1 GB. Binary files and UTF-16 show as text in the viewer. |
-| Pictures and archives, videos and sounds | partly | Pictures: fit, zoom, and animated GIF, PNG and WebP. WebP, AVIF and HEIC need a package of the distribution, and the Ubuntu package cannot show them. Archives, videos and sounds come in phase 4. |
-| Fonts and certificates | phase 4 | |
-| Office and iWork documents | phase 4 | iWork documents have accepted gaps. |
-| PDFs | phases 4 and 5 | |
-| Zoom | partly | Text, pictures, SVG, tables, hex, pages and diagrams. PDFs and videos come with phase 4. |
-| Status bar | partly | Text, hex and tables. The other views come with phase 4. |
+| Pictures and archives, videos and sounds | partly | WebP, AVIF and HEIC need a package of the distribution, and the Ubuntu package cannot show them. MIDI needs FluidSynth and a sound font. Nobody has listened to the sound yet. |
+| Fonts and certificates | done | |
+| Office and iWork documents | partly | Word, Excel, PowerPoint and OpenDocument through LibreOffice, whose layout can differ. iWork documents have accepted gaps, and those that are folders do not open. |
+| PDFs | partly | Pages, zoom, find, copy, links and passwords. Missing: annotations (phase 5). |
+| Zoom | done | Pinches need a real touchpad and are not tested. |
+| Status bar | done | |
 | Themes and animations | partly | Six themes, light, dark and high contrast, typing animations, levels of motion. Missing: translucent windows (phase 5). The icon does not follow the theme. |
 | Settings | partly | General, Shortcuts and Default app, with the preview width and pictures from elsewhere. A key that another command has moves to the new command after a question. The setting for the title bar applies to windows that open later. |
 | Updates, feedback and privacy | decided | Ord sends nothing to any server. Packages bring the updates. |

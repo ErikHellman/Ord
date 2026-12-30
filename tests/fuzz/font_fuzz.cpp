@@ -25,9 +25,8 @@ int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size) {
             fuzz::check(std::isfinite(step.x) && std::isfinite(step.y));
         }
         const auto picture = font->picture(glyph.number);
-        fuzz::check(picture.pixels.size() ==
-                    static_cast<std::size_t>(picture.width) * 4 *
-                        static_cast<std::size_t>(picture.height));
+        fuzz::check(picture.pixels.size() == static_cast<std::size_t>(picture.width) * 4 *
+                                                 static_cast<std::size_t>(picture.height));
     }
     return 0;
 }

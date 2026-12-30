@@ -23,7 +23,7 @@ list(TRANSFORM app_sources PREPEND ${PROJECT_SOURCE_DIR}/src/app/)
 set(app_headers ${app_sources})
 list(TRANSFORM app_sources APPEND .cpp)
 list(TRANSFORM app_headers APPEND .h)
-qt_add_executable(ord_view_tests archive_viewer_test.cpp certificate_viewer_test.cpp font_viewer_test.cpp pdf_view_test.cpp office_viewer_test.cpp midi_viewer_test.cpp program_viewer_test.cpp desktop_settings_test.cpp document_test.cpp editor_view_test.cpp
+qt_add_executable(ord_view_tests archive_viewer_test.cpp certificate_viewer_test.cpp font_viewer_test.cpp media_viewer_test.cpp secret_test.cpp pdf_view_test.cpp office_viewer_test.cpp midi_viewer_test.cpp program_viewer_test.cpp desktop_settings_test.cpp document_test.cpp editor_view_test.cpp
     remote_view_test.cpp find_test.cpp folder_model_test.cpp git_file_test.cpp hex_view_test.cpp highlighter_test.cpp instance_test.cpp keymap_test.cpp large_view_test.cpp page_view_test.cpp picker_test.cpp picture_test.cpp preview_test.cpp theme_test.cpp workspace_test.cpp
     ${app_sources} ${app_headers}
     ${PROJECT_SOURCE_DIR}/src/app/document_format.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_folding.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_git.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_input.cpp ${PROJECT_SOURCE_DIR}/src/app/side.h ${PROJECT_SOURCE_DIR}/src/app/workspace_split.cpp ${PROJECT_SOURCE_DIR}/src/app/workspace_folder.cpp ${PROJECT_SOURCE_DIR}/src/app/workspace_remote.cpp ${PROJECT_SOURCE_DIR}/src/app/document_remote.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_paint.cpp
@@ -45,6 +45,15 @@ if(DBUS_RUN_SESSION)
         --config-file=${CMAKE_CURRENT_SOURCE_DIR}/private-bus.conf -- $<TARGET_FILE:ord_portal_tests>)
     set_tests_properties(Portal PROPERTIES TIMEOUT 30 ENVIRONMENT
         "QT_QPA_PLATFORM=offscreen;WAYLAND_DISPLAY=;DISPLAY=;${private_folders}")
+endif()
+
+# The keyring of the desktop. A test in the list above would see that of the user, so it does nothing.
+find_program(GNOME_KEYRING gnome-keyring-daemon)
+if(DBUS_RUN_SESSION AND GNOME_KEYRING)
+    add_test(NAME Keyring COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/secret_test.sh
+        ${CMAKE_CURRENT_SOURCE_DIR}/private-bus.conf
+        $<TARGET_FILE:ord_view_tests> --gtest_filter=DesktopSecrets.*)
+    set_tests_properties(Keyring PROPERTIES TIMEOUT 40 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 # The whole program: these keys must end it.
