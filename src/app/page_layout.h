@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "core/diagram/diagram.h"
 #include "core/page.h"
 #include "page_pictures.h"
 
@@ -26,6 +27,7 @@ struct PageLook {
     QString code_font;
     double code_size = 13;
     bool dark = false;
+    QColor paper; // below the page
     QColor text;
     QColor muted;
     QColor line;
@@ -78,6 +80,8 @@ public:
         double content_width = 0;         // more than the area if it scrolls
         std::optional<std::int32_t> task; // the container with the box
         QRectF task_area;
+        std::shared_ptr<const Diagram> diagram; // which fits into the area at this scale
+        double diagram_scale = 1;
         double card_top = 0; // the part with the white background of a mail
         double card_bottom = 0;
     };
@@ -134,6 +138,8 @@ private:
                                          const TextWish& wish, QSizeF* size) const;
     QTextCharFormat format(const PageStyle& style, const TextWish& wish) const;
     QColor readable(std::int32_t color, bool card) const;
+    // False if the text is not a diagram that Ord can draw
+    bool add_diagram(Made& made, const PageBlock& block, double x, double& y, double width);
     void add_code(Made& made, const PageBlock& block, double x, double& y, double width);
     void add_table(Made& made, const PageBlock& block, double x, double& y, double width);
     void add_piece(Made& made, const QString& string, QPointF at, const TextWish& wish);

@@ -35,6 +35,8 @@ class PageView : public QQuickItem {
     Q_PROPERTY(QRectF linkArea READ linkArea NOTIFY hoverChanged FINAL)
     // The code below the pointer, for its button. Empty if there is none.
     Q_PROPERTY(QRectF codeArea READ codeArea NOTIFY hoverChanged FINAL)
+    // The diagram there, which has a zoom of its own. 0 if it is code.
+    Q_PROPERTY(int diagramZoom READ diagramZoom NOTIFY hoverChanged FINAL)
     Q_PROPERTY(bool hasSelection READ hasSelection NOTIFY selectionChanged FINAL)
 
 public:
@@ -63,6 +65,9 @@ public:
 
     Q_INVOKABLE void copy() const;
     Q_INVOKABLE void copyCode() const; // at codeArea
+    int diagramZoom() const;
+    // Nearer (1), farther (-1), or all of it (0)
+    Q_INVOKABLE void zoomDiagram(int step);
     Q_INVOKABLE void selectAll();
     QString selectedText() const;
     // Goes to the heading of a link such as #name. False if there is none.
@@ -84,6 +89,7 @@ Q_SIGNALS:
     void menuWanted(QPointF at);
 
 protected:
+    bool event(QEvent* event) override;
     void componentComplete() override;
     void geometryChange(const QRectF& now, const QRectF& before) override;
     QSGNode* updatePaintNode(QSGNode* old, UpdatePaintNodeData* data) override;
@@ -104,6 +110,19 @@ private:
         qsizetype offset = 0;
         auto operator<=>(const Place&) const = default;
     };
+    struct Zoom {
+        double scale = 1; // more than what fits
+        QPointF from;     // in the diagram
+        std::uint64_t id = 0;
+    };
+    // The nearest place that shows no more empty space than needed
+    static QPointF placeOf(const PageLayout::Block& block, const Zoom& zoom);
+    std::optional<std::size_t> diagramAt(QPointF point) const;
+    void zoomDiagram(std::size_t block, double factor, std::optional<QPointF> at);
+    // False if there is no more of it on that side
+    bool moveDiagram(std::size_t block, QPointF by);
+    bool diagramKey(int key);
+    bool nextDiagram(int step);
     void readTheme();
     void rebuild(); // after the content or the width has changed
     void clamp();
@@ -126,7 +145,11 @@ private:
     // The first block on the screen, and how much of it is above
     std::size_t first_ = 0;
     double hidden_ = 0;
-    bool lined_up_ = false;                // the place comes from the line of the text
+    bool lined_up_ = false;             // the place comes from the line of the text
+    std::map<std::size_t, Zoom> zooms_; // of diagrams
+    std::uint64_t newest_zoom_ = 0;
+    std::optional<std::size_t> active_;    // the diagram with the keyboard
+    std::optional<std::size_t> dragged_;   // the diagram that the pointer moves
     std::map<std::size_t, double> shifts_; // of wide code and tables
     QString link_;
     QRectF link_area_;

@@ -18,6 +18,8 @@ add_library(ord_core STATIC
     format/toml.cpp format/tree.cpp format/tree.h format/xml.cpp format/yaml.cpp format/yaml.h
     format/yaml_writer.cpp
     csv.cpp csv.h html.cpp html.h markdown.cpp markdown.h page.cpp page.h
+    diagram/charts.cpp diagram/classes.cpp diagram/diagram.h diagram/flowchart.cpp diagram/graph.cpp
+    diagram/graph.h diagram/parts.cpp diagram/parts.h diagram/sequence.cpp diagram/states.cpp
     hex_file.cpp hex_file.h file_kind.cpp file_kind.h animated_png.cpp animated_png.h
     indentation.cpp indentation.h
     large_text.cpp large_text.h

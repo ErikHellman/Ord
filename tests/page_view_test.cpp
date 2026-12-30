@@ -220,6 +220,29 @@ TEST_F(PageViews, NeverMeansNoNotice) {
     EXPECT_FALSE(page->asksForPictures());
 }
 
+TEST_F(PageViews, ADiagramZoomsByItself) {
+    show("text\n\n```mermaid\ngraph LR\n  a --> b --> c\n```\n\n```mermaid\nnothing\n```\n");
+    const PageLayout::Block& block = view->layout()->block(1);
+    ASSERT_NE(block.diagram, nullptr);
+    EXPECT_EQ(view->layout()->block(2).diagram, nullptr); // code and a message
+    EXPECT_GE(view->layout()->block(2).pieces.size(), 2U);
+    const QPointF at = QPointF(view->columnLeft(), view->topOf(1)) + block.area.center();
+    QHoverEvent hover(QEvent::HoverMove, at, at, at);
+    QCoreApplication::sendEvent(view, &hover);
+    EXPECT_EQ(view->diagramZoom(), 100);
+    view->zoomDiagram(1);
+    EXPECT_EQ(view->diagramZoom(), 125);
+    view->zoomDiagram(0);
+    EXPECT_EQ(view->diagramZoom(), 100);
+    key(Qt::Key_Tab);
+    key(Qt::Key_Plus);
+    EXPECT_EQ(view->diagramZoom(), 125);
+    key(Qt::Key_0);
+    EXPECT_EQ(view->diagramZoom(), 100);
+    view->copyCode();
+    EXPECT_EQ(QGuiApplication::clipboard()->text(), u"graph LR\n  a --> b --> c");
+}
+
 TEST(PagePicturesTest, Names) {
     const fs::path folder = "/home/a/doc";
     const auto path = [&](const char* source) {

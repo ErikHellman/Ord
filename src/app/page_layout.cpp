@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "page_layout.h"
 
+#include "diagram_picture.h"
+
 #include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QTextLine>
@@ -83,6 +85,7 @@ void PageLayout::setLook(const PageLook& look) {
     // The author of a mail chose colors for white paper.
     card_look_ = look;
     card_look_.dark = false;
+    card_look_.paper = Qt::white;
     card_look_.text = QColor(0x1f, 0x1f, 0x1f);
     card_look_.muted = QColor(0x6b, 0x6b, 0x6b);
     card_look_.line = QColor(0xdd, 0xdd, 0xdd);
@@ -510,7 +513,9 @@ PageLayout::Made PageLayout::make(std::size_t index) {
         y += 14;
         break;
     case PageBlock::Kind::Code:
-        add_code(made, block, x, y, width);
+        if (block.language != "mermaid" || !add_diagram(made, block, x, y, width)) {
+            add_code(made, block, x, y, width);
+        }
         break;
     case PageBlock::Kind::Table:
         add_table(made, block, x, y, width);
@@ -577,6 +582,33 @@ PageLayout::Made PageLayout::make(std::size_t index) {
 }
 
 // Each line is a piece, which gets its layout when it shows.
+bool PageLayout::add_diagram(Made& made, const PageBlock& block, double x, double& y,
+                             double width) {
+    constexpr double most_height = 1500;
+    auto diagram = read_diagram(block.text.text, diagram_measure(*now_));
+    if (!diagram) {
+        const std::size_t line = diagram.error().line;
+        add_piece(
+            made,
+            line == 0
+                ? QCoreApplication::translate("PageLayout", "Ord cannot draw this kind of diagram")
+                : QCoreApplication::translate("PageLayout", "Line %1 of this diagram has a fault")
+                      .arg(line),
+            {x, y}, {.scale = 0.87, .color = line == 0 ? now_->muted : now_->danger});
+        y += made.block.pieces.back().height + 4;
+        return false;
+    }
+    const double zoom = look_.size / 15;
+    const double scale =
+        std::min({zoom, width / diagram->size.width, most_height / diagram->size.height});
+    made.block.area = {x, y, width, std::ceil(diagram->size.height * scale)};
+    made.block.content_width = 0;
+    made.block.diagram = std::make_shared<const Diagram>(*std::move(diagram));
+    made.block.diagram_scale = scale;
+    y += made.block.area.height();
+    return true;
+}
+
 void PageLayout::add_code(Made& made, const PageBlock& block, double x, double& y, double width) {
     const PageLook& look = *now_;
     QFont font(look.code_font);

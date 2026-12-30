@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "page_view.h"
 
+#include "diagram_picture.h"
 #include "scene.h"
 #include "theme.h"
 
@@ -60,6 +61,8 @@ public:
     QSGNode inner_content;
     std::uint64_t id = 0;
     std::uint64_t selection_id = 0;
+    std::uint64_t zoom_id = 0;
+    bool active = false;
     double from = 0; // the part that is ready
     double to = 0;
     bool seen = false;
@@ -138,6 +141,7 @@ void PageView::readTheme() {
     const Theme* const instance = Theme::instance();
     const Theme& theme = instance != nullptr ? *instance : usual;
     look_.dark = theme.isDark();
+    look_.paper = theme.surface();
     look_.text = theme.fg();
     look_.muted = theme.fgMuted();
     look_.line = theme.line();
@@ -237,6 +241,8 @@ void PageView::rebuild() {
     if (!same_page) {
         anchor_ = caret_ = {};
         shifts_.clear();
+        zooms_.clear();
+        active_.reset();
         ++selection_id_;
         Q_EMIT selectionChanged();
     }
@@ -538,10 +544,16 @@ QSGNode* PageView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) 
         scene::place(node, snap(columnLeft()), snap(top));
         const double from = std::max(0.0, -top);
         const double to = std::min(block.height, height() - top);
-        const bool fresh = node->id != block.id || from < node->from || to > node->to;
+        const auto zoomed = zooms_.find(index);
+        const Zoom zoom = zoomed != zooms_.end() ? zoomed->second : Zoom{};
+        const bool active = active_ == index && hasActiveFocus();
+        const bool fresh = node->id != block.id || node->zoom_id != zoom.id ||
+                           node->active != active || from < node->from || to > node->to;
         const bool scrolls = block.content_width > block.area.width() + 1;
         if (fresh) {
             node->id = block.id;
+            node->zoom_id = zoom.id;
+            node->active = active;
             node->from = std::max(0.0, from - around_screen);
             node->to = std::min(block.height, to + around_screen);
             const auto shown = [node](double y, double height) {
@@ -590,6 +602,17 @@ QSGNode* PageView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) 
                                     scene::rounded(rect.adjusted(half, half, -half, -half),
                                                    shape.radius - half),
                                     shape.border_width, shape.border, ratio, true);
+                }
+            }
+            if (block.diagram != nullptr) {
+                const double scale = block.diagram_scale * zoom.scale;
+                const QImage image = diagram_image(*block.diagram, look_, block.area.size(),
+                                                   placeOf(block, zoom), scale, ratio);
+                add_picture(window(), &node->content, image, block.area);
+                if (active) {
+                    scene::add_line(&node->content,
+                                    scene::rounded(block.area.adjusted(1, 1, -1, -1), 8), 2,
+                                    look_.accent, ratio, true);
                 }
             }
             for (const PageLayout::Picture& picture : block.pictures) {
@@ -737,7 +760,151 @@ void PageView::copyCode() const {
     }
 }
 
+// ---------------------------------------------------------------- diagrams
+
+std::optional<std::size_t> PageView::diagramAt(QPointF point) const {
+    double top = 0;
+    const auto index = blockAt(point.y(), &top);
+    if (index) {
+        const PageLayout::Block& block = layout_->block(*index);
+        if (block.diagram != nullptr && block.area.contains(point - QPointF(columnLeft(), top))) {
+            return index;
+        }
+    }
+    return {};
+}
+
+QPointF PageView::placeOf(const PageLayout::Block& block, const Zoom& zoom) {
+    const QSizeF shown = block.area.size() / (block.diagram_scale * zoom.scale);
+    const auto place = [](double from, double all, double part) {
+        return all <= part ? (all - part) / 2 : std::clamp(from, 0.0, all - part);
+    };
+    return {place(zoom.from.x(), block.diagram->size.width, shown.width()),
+            place(zoom.from.y(), block.diagram->size.height, shown.height())};
+}
+
+int PageView::diagramZoom() const {
+    if (layout_ == nullptr || code_area_.isEmpty() || code_block_ >= layout_->count()) {
+        return 0;
+    }
+    const PageLayout::Block& block = layout_->block(code_block_);
+    const auto found = zooms_.find(code_block_);
+    const double zoom = found != zooms_.end() ? found->second.scale : 1;
+    return block.diagram == nullptr
+               ? 0
+               : std::max(1, static_cast<int>(std::lround(block.diagram_scale * zoom * 100)));
+}
+
+void PageView::zoomDiagram(std::size_t index, double factor, std::optional<QPointF> at) {
+    const PageLayout::Block& block = layout_->block(index);
+    Zoom& zoom = zooms_[index];
+    zoom.from = placeOf(block, zoom);
+    const QPointF inside = at ? *at - QPointF(columnLeft(), topOf(index)) - block.area.topLeft()
+                              : QPointF(block.area.width() / 2, block.area.height() / 2);
+    const double before = block.diagram_scale * zoom.scale;
+    zoom.scale = factor == 0 ? 1 : std::clamp(zoom.scale * factor, 1.0, 12.0);
+    const double now = block.diagram_scale * zoom.scale;
+    zoom.from += (inside / before) - (inside / now);
+    moveDiagram(index, {});
+    Q_EMIT hoverChanged();
+}
+
+void PageView::zoomDiagram(int step) {
+    if (diagramZoom() > 0) {
+        zoomDiagram(code_block_, step == 0 ? 0 : step > 0 ? 1.25 : 0.8, {});
+    }
+}
+
+bool PageView::moveDiagram(std::size_t index, QPointF by) {
+    const PageLayout::Block& block = layout_->block(index);
+    Zoom& zoom = zooms_[index];
+    const QPointF before = placeOf(block, zoom);
+    zoom.from = before + (by / (block.diagram_scale * zoom.scale));
+    zoom.from = placeOf(block, zoom);
+    zoom.id = ++newest_zoom_;
+    update();
+    return zoom.from != before;
+}
+
+bool PageView::diagramKey(int key) {
+    if (!active_ || layout_ == nullptr || *active_ >= layout_->count() ||
+        layout_->block(*active_).diagram == nullptr) {
+        return false;
+    }
+    constexpr double step = 60;
+    switch (key) {
+    case Qt::Key_Plus:
+    case Qt::Key_Equal:
+        zoomDiagram(*active_, 1.25, {});
+        return true;
+    case Qt::Key_Minus:
+        zoomDiagram(*active_, 0.8, {});
+        return true;
+    case Qt::Key_0:
+        zoomDiagram(*active_, 0, {});
+        return true;
+    case Qt::Key_Left:
+        moveDiagram(*active_, {-step, 0});
+        return true;
+    case Qt::Key_Right:
+        moveDiagram(*active_, {step, 0});
+        return true;
+    case Qt::Key_Up:
+        return moveDiagram(*active_, {0, -step});
+    case Qt::Key_Down:
+        return moveDiagram(*active_, {0, step});
+    case Qt::Key_Escape:
+        active_.reset();
+        update();
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool PageView::nextDiagram(int step) {
+    if (layout_ == nullptr) {
+        return false;
+    }
+    const auto count = static_cast<std::ptrdiff_t>(layout_->count());
+    auto at = active_ ? static_cast<std::ptrdiff_t>(*active_) + step
+                      : static_cast<std::ptrdiff_t>(first_);
+    for (; at >= 0 && at < count; at += step) {
+        const auto index = static_cast<std::size_t>(at);
+        if (layout_->page().blocks[index].language != "mermaid" ||
+            layout_->block(index).diagram == nullptr) {
+            continue;
+        }
+        active_ = index;
+        const double top = index < first_ ? -1 : topOf(index);
+        if (top < 0 || top + layout_->block(index).height > height()) {
+            Q_EMIT scrolledByUser();
+            first_ = index;
+            hidden_ = 0;
+            hasMoved();
+        }
+        update();
+        return true;
+    }
+    active_.reset();
+    update();
+    return false;
+}
+
 // ---------------------------------------------------------------- input
+
+bool PageView::event(QEvent* event) {
+    if (event->type() == QEvent::NativeGesture) {
+        auto* gesture = static_cast<QNativeGestureEvent*>(event);
+        const auto diagram = diagramAt(gesture->position());
+        if (gesture->gestureType() == Qt::ZoomNativeGesture && diagram) {
+            zoomDiagram(*diagram, 1 + gesture->value(), gesture->position());
+            event->accept();
+            return true;
+        }
+    }
+    return QQuickItem::event(event);
+}
 
 void PageView::hover(std::optional<QPointF> point) {
     QString link;
@@ -805,6 +972,15 @@ void PageView::mousePressEvent(QMouseEvent* event) {
             return;
         }
     }
+    if (const auto diagram = diagramAt(press_point_)) {
+        active_ = dragged_ = diagram;
+        drag_point_ = press_point_;
+        select(caret_, caret_);
+        setKeepMouseGrab(true);
+        update();
+        return;
+    }
+    active_.reset();
     if (const PageStyle* style = styleAt(press_point_); style != nullptr && style->link >= 0) {
         pressed_link_ = style->link;
     }
@@ -827,6 +1003,10 @@ void PageView::mousePressEvent(QMouseEvent* event) {
 }
 
 void PageView::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (const auto diagram = diagramAt(event->position())) {
+        zoomDiagram(*diagram, 0, {});
+        return;
+    }
     const auto place = placeAt(event->position(), true);
     if (!place) {
         return;
@@ -852,6 +1032,10 @@ void PageView::dragTo(QPointF point) {
 }
 
 void PageView::mouseMoveEvent(QMouseEvent* event) {
+    if (dragged_) {
+        moveDiagram(*dragged_, std::exchange(drag_point_, event->position()) - event->position());
+        return;
+    }
     if (!dragging_) {
         return;
     }
@@ -887,6 +1071,7 @@ void PageView::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void PageView::mouseUngrabEvent() {
+    dragged_.reset();
     dragging_ = false;
     moved_ = false;
     drag_scroll_.stop();
@@ -905,6 +1090,11 @@ void PageView::glideBy(double dy) {
 }
 
 void PageView::wheelEvent(QWheelEvent* event) {
+    const auto diagram = diagramAt(event->position());
+    if (diagram && event->modifiers().testFlag(Qt::ControlModifier)) {
+        zoomDiagram(*diagram, std::pow(1.2, event->angleDelta().y() / 120.0), event->position());
+        return;
+    }
     if (event->modifiers().testFlag(Qt::ControlModifier) || layout_ == nullptr) {
         event->ignore(); // zoom, in the window
         return;
@@ -914,6 +1104,10 @@ void PageView::wheelEvent(QWheelEvent* event) {
     QPointF delta = fine ? QPointF(event->pixelDelta()) : QPointF(event->angleDelta()) / 120 * step;
     if (event->modifiers().testFlag(Qt::ShiftModifier) && delta.x() == 0) {
         delta = {delta.y(), 0};
+    }
+    if (diagram && zooms_.contains(*diagram) && zooms_[*diagram].scale > 1 &&
+        moveDiagram(*diagram, -delta)) {
+        return;
     }
     if (std::abs(delta.x()) > std::abs(delta.y())) {
         double top = 0;
@@ -936,6 +1130,10 @@ void PageView::wheelEvent(QWheelEvent* event) {
 }
 
 void PageView::keyPressEvent(QKeyEvent* event) {
+    if (diagramKey(event->key()) || (event->key() == Qt::Key_Tab && nextDiagram(1)) ||
+        (event->key() == Qt::Key_Backtab && active_ && nextDiagram(-1))) {
+        return;
+    }
     const double line = look_.size * 1.55 * 2;
     const double all = 1e9;
     double by = 0;

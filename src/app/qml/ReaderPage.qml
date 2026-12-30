@@ -70,6 +70,21 @@ FocusScope {
         }
     }
     Rectangle {
+        visible: view.diagramZoom > 0
+        x: view.x + copyButton.x - width - 6
+        y: view.y + copyButton.y
+        width: zooms.width
+        height: 28
+        radius: 14
+        color: Theme.surface2
+        Row {
+            id: zooms
+            IconButton { glyph: "\u2212"; label: qsTr("Smaller"); onClicked: view.zoomDiagram(-1) }
+            IconButton { width: 48; glyph: view.diagramZoom + " %"; label: qsTr("Show the whole diagram"); onClicked: view.zoomDiagram(0) }
+            IconButton { glyph: "+"; label: qsTr("Larger"); onClicked: view.zoomDiagram(1) }
+        }
+    }
+    Rectangle {
         id: notice
         anchors { horizontalCenter: parent.horizontalCenter; top: parent.top; topMargin: 10 }
         width: Math.min(parts.width + 20, page.width - 24)
