@@ -112,7 +112,7 @@ FocusScope {
                 active: editor.cardLine >= 0
                 Component.onCompleted: setSource("BlameCard.qml", { editor: editor })
             }
-            Keys.onEscapePressed: {
+            Keys.onEscapePressed: event => {
                 if (editor.shownChange >= 0 || editor.cardLine >= 0) {
                     editor.shownChange = -1;
                     editor.cardLine = -1;
@@ -120,6 +120,8 @@ FocusScope {
                     pane.side.document.forgetProblem();
                 else if (pane.side.search)
                     pane.side.search.close();
+                else
+                    event.accepted = false;
             }
         }
         Loader {

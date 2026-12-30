@@ -91,6 +91,12 @@ Window {
         }
 
         Rectangle {
+            // Only what no page, field or bar has used gets here.
+            Keys.onEscapePressed: event => {
+                event.accepted = privacy.active;
+                if (privacy.active)
+                    Telemetry.noticeRead();
+            }
             id: canvas
             anchors.fill: parent
             anchors.margins: frame.margin
@@ -356,6 +362,7 @@ Window {
             }
 
             Loader { // until the user has read it once
+                id: privacy
                 active: root.shown && Telemetry.noticeWanted
                 anchors { horizontalCenter: papers.horizontalCenter; bottom: papers.bottom; bottomMargin: 46 }
                 Component.onCompleted: setSource("PrivacyNotice.qml", { most: Qt.binding(() => papers.width - 24) })

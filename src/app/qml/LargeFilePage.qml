@@ -43,11 +43,13 @@ FocusScope {
         Accessible.role: Accessible.Document
         Accessible.name: qsTr("Text of %1").arg(page.document.name)
         Accessible.description: view.place
-        Keys.onEscapePressed: {
+        Keys.onEscapePressed: event => {
             if (page.document.problem !== "")
                 page.document.forgetProblem();
-            else
+            else if (page.file.find.open)
                 page.file.find.close();
+            else
+                event.accepted = false;
         }
     }
     Text {

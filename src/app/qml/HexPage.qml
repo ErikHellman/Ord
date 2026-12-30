@@ -37,11 +37,13 @@ FocusScope {
         }
         Item { id: clicked; height: 20 }
         Speaker { text: view.activeFocus ? page.file.spoken : "" }
-        Keys.onEscapePressed: {
+        Keys.onEscapePressed: event => {
             if (page.document.problem !== "")
                 page.document.forgetProblem();
-            else
+            else if (page.file.find.open)
                 page.file.find.close();
+            else
+                event.accepted = false;
         }
         Accessible.role: Accessible.Table
         Accessible.name: qsTr("Bytes of %1").arg(page.document.name)

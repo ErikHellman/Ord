@@ -313,6 +313,29 @@ TEST_F(VakaProgram, NothingGoesOutBeforeTheNotice) {
     EXPECT_TRUE(kept().contains("\"launch\""));
 }
 
+TEST_F(VakaProgram, EscapeClosesTheNotice) {
+    write(u"home/.config/ord/ord.conf"_s, "");
+    const auto is_read = [this] {
+        QFile file(path(u"home/.config/ord/ord.conf"_s));
+        return file.open(QIODevice::ReadOnly) &&
+               file.readAll().contains("privacy-notice-read=true");
+    };
+    // The first one belongs to the bar for finding.
+    EXPECT_EQ(run("wait 600\nrun find\nwait 300\nkey Escape\nwait 300\nexit\n", {}), 0);
+    EXPECT_FALSE(is_read());
+    write(u"some.txt"_s, "text\n");
+    write(u"some.bin"_s, QByteArray(64, '\0'));
+    write(u"some.md"_s, "# text\n");
+    for (const QString& file : {path(u"some.txt"_s), path(u"some.bin"_s), path(u"some.md"_s),
+                                QStringLiteral(ORD_SAMPLES "/pdf/sample.pdf")}) {
+        write(u"home/.config/ord/ord.conf"_s, "");
+        const QByteArray preview = file.endsWith(".md"_L1) ? "run preview\nwait 400\n" : "";
+        EXPECT_EQ(run("wait 700\n" + preview + "key Escape\nwait 300\nexit\n", {file}), 0)
+            << output.constData();
+        EXPECT_TRUE(is_read()) << file.toStdString();
+    }
+}
+
 int main(int argc, char** argv) {
     testing::InitGoogleTest(&argc, argv);
     const QCoreApplication application(argc, argv);

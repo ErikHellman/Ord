@@ -63,7 +63,10 @@ FocusScope {
         onLinkOpened: target => page.pane.workspace.followLink(target)
         onCopyRefused: refusal.show()
         Keys.priority: Keys.AfterItem // Escape first leaves the annotations
-        Keys.onEscapePressed: page.file.find.close()
+        Keys.onEscapePressed: event => {
+            event.accepted = page.file.find.open;
+            page.file.find.close();
+        }
         TextEdit { // Lies exactly over the place of the text box, in tenths of a point.
             id: box
             visible: page.marks !== null && (page.marks.typing || view.typedShows)

@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 The Ord authors
 // SPDX-License-Identifier: Apache-2.0
 import QtQuick
+import QtQuick.Window
 import Ord
 
 // The first time: says what Ord sends, and leads to the switches. It does not take the keyboard,
-// because the user came to write something.
+// because the user came to write something. Escape closes it when nothing else wants that key.
 Rectangle {
     id: notice
 
@@ -64,7 +65,11 @@ Rectangle {
             }
         }
     }
-    Speaker { text: title.text + ". " + body.text }
+    // A screen reader that just heard of the window would miss it.
+    Speaker {
+        wait: 1500
+        text: notice.Window.active ? notice.Accessible.name + " " + qsTr("Escape closes this notice. The switches are in the settings.") : ""
+    }
     Accessible.role: Accessible.AlertMessage
     Accessible.name: title.text + ". " + body.text
     NumberAnimation on opacity { from: 0; to: 1; duration: Theme.medium; onFinished: Telemetry.noticeShown() }
