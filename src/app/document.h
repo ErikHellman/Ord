@@ -73,7 +73,9 @@ public:
 
     const Language& language() const { return *language_; }
     // From now on the name of the file has no effect.
-    void setLanguage(const Language& language);
+    // If it is not `chosen`, the name still decides.
+    void setLanguage(const Language& language, bool chosen = true);
+    bool languageChosen() const { return language_chosen_; }
     // The first of these that says something: the choice of the user, .editorconfig, the text,
     // the language, the settings.
     Indentation indentation() const { return indentation_; }

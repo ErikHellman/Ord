@@ -208,8 +208,8 @@ void Document::updateModified() {
 
 // ---------------------------------------------------------------- language
 
-void Document::setLanguage(const Language& language) {
-    language_chosen_ = true;
+void Document::setLanguage(const Language& language, bool chosen) {
+    language_chosen_ = chosen;
     if (&language != language_) {
         language_ = &language;
         updateIndentation();

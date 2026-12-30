@@ -515,3 +515,24 @@ TEST_F(View, SaysWhereTheCaretIs) {
     view->setSelections({{.anchor = 1, .caret = 8}}, 0);
     EXPECT_EQ(view->placeText(), QStringLiteral("Ln 2, Sel 4"));
 }
+
+TEST_F(View, GoesToALine) {
+    std::string lines;
+    for (int i = 1; i <= 500; ++i) {
+        lines += "åb " + std::to_string(i) + "\n";
+    }
+    view->setText(Text(lines));
+    const ord::ViewState before = view->viewState();
+    EXPECT_FALSE(view->goToLine(u"300:3").failed);
+    EXPECT_EQ(view->placeText(), QStringLiteral("Ln 300, Col 3"));
+    EXPECT_LT(view->scrollY(), 299 * view->lineHeight()); // not at the edge
+    EXPECT_GT(view->scrollY() + 200, 301 * view->lineHeight());
+    EXPECT_FALSE(view->goToLine(u"9999:9999").failed); // the last one
+    EXPECT_EQ(view->caret(), lines.size());
+    EXPECT_TRUE(view->goToLine(u"0").failed);
+    EXPECT_TRUE(view->goToLine(u"x").failed);
+    EXPECT_FALSE(view->goToLine(u"").failed);
+    view->showState(before);
+    EXPECT_EQ(view->caret(), 0U);
+    EXPECT_EQ(view->scrollY(), 0);
+}

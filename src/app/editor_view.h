@@ -5,6 +5,7 @@
 #include "commands.h"
 #include "core/edit_commands.h"
 #include "document.h"
+#include "picker.h"
 #include "search.h"
 #include "text_layouts.h"
 
@@ -80,6 +81,12 @@ public:
     bool multiLine() const { return multi_line_; }
     // Off goes back to one caret.
     Q_INVOKABLE void setMultiLine(bool on);
+    // Selections and scroll position, to come back to later
+    ViewState viewState() const;
+    void showState(const ViewState& state);
+    // "42" or "42:7". Gives what to show in the picker.
+    Picker::LineAnswer goToLine(QStringView text);
+    void goTo(std::size_t line, std::size_t column);
     // One of the commands that change text or carets.
     void run(CommandId command);
 
@@ -166,7 +173,6 @@ private:
 
     // Document
     void load();
-    void storeState() const;
     void restoreState();
     void showTop(std::size_t offset, double hidden);
     void documentEdited(const Text& old, const Change& change);
@@ -199,6 +205,7 @@ private:
     void changeCase(CommandId command);
     void addCaret(bool below);
     void updateTabs();
+    void selectAll();
     void copy(bool cut);
     void paste(const QString& content);
     void restore(bool redo);

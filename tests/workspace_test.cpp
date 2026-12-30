@@ -48,6 +48,7 @@ protected:
     }
     void TearDown() override {
         workspace.reset();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         storage.reset();
         settings.reset();
         fs::remove_all(folder);
@@ -274,6 +275,57 @@ TEST_F(Tabs, RunsCommandsWithKeys) {
     EXPECT_NE(settings->wrap(), wrap);
     EXPECT_TRUE(press(Qt::Key_Plus, Qt::ControlModifier | Qt::KeypadModifier));
     EXPECT_GT(settings->zoom(), 1);
+}
+
+TEST_F(Tabs, PicksALanguageAndKeepsTheOldOneOnCancel) {
+    Document* document = workspace->newTab();
+    workspace->run(CommandId::PickLanguage);
+    Picker* picker = workspace->picker();
+    ASSERT_NE(picker, nullptr);
+    picker->setText(QStringLiteral("py"));
+    picker->step(false);
+    picker->step(true);
+    EXPECT_EQ(document->language().id, "python");
+    workspace->run(CommandId::PickLanguage); // the same key closes it
+    EXPECT_EQ(workspace->picker(), nullptr);
+    EXPECT_EQ(document->language().id, "text");
+    EXPECT_FALSE(document->languageChosen());
+
+    workspace->pickLanguage();
+    workspace->picker()->setText(QStringLiteral("rs"));
+    workspace->picker()->choose(0);
+    EXPECT_EQ(document->language().id, "rust");
+    EXPECT_EQ(workspace->picker(), nullptr);
+}
+
+TEST_F(Tabs, FindsTabsFilesAndCommands) {
+    put("alpha.txt", "a");
+    put("beta.txt", "b");
+    workspace->openFile(folder / "alpha.txt");
+    workspace->openFile(folder / "beta.txt");
+    workspace->run(CommandId::Palette);
+    workspace->picker()->setText(QStringLiteral("alpha"));
+    workspace->picker()->choose(0);
+    EXPECT_EQ(workspace->document()->name(), QStringLiteral("alpha.txt"));
+
+    workspace->run(CommandId::Palette);
+    workspace->picker()->setText(QStringLiteral("new tab"));
+    workspace->picker()->choose(0);
+    EXPECT_TRUE(wait([&] { return workspace->count() == 3; }));
+}
+
+TEST_F(Tabs, ChangesTheFormatWithTheMenus) {
+    Document* document = workspace->newTab();
+    const QVariantList encodings = workspace->choices(QStringLiteral("encoding"));
+    EXPECT_TRUE(encodings.first().toMap().value(QStringLiteral("checked")).toBool());
+    workspace->choose(QStringLiteral("encoding"), 1);
+    EXPECT_TRUE(document->format().bom);
+    workspace->choose(QStringLiteral("line-ending"), 1);
+    EXPECT_EQ(document->format().line_ending, LineEnding::CrLf);
+    workspace->choose(QStringLiteral("indentation"), 0);
+    EXPECT_EQ(document->indentation(), (Indentation{.width = 2}));
+    workspace->choose(QStringLiteral("encoding"), 99); // nothing
+    EXPECT_TRUE(document->format().bom);
 }
 
 } // namespace

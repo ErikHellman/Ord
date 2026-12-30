@@ -3,6 +3,7 @@
 #include "commands.h"
 
 #include <QCoreApplication>
+#include <QKeySequence>
 
 #include <algorithm>
 #include <array>
@@ -24,6 +25,12 @@ constexpr auto view = QT_TRANSLATE_NOOP("Command", "View");
 constexpr auto app = QT_TRANSLATE_NOOP("Command", "Ord");
 
 constexpr std::array table{
+    Command{CommandId::Palette, "palette", QT_TRANSLATE_NOOP("Command", "Find Everything"), app,
+            keys<ctrl + Qt::Key_K, ctrl + Qt::Key_P, ctrl + shift + Qt::Key_P>},
+    Command{CommandId::Shortcuts, "shortcuts", QT_TRANSLATE_NOOP("Command", "Keyboard Shortcuts"),
+            app,
+            keys<static_cast<int>(Qt::Key_F1), ctrl + shift + Qt::Key_Question,
+                 ctrl + Qt::Key_Question>},
     Command{CommandId::NewTab, "new-tab", QT_TRANSLATE_NOOP("Command", "New Tab"), files,
             keys<ctrl + Qt::Key_N, ctrl + Qt::Key_T>},
     Command{CommandId::NewWindow, "new-window", QT_TRANSLATE_NOOP("Command", "New Window"), files,
@@ -44,7 +51,47 @@ constexpr std::array table{
             keys<ctrl + Qt::Key_Tab, ctrl + Qt::Key_PageDown>},
     Command{
         CommandId::PreviousTab, "previous-tab", QT_TRANSLATE_NOOP("Command", "Previous Tab"), files,
-        keys<ctrl + shift + Qt::Key_Backtab, ctrl + shift + Qt::Key_Tab, ctrl + Qt::Key_PageUp>},
+        keys<ctrl + shift + Qt::Key_Tab, ctrl + shift + Qt::Key_Backtab, ctrl + Qt::Key_PageUp>},
+    Command{.id = CommandId::Undo,
+            .name = "undo",
+            .title = QT_TRANSLATE_NOOP("Command", "Undo"),
+            .group = edit,
+            .keys = keys<ctrl + Qt::Key_Z>,
+            .by_focus = true},
+    Command{.id = CommandId::Redo,
+            .name = "redo",
+            .title = QT_TRANSLATE_NOOP("Command", "Redo"),
+            .group = edit,
+            .keys = keys<ctrl + shift + Qt::Key_Z, ctrl + Qt::Key_Y>,
+            .by_focus = true},
+    Command{.id = CommandId::Cut,
+            .name = "cut",
+            .title = QT_TRANSLATE_NOOP("Command", "Cut"),
+            .group = edit,
+            .keys = keys<ctrl + Qt::Key_X>,
+            .by_focus = true},
+    Command{.id = CommandId::Copy,
+            .name = "copy",
+            .title = QT_TRANSLATE_NOOP("Command", "Copy"),
+            .group = edit,
+            .keys = keys<ctrl + Qt::Key_C>,
+            .by_focus = true},
+    Command{.id = CommandId::Paste,
+            .name = "paste",
+            .title = QT_TRANSLATE_NOOP("Command", "Paste"),
+            .group = edit,
+            .keys = keys<ctrl + Qt::Key_V>,
+            .by_focus = true},
+    Command{.id = CommandId::SelectAll,
+            .name = "select-all",
+            .title = QT_TRANSLATE_NOOP("Command", "Select All"),
+            .group = edit,
+            .keys = keys<ctrl + Qt::Key_A>,
+            .by_focus = true},
+    Command{CommandId::GoToLine, "go-to-line", QT_TRANSLATE_NOOP("Command", "Go to Line…"), edit,
+            keys<ctrl + Qt::Key_L>},
+    Command{CommandId::PickLanguage, "pick-language", QT_TRANSLATE_NOOP("Command", "Language…"),
+            edit, keys<ctrl + shift + Qt::Key_L>},
     Command{CommandId::ShiftRight, "shift-right", QT_TRANSLATE_NOOP("Command", "Shift Right"), edit,
             keys<ctrl + Qt::Key_BracketRight>},
     Command{CommandId::ShiftLeft, "shift-left", QT_TRANSLATE_NOOP("Command", "Shift Left"), edit,
@@ -103,7 +150,62 @@ constexpr std::array table{
             keys<ctrl + Qt::Key_Q>},
 };
 
+constexpr std::array other_keys{
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Go to tab 1 to 9"), files,
+             QT_TRANSLATE_NOOP("Command", "Alt 1–9")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Close a tab with the mouse"), files,
+             QT_TRANSLATE_NOOP("Command", "Middle-click")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Indent"), edit, QT_TRANSLATE_NOOP("Command", "Tab")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Indent less"), edit,
+             QT_TRANSLATE_NOOP("Command", "Shift Tab")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "New line without indentation"), edit,
+             QT_TRANSLATE_NOOP("Command", "Alt Return")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Add or remove a caret"), edit,
+             QT_TRANSLATE_NOOP("Command", "Ctrl Shift Click")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Back to one caret"), edit,
+             QT_TRANSLATE_NOOP("Command", "Escape")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Select a word"), edit,
+             QT_TRANSLATE_NOOP("Command", "Double-click")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Select a line"), edit,
+             QT_TRANSLATE_NOOP("Command", "Triple-click")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Move by words"), edit,
+             QT_TRANSLATE_NOOP("Command", "Ctrl ← →")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Start or end of the text"), edit,
+             QT_TRANSLATE_NOOP("Command", "Ctrl Home End")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Zoom with the mouse"), view,
+             QT_TRANSLATE_NOOP("Command", "Ctrl Wheel")},
+};
+
 } // namespace
+
+std::span<const FixedKey> fixed_keys() {
+    return other_keys;
+}
+
+QStringList key_caps(int combined) {
+    const QKeyCombination key = QKeyCombination::fromCombined(combined);
+    QStringList caps;
+    const auto add = [&](Qt::KeyboardModifier modifier, const char* name) {
+        if (key.keyboardModifiers().testFlag(modifier)) {
+            caps.append(QCoreApplication::translate("Command", name));
+        }
+    };
+    add(Qt::ControlModifier, QT_TRANSLATE_NOOP("Command", "Ctrl"));
+    add(Qt::AltModifier, QT_TRANSLATE_NOOP("Command", "Alt"));
+    add(Qt::ShiftModifier, QT_TRANSLATE_NOOP("Command", "Shift"));
+    add(Qt::MetaModifier, QT_TRANSLATE_NOOP("Command", "Super"));
+    switch (key.key()) {
+    case Qt::Key_Up:
+        caps.append(QStringLiteral("↑"));
+        break;
+    case Qt::Key_Down:
+        caps.append(QStringLiteral("↓"));
+        break;
+    default:
+        caps.append(QKeySequence(key.key()).toString(QKeySequence::NativeText));
+    }
+    return caps;
+}
 
 std::span<const Command> commands() {
     return table;

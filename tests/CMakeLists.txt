@@ -15,14 +15,14 @@ set(private_folders "TEST_TMPDIR=${test_folder};XDG_STATE_HOME=${test_folder}/st
 gtest_discover_tests(ord_core_tests PROPERTIES ENVIRONMENT "${private_folders}")
 
 # The parts of the window without QML, on the offscreen platform.
-set(app_sources commands desktop_settings document editor_view file_chooser search settings worker
-    text_layouts workspace)
+set(app_sources commands desktop_settings document editor_view file_chooser fuzzy picker search settings worker
+    text_layouts theme workspace)
 list(TRANSFORM app_sources PREPEND ${PROJECT_SOURCE_DIR}/src/app/)
 set(app_headers ${app_sources})
 list(TRANSFORM app_sources APPEND .cpp)
 list(TRANSFORM app_headers APPEND .h)
 qt_add_executable(ord_view_tests desktop_settings_test.cpp document_test.cpp editor_view_test.cpp
-    find_test.cpp workspace_test.cpp
+    find_test.cpp picker_test.cpp theme_test.cpp workspace_test.cpp
     ${app_sources} ${app_headers}
     ${PROJECT_SOURCE_DIR}/src/app/editor_input.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_paint.cpp
     ${PROJECT_SOURCE_DIR}/src/app/startup_trace.cpp)

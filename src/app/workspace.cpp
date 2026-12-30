@@ -5,7 +5,9 @@
 #include "editor_view.h"
 #include "file_chooser.h"
 #include "settings.h"
+#include "theme.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QKeyEvent>
@@ -181,6 +183,9 @@ void Workspace::show(int index) {
 
 void Workspace::select(int index) {
     if (index >= 0 && index < count() && index != current_) {
+        if (picker_ != nullptr) {
+            picker_->cancel(); // it is for the text that shows now
+        }
         show(index);
     }
 }
@@ -552,6 +557,194 @@ void Workspace::choose(const QString& menu, int index) {
     }
 }
 
+// ---------------------------------------------------------------- picker
+
+void Workspace::openPicker(Picker::Mode mode) {
+    if (picker_ != nullptr) {
+        const bool same = picker_->mode() == mode;
+        picker_->cancel();
+        if (same) { // the key of the picker closes it
+            return;
+        }
+    }
+    QString hint;
+    std::vector<Picker::Entry> entries;
+    switch (mode) {
+    case Picker::Mode::Everything:
+        hint = tr("Find commands, tabs and recent files, or :line");
+        entries = everything();
+        break;
+    case Picker::Mode::Languages:
+        hint = tr("Find a language by its name or file extension");
+        entries = languageEntries();
+        break;
+    case Picker::Mode::Shortcuts:
+        hint = tr("Find a keyboard shortcut");
+        entries = shortcutEntries();
+        break;
+    }
+    picker_.reset(new Picker(mode, hint, std::move(entries)));
+    Document* document = this->document();
+    if (mode == Picker::Mode::Languages && document != nullptr) {
+        picker_->restore = [document = QPointer(document), language = &document->language(),
+                            chosen = document->languageChosen()] {
+            if (document != nullptr) {
+                document->setLanguage(*language, chosen);
+            }
+        };
+    } else if (mode == Picker::Mode::Everything && editor_ != nullptr) {
+        picker_->restore = [this, state = editor_->viewState(), theme = services_.settings.theme(),
+                            appearance = services_.settings.appearance()] {
+            editor_->showState(state);
+            services_.settings.previewTheme(theme);
+            services_.settings.previewAppearance(appearance);
+        };
+        picker_->goToLine = [this](QStringView text) { return editor_->goToLine(text); };
+    }
+    connect(picker_.get(), &Picker::closed, this, [this] {
+        picker_.reset();
+        Q_EMIT pickerChanged();
+    });
+    Q_EMIT pickerChanged();
+}
+
+bool Workspace::isOn(CommandId command) const {
+    return (command == CommandId::WrapLines && services_.settings.wrap()) ||
+           (command == CommandId::LineNumbers && services_.settings.lineNumbers()) ||
+           (command == CommandId::MultiLine && editor_ != nullptr && editor_->multiLine());
+}
+
+std::vector<Picker::Entry> Workspace::commandEntries(bool shortcuts) {
+    std::vector<Picker::Entry> entries;
+    for (const Command& command : commands()) {
+        if (command.id == CommandId::Palette && !shortcuts) {
+            continue;
+        }
+        const QString group = QCoreApplication::translate("Command", command.group);
+        entries.push_back(
+            {.title = QCoreApplication::translate("Command", command.title),
+             .detail = shortcuts ? QString() : group,
+             .keys = command.keys.empty() ? QStringList() : key_caps(command.keys.front()),
+             .section = group,
+             .checked = !shortcuts && isOn(command.id),
+             // Later, when the editor has the keyboard again
+             .run = [this, id = command.id] {
+                 QMetaObject::invokeMethod(this, [this, id] { run(id); }, Qt::QueuedConnection);
+             }});
+    }
+    return entries;
+}
+
+std::vector<Picker::Entry> Workspace::everything() {
+    std::vector<Picker::Entry> entries;
+    const QString home = QDir::homePath() + u'/';
+    const auto folder = [&home](const QString& path) {
+        const QString full = QFileInfo(path).path();
+        return full.startsWith(home) ? u"~/"_s + full.sliced(home.size())
+                                     : (full + u'/' == home ? u"~"_s : full);
+    };
+    for (int i = 0; i < count(); ++i) {
+        const Document* tab = documentAt(i);
+        if (i != current_) {
+            entries.push_back({.title = tab->name(),
+                               .detail = tab->file().empty() ? tr("Tab") : folder(tab->path()),
+                               .document = true,
+                               .run = [this, tab = QPointer(tab)] { select(indexOf(tab)); }});
+        }
+    }
+    for (const QString& path : services_.settings.recentFiles()) {
+        if (find(to_path(path)) < 0) {
+            entries.push_back({.title = QFileInfo(path).fileName(),
+                               .detail = folder(path),
+                               .document = true,
+                               .run = [this, path] { openFile(to_path(path)); }});
+        }
+    }
+    std::ranges::move(commandEntries(false), std::back_inserter(entries));
+    std::ranges::move(themeEntries(), std::back_inserter(entries));
+    return entries;
+}
+
+std::vector<Picker::Entry> Workspace::themeEntries() {
+    std::vector<Picker::Entry> entries;
+    Settings& settings = services_.settings;
+    for (const char* name : Theme::names()) {
+        QString title = QString::fromUtf8(name);
+        const QString id = title;
+        title[0] = title.at(0).toUpper();
+        entries.push_back({.title = tr("Theme: %1").arg(title),
+                           .detail = QCoreApplication::translate("Command", "View"),
+                           .checked = settings.theme() == id,
+                           .run = [&settings, id] { settings.setTheme(id); },
+                           .preview = [&settings, id] { settings.previewTheme(id); }});
+    }
+    using Appearance = Settings::Appearance;
+    for (const auto& [appearance, title] :
+         {std::pair(Appearance::System, tr("Appearance: Like the Desktop")),
+          std::pair(Appearance::Light, tr("Appearance: Light")),
+          std::pair(Appearance::Dark, tr("Appearance: Dark"))}) {
+        entries.push_back(
+            {.title = title,
+             .detail = QCoreApplication::translate("Command", "View"),
+             .checked = settings.appearance() == appearance,
+             .run = [&settings, appearance] { settings.setAppearance(appearance); },
+             .preview = [&settings, appearance] { settings.previewAppearance(appearance); }});
+    }
+    return entries;
+}
+
+std::vector<Picker::Entry> Workspace::shortcutEntries() {
+    std::vector<Picker::Entry> entries = commandEntries(true);
+    std::erase_if(entries, [](const Picker::Entry& entry) { return entry.keys.isEmpty(); });
+    for (const FixedKey& key : fixed_keys()) {
+        entries.push_back({.title = QCoreApplication::translate("Command", key.title),
+                           .keys = QCoreApplication::translate("Command", key.keys).split(u' '),
+                           .section = QCoreApplication::translate("Command", key.group)});
+    }
+    // Each group once, in the order of the commands.
+    QStringList groups;
+    for (const Picker::Entry& entry : entries) {
+        if (!groups.contains(entry.section)) {
+            groups.append(entry.section);
+        }
+    }
+    std::ranges::stable_sort(
+        entries, {}, [&](const Picker::Entry& entry) { return groups.indexOf(entry.section); });
+    return entries;
+}
+
+std::vector<Picker::Entry> Workspace::languageEntries() {
+    std::vector<Picker::Entry> entries;
+    Document* document = this->document();
+    if (document == nullptr) {
+        return entries;
+    }
+    for (const Language& language : languages()) {
+        const QStringList extensions =
+            QString::fromUtf8(language.extensions).split(u' ', Qt::SkipEmptyParts);
+        const QStringList files = QString::fromUtf8(language.files).split(u' ', Qt::SkipEmptyParts);
+        const QStringList shown = extensions.isEmpty() ? files : extensions;
+        entries.push_back(
+            {.title = QString::fromUtf8(language.name),
+             .detail = shown.first(std::min<qsizetype>(shown.size(), 4)).join(u"  "),
+             .names = extensions + files + QStringList{QString::fromUtf8(language.name)},
+             .checked = &language == &document->language(),
+             .run =
+                 [document = QPointer(document), &language] {
+                     if (document != nullptr) {
+                         document->setLanguage(language);
+                     }
+                 },
+             .preview =
+                 [document = QPointer(document), &language] {
+                     if (document != nullptr) {
+                         document->setLanguage(language);
+                     }
+                 }});
+    }
+    return entries;
+}
+
 // ---------------------------------------------------------------- commands
 
 void Workspace::run(CommandId command) {
@@ -619,6 +812,27 @@ void Workspace::run(CommandId command) {
             search->useSelection();
         }
         break;
+    case CommandId::Palette:
+        openPicker(Picker::Mode::Everything);
+        break;
+    case CommandId::Shortcuts:
+        openPicker(Picker::Mode::Shortcuts);
+        break;
+    case CommandId::PickLanguage:
+        openPicker(Picker::Mode::Languages);
+        break;
+    case CommandId::GoToLine:
+        if (picker_ == nullptr || picker_->mode() != Picker::Mode::Everything) {
+            openPicker(Picker::Mode::Everything);
+        }
+        picker_->setText(u":"_s);
+        break;
+    case CommandId::Undo:
+    case CommandId::Redo:
+    case CommandId::Cut:
+    case CommandId::Copy:
+    case CommandId::Paste:
+    case CommandId::SelectAll:
     case CommandId::ShiftRight:
     case CommandId::ShiftLeft:
     case CommandId::InsertTab:
@@ -660,7 +874,14 @@ bool Workspace::handleKey(const QKeyEvent& event) {
         select(std::min(event.key() - Qt::Key_1, count() - 1));
         return true;
     }
-    if (const Command* command = command_for(event.keyCombination())) {
+    const Command* command = command_for(event.keyCombination());
+    if (command != nullptr && !command->by_focus) {
+        const bool for_picker =
+            command->id == CommandId::Palette || command->id == CommandId::Shortcuts ||
+            command->id == CommandId::PickLanguage || command->id == CommandId::GoToLine;
+        if (picker_ != nullptr && !for_picker) {
+            picker_->cancel();
+        }
         run(command->id);
         return true;
     }

@@ -40,6 +40,7 @@ public:
     // Opens the documents whose unsaved text is left from a crash, in this window.
     void recover(const QQuickWindow* window);
     void quit();
+    void updateTheme();
 
     bool eventFilter(QObject* object, QEvent* event) override;
 

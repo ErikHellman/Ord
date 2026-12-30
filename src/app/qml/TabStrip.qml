@@ -14,7 +14,6 @@ Rectangle {
     height: 34
     radius: 17
     color: Theme.surface2
-    Behavior on color { ColorAnimation { duration: Theme.medium } }
 
     ListView {
         id: list

@@ -38,7 +38,6 @@ Window {
             anchors.margins: frame.margin
             color: Theme.canvas
             radius: frame.shadowed && !frame.tiled ? 14 : 0
-            Behavior on color { ColorAnimation { duration: Theme.medium } }
 
             Item {
                 id: topRow
@@ -128,7 +127,6 @@ Window {
                 radius: 20
                 color: Theme.surface
                 border.color: Theme.line
-                Behavior on color { ColorAnimation { duration: Theme.medium } }
 
                 EditorView {
                     id: editor
@@ -171,13 +169,21 @@ Window {
                     menuOpen: menu.active
                     pointerNear: pointer.hovered && pointer.point.position.y > paper.height - 76
                         && Math.abs(pointer.point.position.x - paper.width / 2) < width / 2 + 40
+                    onLanguageWanted: root.workspace.pickLanguage()
+                    onLineWanted: root.workspace.goToLine()
                     onMenuWanted: (kind, item) => {
                         menu.kind = kind;
-                        menu.item = item;
+                        menu.opener = item;
                         menu.active = true;
                     }
                 }
                 HoverHandler { id: pointer }
+                Loader {
+                    active: root.workspace.picker !== null
+                    anchors.fill: parent
+                    onActiveChanged: if (!active) editor.forceActiveFocus()
+                    sourceComponent: PickerPanel { picker: root.workspace.picker }
+                }
                 WheelHandler {
                     acceptedModifiers: Qt.ControlModifier
                     onWheel: event => Settings.zoomBy(Math.pow(1.1, event.angleDelta.y / 120))
@@ -206,11 +212,11 @@ Window {
             Loader {
                 id: menu
                 property string kind
-                property Item item
+                property Item opener
                 active: false
                 anchors.fill: parent
                 sourceComponent: PopupMenu {
-                    item: menu.item
+                    item: menu.opener
                     choices: root.workspace.choices(menu.kind)
                     onChosen: index => {
                         root.workspace.choose(menu.kind, index);

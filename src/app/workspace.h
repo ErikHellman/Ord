@@ -4,6 +4,7 @@
 
 #include "commands.h"
 #include "document.h"
+#include "picker.h"
 #include "search.h"
 
 #include <QAbstractListModel>
@@ -43,6 +44,8 @@ class Workspace : public QAbstractListModel {
     Q_PROPERTY(ord::Document* document READ document NOTIFY currentChanged FINAL)
     // The search in the current document, or null if there was none.
     Q_PROPERTY(ord::Search* search READ search NOTIFY searchChanged FINAL)
+    // Finds commands, files, languages or keys. Null while it is closed.
+    Q_PROPERTY(ord::Picker* picker READ picker NOTIFY pickerChanged FINAL)
     // What the window asks now, or an empty map: title, text, buttons, and for a question that
     // needs text, input. The first button is the default, and the last one cancels.
     Q_PROPERTY(QVariantMap question READ question NOTIFY questionChanged FINAL)
@@ -61,6 +64,7 @@ public:
     int current() const { return current_; }
     Document* document() const;
     Search* search() const;
+    Picker* picker() const { return picker_.get(); }
     Document* documentAt(int index) const {
         return tabs_.at(static_cast<std::size_t>(index)).get();
     }
@@ -95,6 +99,8 @@ public:
     // a map with label and checked.
     Q_INVOKABLE QVariantList choices(const QString& menu) const;
     Q_INVOKABLE void choose(const QString& menu, int index);
+    Q_INVOKABLE void pickLanguage() { run(CommandId::PickLanguage); }
+    Q_INVOKABLE void goToLine() { run(CommandId::GoToLine); }
     void checkDisk() const;
 
     QVariantMap question() const;
@@ -103,6 +109,7 @@ Q_SIGNALS:
     void countChanged();
     void currentChanged();
     void searchChanged();
+    void pickerChanged();
     void questionChanged();
     void closeWindow(); // ends in requestClose() again
     void closeCancelled();
@@ -129,6 +136,13 @@ private:
     void saveAs(Document* document, const Saved& then);
     void write(Document* document, const Saved& then, const std::function<void()>& start);
     Search* makeSearch();
+    void openPicker(Picker::Mode mode);
+    std::vector<Picker::Entry> everything();
+    std::vector<Picker::Entry> themeEntries();
+    std::vector<Picker::Entry> languageEntries();
+    std::vector<Picker::Entry> shortcutEntries();
+    std::vector<Picker::Entry> commandEntries(bool shortcuts);
+    bool isOn(CommandId command) const;
     void explain(Document* document, const SaveError& error, const Saved& then);
     void openWithDialog();
     void closeAll(const std::vector<Document*>& documents, bool window);
@@ -145,6 +159,8 @@ private:
     QPointer<QWindow> window_;
     QPointer<EditorView> editor_;
     std::deque<Question> questions_;
+    std::unique_ptr<Picker, void (*)(Picker*)> picker_{nullptr,
+                                                       [](Picker* old) { old->deleteLater(); }};
 
     // While tabs or the window close: what is still to ask about.
     struct Closing {

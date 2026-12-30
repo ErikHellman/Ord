@@ -2,59 +2,47 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "theme.h"
 
+#include "palettes.h"
+
+#include <QGuiApplication>
+#include <QWindow>
+
+#include <algorithm>
+#include <cmath>
+
 #include <QQmlEngine>
 
 namespace ord {
 namespace {
 
 // In the order of Token.
-constexpr Palette honey_light{{
-    0xFFF5EEE1, // canvas
-    0xFFFFFCF6, // surface
-    0xFFF2E8D6, // surface2
-    0xFFEADCC4, // surface3
-    0xFFE8DAC3, // line
-    0xFF3B2A2F, // fg
-    0xFF76615A, // fgMuted
-    0xFFE09A2D, // accent
-    0xFF2A1A08, // accentFg
-    0xFF995A05, // accentInk
-    0xFFFBE7C2, // accentSoft
-    0xFFB8700E, // focus
-    0xFFC2412D, // danger
-    0xFFC2381C, // dangerFill
-    0xFF357A4E, // ok
-    0xFFF6D9A0, // selection
-    0xFFFAF3E6, // currentLine
-    0xFF7F6A5F, // gutter
-}};
-constexpr Palette honey_dark{{
-    0xFF16120E, // canvas
-    0xFF251F18, // surface
-    0xFF30281F, // surface2
-    0xFF3B3127, // surface3
-    0xFF3A3027, // line
-    0xFFF6ECE0, // fg
-    0xFFB5A492, // fgMuted
-    0xFFF2A93B, // accent
-    0xFF2A1A08, // accentFg
-    0xFFF5B656, // accentInk
-    0xFF47331A, // accentSoft
-    0xFFF2A93B, // focus
-    0xFFFF8A70, // danger
-    0xFFC8432A, // dangerFill
-    0xFF7FD09A, // ok
-    0xFF5C4220, // selection
-    0xFF2C251D, // currentLine
-    0xFF9C8B7C, // gutter
-}};
+constexpr std::array names_of_themes{"honey", "matcha", "sakura", "tide", "lavender", "graphite"};
+static_assert(names_of_themes.size() == palettes.size());
 
 Theme* the_theme = nullptr;
 
 } // namespace
 
-Theme::Theme(bool dark) : dark_(dark) {
+Theme::Theme(bool dark) : dark_(dark), now_(palette()) {
     the_theme = this;
+    fade_.setDuration(medium());
+    fade_.setStartValue(0.0);
+    fade_.setEndValue(1.0);
+    connect(&fade_, &QVariantAnimation::valueChanged, this, [this](const QVariant& value) {
+        const double part = value.toDouble();
+        const Palette& to = palette();
+        for (std::size_t i = 0; i < token_count; ++i) {
+            const QColor a = QColor::fromRgb(from_.colors.at(i));
+            const QColor b = QColor::fromRgb(to.colors.at(i));
+            const auto mix = [part](int x, int y) {
+                return static_cast<int>(std::lround(x + ((y - x) * part)));
+            };
+            now_.colors.at(i) =
+                qRgb(mix(a.red(), b.red()), mix(a.green(), b.green()), mix(a.blue(), b.blue()));
+        }
+        ++revision_;
+        Q_EMIT changed();
+    });
 }
 
 Theme::~Theme() {
@@ -66,16 +54,51 @@ Theme* Theme::create(QQmlEngine* /*engine*/, QJSEngine* /*script*/) {
     return the_theme;
 }
 
-void Theme::setDark(bool dark) {
-    if (dark != dark_) {
-        dark_ = dark;
-        Q_EMIT changed();
-    }
+std::span<const char* const> Theme::names() {
+    return names_of_themes;
 }
 
-QColor Theme::color(Token token) const {
-    const Palette& palette = dark_ ? honey_dark : honey_light;
-    return QColor::fromRgb(palette.colors.at(static_cast<std::size_t>(token)));
+const Palette& Theme::palette() const {
+    return palettes.at(name_).at((dark_ ? 1U : 0U) + (high_contrast_ ? 2U : 0U));
+}
+
+void Theme::setDark(bool dark) {
+    dark_ = dark;
+    changePalette();
+}
+
+void Theme::setHighContrast(bool high) {
+    high_contrast_ = high;
+    changePalette();
+}
+
+void Theme::setName(const QString& name) {
+    const auto* const found = std::ranges::find_if(
+        names_of_themes, [&](const char* known) { return name == QLatin1StringView(known); });
+    name_ = found != names_of_themes.end()
+                ? static_cast<std::size_t>(found - names_of_themes.begin())
+                : 0;
+    changePalette();
+}
+
+// All colors fade together. Before a window shows, they change at once.
+void Theme::changePalette() {
+    const bool fading = fade_.state() == QAbstractAnimation::Running;
+    if (!fading && palette() == now_) {
+        return;
+    }
+    const bool visible =
+        std::ranges::any_of(QGuiApplication::topLevelWindows(),
+                            [](const QWindow* window) { return window->isVisible(); });
+    from_ = now_;
+    fade_.stop();
+    if (visible && fade_.duration() > 0) {
+        fade_.start();
+        return;
+    }
+    now_ = palette();
+    ++revision_;
+    Q_EMIT changed();
 }
 
 } // namespace ord

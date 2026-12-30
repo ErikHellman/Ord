@@ -88,7 +88,9 @@ void EditorView::setDocument(Document* document) {
         return;
     }
     if (document_ != nullptr) {
-        storeState();
+        if (document_->loaded() && revision_ != 0) {
+            document_->view = viewState();
+        }
         document_->disconnect(this);
     }
     commitComposition();
@@ -140,11 +142,8 @@ void EditorView::load() {
     Q_EMIT scrolled();
 }
 
-void EditorView::storeState() const {
-    if (!document_->loaded() || revision_ == 0) {
-        return;
-    }
-    ViewState& state = document_->view;
+ViewState EditorView::viewState() const {
+    ViewState state;
     state.selections = selections();
     state.primary = primary_;
     const int row = std::max(0, static_cast<int>(top_hidden_ / lineHeight()));
@@ -152,6 +151,64 @@ void EditorView::storeState() const {
     state.top = layouts_.offsetOf(top_, layout.lineAt(row).textStart());
     state.top_hidden = top_hidden_ - (row * lineHeight());
     state.scroll_x = scroll_x_;
+    return state;
+}
+
+void EditorView::showState(const ViewState& state) {
+    document_->view = state;
+    restoreState();
+    restartBlink();
+    Q_EMIT selectionChanged();
+    Q_EMIT scrolled();
+}
+
+Picker::LineAnswer EditorView::goToLine(QStringView wanted) {
+    const QLocale locale;
+    const QString all = locale.toString(qulonglong{text().line_count()});
+    if (wanted.isEmpty()) {
+        return {.message = tr("Type one of %1 lines, or a line and a column like 42:7").arg(all)};
+    }
+    const qsizetype colon = wanted.indexOf(u':');
+    const QStringView column_text = colon < 0 ? QStringView() : wanted.sliced(colon + 1);
+    bool valid = false;
+    const qulonglong line = wanted.first(colon < 0 ? wanted.size() : colon).toULongLong(&valid);
+    bool valid_column = true;
+    const qulonglong column = column_text.isEmpty() ? 1 : column_text.toULongLong(&valid_column);
+    if (!valid || !valid_column || line == 0 || column == 0) {
+        return {.message = tr("Not one of the %1 lines").arg(all), .failed = true};
+    }
+    goTo(line, column);
+    return {.message = tr("Go to line %1 of %2")
+                           .arg(locale.toString(qulonglong{text().line_of(caret()) + 1}), all)};
+}
+
+// Lines and columns start at 1. Those after the end mean the last one.
+void EditorView::goTo(std::size_t line, std::size_t column) {
+    line = std::min(std::max<std::size_t>(line, 1), text().line_count()) - 1;
+    const std::size_t begin = text().line_start(line);
+    const std::size_t end = text().line_end(line);
+    std::size_t at = begin;
+    for (std::size_t left = column - 1; left > 0 && at < end;) {
+        const std::string_view run = text().run_at(at).substr(0, end - at);
+        std::size_t i = 0;
+        while (i < run.size() && left > 0) {
+            ++i;
+            while (i < run.size() && (static_cast<unsigned char>(run[i]) & 0xC0U) == 0x80U) {
+                ++i;
+            }
+            --left;
+        }
+        at += i;
+    }
+    const std::optional<double> top = topOf(layouts_.blockOf(at));
+    const double lowest = height() - bottom_inset_ - lineHeight();
+    setCaret(at);
+    if (!top || *top < top_inset_ || *top > lowest) { // far away: show the lines around it too
+        showTop(begin, 0);
+        moveTop(-(height() - bottom_inset_ - top_inset_) / 3);
+        scrollChanged();
+        ensureCaretVisible();
+    }
 }
 
 void EditorView::restoreState() {

@@ -4,10 +4,12 @@
 
 #include <QColor>
 #include <QObject>
+#include <QVariantAnimation>
 #include <QtQmlIntegration/qqmlintegration.h>
 
 #include <array>
 #include <cstdint>
+#include <span>
 
 class QQmlEngine;
 class QJSEngine;
@@ -34,11 +36,24 @@ enum class Token : std::uint8_t {
     Selection,
     CurrentLine,
     Gutter,
+    SynKeyword,
+    SynString,
+    SynNumber,
+    SynComment,
+    SynFunction,
+    SynType,
+    SynProperty,
+    SynTag,
+    SynAttribute,
+    SynPunctuation,
+    SynHeading,
+    SynEscape,
 };
-inline constexpr std::size_t token_count = 18;
+inline constexpr std::size_t token_count = 30;
 
 struct Palette {
     std::array<QRgb, token_count> colors;
+    bool operator==(const Palette&) const = default;
 };
 
 class Theme : public QObject {
@@ -46,6 +61,8 @@ class Theme : public QObject {
     QML_ELEMENT
     QML_SINGLETON
     Q_PROPERTY(bool dark READ isDark WRITE setDark NOTIFY changed FINAL)
+    // Changes with all colors, for what reads color().
+    Q_PROPERTY(int revision READ revision NOTIFY changed FINAL)
     Q_PROPERTY(QString font READ font CONSTANT FINAL)
     // Durations in milliseconds: for colors and fades, and for small movements.
     Q_PROPERTY(int quick READ quick CONSTANT FINAL)
@@ -79,7 +96,19 @@ public:
 
     bool isDark() const { return dark_; }
     void setDark(bool dark);
-    QColor color(Token token) const;
+    bool highContrast() const { return high_contrast_; }
+    void setHighContrast(bool high);
+    static std::span<const char* const> names(); // Honey is the first one.
+    // Honey, if there is no theme with this name
+    void setName(const QString& name);
+    // The time that a change of the colors takes. 0 without motion.
+    void setFade(int milliseconds) { fade_.setDuration(milliseconds); }
+    QColor color(Token token) const {
+        return QColor::fromRgb(now_.colors.at(static_cast<std::size_t>(token)));
+    }
+    // What the colors will be when nothing fades.
+    const Palette& palette() const;
+    int revision() const { return revision_; }
 
     static QString font() { return QStringLiteral("Nunito"); }
     static int quick() { return 140; }
@@ -108,7 +137,15 @@ Q_SIGNALS:
     void changed();
 
 private:
+    void changePalette();
+
+    std::size_t name_ = 0;
     bool dark_;
+    bool high_contrast_ = false;
+    Palette from_{};
+    Palette now_{};
+    int revision_ = 0;
+    QVariantAnimation fade_;
 };
 
 } // namespace ord

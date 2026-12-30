@@ -5,6 +5,7 @@
 #include <QKeyCombination>
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 #include <cstdint>
 #include <span>
@@ -12,6 +13,8 @@
 namespace ord {
 
 enum class CommandId : std::uint8_t {
+    Palette,
+    Shortcuts,
     NewTab,
     NewWindow,
     Open,
@@ -33,6 +36,14 @@ enum class CommandId : std::uint8_t {
     FindNext,
     FindPrevious,
     UseSelectionForFind,
+    GoToLine,
+    Undo,
+    Redo,
+    Cut,
+    Copy,
+    Paste,
+    SelectAll,
+    PickLanguage,
     ShiftRight,
     ShiftLeft,
     InsertTab,
@@ -52,9 +63,22 @@ struct Command {
     const char* title; // to translate
     const char* group;
     std::span<const int> keys; // QKeyCombination::toCombined. The first one is shown.
+    // The part of the window with the keyboard does it: a text field has its own undo.
+    bool by_focus = false;
 };
 
 std::span<const Command> commands();
+
+// Something else that a key or the mouse does, for the list of keys.
+struct FixedKey {
+    const char* title;
+    const char* group;
+    const char* keys; // separated by spaces, to translate
+};
+std::span<const FixedKey> fixed_keys();
+
+// The names of the keys, as they are on a keyboard: "Ctrl", "Shift", "S".
+QStringList key_caps(int combined);
 
 // The command of this key, or nothing.
 const Command* command_for(QKeyCombination key);

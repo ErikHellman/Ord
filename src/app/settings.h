@@ -44,6 +44,15 @@ public:
     // Of new texts, and of those that say nothing about it
     Indentation indentation() const { return indentation_; }
     void setIndentation(Indentation indentation);
+    // One of Theme::names()
+    QString theme() const { return theme_; }
+    void setTheme(const QString& name);
+    // Shows it, but does not keep it.
+    void previewTheme(const QString& name);
+    enum class Appearance : std::uint8_t { System, Light, Dark };
+    Appearance appearance() const { return appearance_; }
+    void setAppearance(Appearance appearance);
+    void previewAppearance(Appearance appearance);
     // The size of text in all windows. 1 is the size that the user has chosen.
     double zoom() const { return zoom_; }
     void setZoom(double zoom);
@@ -65,6 +74,8 @@ private:
     bool wrap_ = false;
     bool line_numbers_ = true;
     Indentation indentation_;
+    QString theme_ = QStringLiteral("honey");
+    Appearance appearance_ = Appearance::System;
     double zoom_ = 1;
     double font_size_ = 14;
     QString font_family_ = QStringLiteral("monospace");

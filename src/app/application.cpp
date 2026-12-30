@@ -19,8 +19,8 @@ using namespace Qt::StringLiterals;
 
 Application::Application(DesktopSettings& desktop)
     : desktop_(desktop), settings_(Settings::userFile()), theme_(desktop.isDark()) {
-    connect(&desktop_, &DesktopSettings::changed, this,
-            [this] { theme_.setDark(desktop_.isDark()); });
+    connect(&desktop_, &DesktopSettings::changed, this, &Application::updateTheme);
+    connect(&settings_, &Settings::changed, this, &Application::updateTheme);
 }
 
 Application::~Application() = default;
@@ -29,8 +29,16 @@ void Application::load(QQmlEngine& engine) {
     component_ = std::make_unique<QQmlComponent>(&engine, u"Ord"_s, u"Main"_s);
 }
 
+void Application::updateTheme() {
+    const Settings::Appearance appearance = settings_.appearance();
+    theme_.setName(settings_.theme());
+    theme_.setDark(appearance == Settings::Appearance::System
+                       ? desktop_.isDark()
+                       : appearance == Settings::Appearance::Dark);
+}
+
 QQuickWindow* Application::openWindow(std::unique_ptr<Document> first) {
-    theme_.setDark(desktop_.isDark());
+    updateTheme();
     auto workspace = std::make_unique<Workspace>(
         Services{.storage = storage_, .settings = settings_, .chooser = chooser_});
     workspace->add(std::move(first));

@@ -313,6 +313,20 @@ void EditorView::run(CommandId command) {
     commitComposition();
     const Indentation indentation = document_->indentation();
     switch (command) {
+    case CommandId::Undo:
+    case CommandId::Redo:
+        restore(command == CommandId::Redo);
+        break;
+    case CommandId::Cut:
+    case CommandId::Copy:
+        copy(command == CommandId::Cut);
+        break;
+    case CommandId::Paste:
+        paste(QGuiApplication::clipboard()->text());
+        break;
+    case CommandId::SelectAll:
+        selectAll();
+        break;
     case CommandId::ShiftRight:
     case CommandId::ShiftLeft:
         apply(shift_lines(text(), selections(), indentation, command == CommandId::ShiftRight),
@@ -423,14 +437,17 @@ void EditorView::restore(bool redo) {
     caretsMoved(before);
 }
 
+void EditorView::selectAll() {
+    carets_ = {Caret{{.anchor = 0, .caret = text().size()}}};
+    primary_ = 0;
+    document_->sealUndoStep();
+    update(); // the place on the screen stays
+    Q_EMIT selectionChanged();
+}
+
 bool EditorView::handleShortcut(QKeyEvent* event) {
     if (event->matches(QKeySequence::SelectAll)) {
-        const std::size_t end = text().size();
-        carets_ = {Caret{{.anchor = 0, .caret = end}}};
-        primary_ = 0;
-        document_->sealUndoStep();
-        update(); // the place on the screen stays
-        Q_EMIT selectionChanged();
+        selectAll();
     } else if (event->matches(QKeySequence::Copy)) {
         copy(false);
     } else if (event->matches(QKeySequence::Cut)) {

@@ -1,0 +1,173 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+"""Makes src/app/palettes.h: all themes, from the colors of Honey.
+
+A theme gives its own hue to the neutral colors and to the accent, in the OKLCH color space.
+The lightness stays, and then changes only as much as the contrast rules need. The tests check
+the same rules.
+"""
+import math
+import pathlib
+
+TOKENS = ("canvas surface surface2 surface3 line fg fgMuted accent accentFg accentInk accentSoft "
+          "focus danger dangerFill ok selection currentLine gutter "
+          "synKeyword synString synNumber synComment synFunction synType synProperty synTag "
+          "synAttribute synPunctuation synHeading synEscape").split()
+NEUTRAL = set("canvas surface surface2 surface3 line fg fgMuted currentLine gutter "
+              "synComment synPunctuation".split())
+ACCENT = set("accent accentFg accentInk accentSoft focus selection synHeading".split())
+FIXED = {"danger", "dangerFill", "ok"}
+
+LIGHT = dict(zip(TOKENS, (
+    "F5EEE1 FFFCF6 F2E8D6 EADCC4 E8DAC3 3B2A2F 76615A E09A2D 2A1A08 995A05 FBE7C2 "
+    "B8700E C2412D C2381C 357A4E F6D9A0 FAF3E6 7F6A5F "
+    "9B2C6E 4E7A1F A34F00 7C6A5F 1F6F8B 6A3FA0 8A4B2A B23A2A 8A5A00 76615A 995A05 A8327A").split()))
+DARK = dict(zip(TOKENS, (
+    "16120E 251F18 30281F 3B3127 3A3027 F6ECE0 B5A492 F2A93B 2A1A08 F5B656 47331A "
+    "F2A93B FF8A70 C8432A 7FD09A 5C4220 2C251D 9C8B7C "
+    "F08BC0 A8D58A F5B656 A08E7E 7FC6E0 C3A6F5 F0A07A FF8A70 F2C46B B5A492 F5B656 F7A8D8").split()))
+SYNTAX_LIGHT_HC = ("8D2864 395917 7F3E00 5B4E46 18566C 562F87 6E3A1F 8F2F22 6E4800 5D4D47 744404 "
+                   "8B2965").split()
+SYNTAX_DARK_HC = ("F6A8D0 BFE6A8 FFC978 C9BAAC A6DCEE D8C4FA F7BFA0 FFB3A0 F7D592 D5C7B8 FFC978 "
+                  "FAC4E4").split()
+
+# name: hue of the neutral colors and factor for their chroma, the same of the accent, and the
+# turn of the syntax colors
+THEMES = {
+    "honey": None,
+    "matcha": (125, 0.9, 135, 0.85, 12),
+    "sakura": (5, 0.8, 5, 0.95, -10),
+    "tide": (225, 0.8, 232, 0.85, -14),
+    "lavender": (300, 0.8, 298, 0.95, 10),
+    "graphite": (260, 0.12, 255, 0.35, 0),
+}
+
+
+def to_linear(c):
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def to_srgb(c):
+    return 12.92 * c if c <= 0.0031308 else 1.055 * c ** (1 / 2.4) - 0.055
+
+
+def rgb(code):
+    return [int(code[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+
+
+def oklch(code):
+    r, g, b = map(to_linear, rgb(code))
+    l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b) ** (1 / 3)
+    m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b) ** (1 / 3)
+    s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b) ** (1 / 3)
+    lightness = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s
+    a = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s
+    b = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s
+    return lightness, math.hypot(a, b), math.degrees(math.atan2(b, a))
+
+
+def code_of(lightness, chroma, hue):
+    """The color with this lightness and hue. Loses chroma until sRGB has it."""
+    lightness = min(1, max(0, lightness))
+    while True:
+        a = chroma * math.cos(math.radians(hue))
+        b = chroma * math.sin(math.radians(hue))
+        l = (lightness + 0.3963377774 * a + 0.2158037573 * b) ** 3
+        m = (lightness - 0.1055613458 * a - 0.0638541728 * b) ** 3
+        s = (lightness - 0.0894841775 * a - 1.2914855480 * b) ** 3
+        linear = (4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+                  -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+                  -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s)
+        if all(-0.0005 <= c <= 1.0005 for c in linear) or chroma < 0.0005:
+            return "".join(f"{round(255 * to_srgb(min(1, max(0, c)))):02X}" for c in linear)
+        chroma *= 0.97
+
+
+def luminance(code):
+    r, g, b = map(to_linear, rgb(code))
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a, b):
+    high, low = sorted((luminance(a), luminance(b)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+def rules(high):
+    """Which color needs which contrast on which others."""
+    text = 7 if high else 4.5
+    paper = ("surface", "currentLine")
+    chrome = ("canvas", "surface", "surface2")
+    yield "fg", 10 if high else 7, chrome + ("currentLine",)
+    yield "fg", 7, ("surface3", "selection", "accentSoft")
+    yield "fgMuted", text, chrome
+    yield "accentInk", text, chrome + ("accentSoft",)
+    yield "focus", 4.5 if high else 3, ("surface", "surface2")
+    yield "gutter", text, paper
+    yield "danger", text, ("surface", "surface2")
+    yield "ok", text, ("surface",)
+    if high:
+        yield "line", 3, ("surface",)
+    for token in TOKENS:
+        if token.startswith("syn"):
+            yield token, text, paper
+
+
+def obey(colors, dark, high):
+    for token, least, others in rules(high):
+        lightness, chroma, hue = oklch(colors[token])
+        while min(contrast(colors[token], colors[other]) for other in others) < least:
+            lightness += 0.004 if dark else -0.004
+            if not 0 <= lightness <= 1:
+                raise SystemExit(f"{token} cannot have a contrast of {least}")
+            colors[token] = code_of(lightness, chroma, hue)
+    # The text on filled buttons
+    lightness, chroma, hue = oklch(colors["accentFg"])
+    while contrast(colors["accentFg"], colors["accent"]) < (7 if high else 4.5) and lightness > 0:
+        lightness -= 0.004
+        colors["accentFg"] = code_of(lightness, chroma, hue)
+    return colors
+
+
+def make(theme, base, dark, high):
+    colors = dict(base)
+    if high:
+        colors.update(zip(TOKENS[18:], SYNTAX_DARK_HC if dark else SYNTAX_LIGHT_HC))
+    if theme:
+        neutral_hue, neutral, accent_hue, accent, turn = theme
+        for token, code in colors.items():
+            lightness, chroma, hue = oklch(code)
+            if token in FIXED:
+                continue
+            if token in NEUTRAL:
+                colors[token] = code_of(lightness, chroma * neutral, neutral_hue)
+            elif token in ACCENT:
+                colors[token] = code_of(lightness, chroma * accent, accent_hue)
+            else:
+                colors[token] = code_of(lightness, chroma, hue + turn)
+    return obey(colors, dark, high)
+
+
+def main():
+    lines = ["// SPDX-FileCopyrightText: 2026 The Ord authors",
+             "// SPDX-License-Identifier: Apache-2.0",
+             "// Made by tools/make-themes. Do not edit.",
+             "#pragma once", "", '#include "theme.h"', "", "namespace ord {", "",
+             "// For each theme: light, dark, light and dark with high contrast",
+             f"inline constexpr std::array<std::array<Palette, 4>, {len(THEMES)}> palettes{{{{"]
+    for name, theme in THEMES.items():
+        lines.append(f"    // {name}")
+        lines.append("    {{")
+        for high in (False, True):
+            for dark in (False, True):
+                colors = make(theme, DARK if dark else LIGHT, dark, high)
+                codes = [f"0xFF{colors[token]}" for token in TOKENS]
+                lines.append("        {{" + ", ".join(codes) + "}},")
+        lines.append("    }},")
+    lines += ["}};", "", "} // namespace ord", ""]
+    root = pathlib.Path(__file__).resolve().parent.parent
+    (root / "src/app/palettes.h").write_text("\n".join(lines))
+
+
+main()

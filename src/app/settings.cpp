@@ -48,6 +48,11 @@ void Settings::load() {
     indentation_.tabs = file_.value("indent-with-tabs"_L1, indentation_.tabs).toBool();
     indentation_.width = std::clamp(file_.value("indent-width"_L1, indentation_.width).toInt(), 1,
                                     widest_indentation);
+    theme_ = file_.value("theme"_L1, theme_).toString();
+    const QString appearance = file_.value("appearance"_L1).toString();
+    appearance_ = appearance == "light"_L1  ? Appearance::Light
+                  : appearance == "dark"_L1 ? Appearance::Dark
+                                            : Appearance::System;
     recent_ = file_.value("recent"_L1).toStringList();
 }
 
@@ -76,6 +81,28 @@ void Settings::setIndentation(Indentation indentation) {
         file_.setValue("indent-with-tabs"_L1, indentation.tabs);
         store(u"indent-width"_s, indentation.width);
     }
+}
+
+void Settings::setTheme(const QString& name) {
+    theme_ = name;
+    store(u"theme"_s, name);
+}
+
+void Settings::previewTheme(const QString& name) {
+    theme_ = name;
+    Q_EMIT changed();
+}
+
+void Settings::setAppearance(Appearance appearance) {
+    appearance_ = appearance;
+    store(u"appearance"_s, appearance == Appearance::Light  ? u"light"_s
+                           : appearance == Appearance::Dark ? u"dark"_s
+                                                            : u"system"_s);
+}
+
+void Settings::previewAppearance(Appearance appearance) {
+    appearance_ = appearance;
+    Q_EMIT changed();
 }
 
 void Settings::setZoom(double zoom) {
