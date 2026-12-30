@@ -7,7 +7,7 @@ import Ord
 Item {
     id: bar
 
-    required property EditorView editor
+    required property var editor // or another view with these properties
     readonly property real part: Math.min(1, editor.visiblePart)
     width: 12
     visible: part < 1

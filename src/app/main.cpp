@@ -8,6 +8,9 @@
 #include "warm_up.h"
 #include "window_frame.h"
 
+#include "core/large_text.h"
+#include "core/piped_input.h"
+
 #ifdef ORD_BENCH_HOOKS
 #include "bench_driver.h"
 #include "script_driver.h"
@@ -66,19 +69,6 @@ void wait_for_first_frame(QQuickWindow* window) {
     // A window on another workspace may not get a frame.
     QTimer::singleShot(std::chrono::milliseconds(500), &loop, &QEventLoop::quit);
     loop.exec();
-}
-
-std::string read_input() {
-    std::string text;
-    std::array<char, 65'536> part{};
-    for (;;) {
-        const ssize_t size = ::read(STDIN_FILENO, part.data(), part.size());
-        if (size > 0) {
-            text.append(part.data(), static_cast<std::size_t>(size));
-        } else if (size == 0 || errno != EINTR) {
-            return text;
-        }
-    }
 }
 
 // Measurements and scripts of tests need a process of their own.
@@ -180,7 +170,12 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (options.read_input) {
-        options.request.text = read_input();
+        ord::PipedInput input = ord::read_piped_input(STDIN_FILENO);
+        if (input.stream.empty()) {
+            options.request.text = std::move(input.text);
+        } else {
+            options.request.stream = std::move(input.stream);
+        }
     }
     options.request.activation_token = qgetenv("XDG_ACTIVATION_TOKEN").toStdString();
     Start process = start(options);
@@ -197,7 +192,9 @@ int main(int argc, char** argv) {
         folder = first->file;
         std::ranges::stable_partition(targets, std::not_fn(is_folder));
     }
-    const bool has_file = !targets.empty() && !is_folder(targets.front());
+    // The window asks how a large one opens.
+    const bool is_large = !targets.empty() && ord::is_large_file(targets.front().file);
+    const bool has_file = !targets.empty() && !is_folder(targets.front()) && !is_large;
 
     // The file is read while Qt starts.
     std::future<ord::LoadedFile> file =
@@ -295,7 +292,7 @@ int main(int argc, char** argv) {
     ord::ScriptDriver::create(&ord_application);
 #endif
 
-    if (targets.size() > 1 || options.request.text) {
+    if (targets.size() > 1 || is_large || options.request.text || !options.request.stream.empty()) {
         ord_application.openRest(window, options.request, process.caller);
     }
     window->show();

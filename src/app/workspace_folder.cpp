@@ -9,6 +9,7 @@
 #include "workspace.h"
 
 #include "core/file.h"
+#include "core/large_text.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -145,7 +146,11 @@ void Workspace::preview(const std::filesystem::path& file) {
     auto document = std::make_unique<Document>(&services_.storage);
     Document* added = document.get();
     // Waits a moment for it, so that the text changes together with the title.
-    document->open(file, std::async(std::launch::async, [file] { return load_file(file); }));
+    if (is_large_file(file)) {
+        document->openReadOnly(file);
+    } else {
+        document->open(file, std::async(std::launch::async, [file] { return load_file(file); }));
+    }
     const Document* now = this->document();
     if (preview_ != nullptr && preview_ == beside_) {
         // The file shows on the side with the keyboard, so the two tabs change places.

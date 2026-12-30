@@ -3,14 +3,13 @@
 #include "editor_view.h"
 
 #include "git_file.h"
+#include "scene.h"
 #include "startup_trace.h"
 
 #include <QPainter>
 #include <QQuickWindow>
 #include <QSGClipNode>
 #include <QSGImageNode>
-#include <QSGRectangleNode>
-#include <QSGTextNode>
 #include <QSGTexture>
 
 #include <algorithm>
@@ -21,6 +20,12 @@
 #include <unordered_map>
 
 namespace ord {
+
+using scene::add_rectangle;
+using scene::place;
+using scene::remove_children;
+using scene::text_node;
+
 namespace {
 
 // The scene graph uses 32-bit floats, so the canvas starts again from 0 after this height.
@@ -81,31 +86,6 @@ public:
     } pictures;
 };
 
-QMatrix4x4 translation(double x, double y) {
-    QMatrix4x4 matrix;
-    matrix.translate(static_cast<float>(x), static_cast<float>(y));
-    return matrix;
-}
-
-void place(QSGTransformNode* node, double x, double y) {
-    if (const QMatrix4x4 matrix = translation(x, y); node->matrix() != matrix) {
-        node->setMatrix(matrix);
-    }
-}
-
-void remove_children(QSGNode* node) {
-    while (QSGNode* child = node->firstChild()) {
-        delete child;
-    }
-}
-
-void add_rectangle(QQuickWindow* window, QSGNode* parent, const QRectF& rect, const QColor& color) {
-    QSGRectangleNode* node = window->createRectangleNode();
-    node->setRect(rect);
-    node->setColor(color);
-    parent->appendChildNode(node);
-}
-
 void add_frame(QQuickWindow* window, QSGNode* parent, const QRectF& rect, const QColor& color) {
     constexpr double line = 1;
     add_rectangle(window, parent, {rect.left(), rect.top(), rect.width(), line}, color);
@@ -150,16 +130,6 @@ void add_picture(QQuickWindow* window, QSGNode* parent, QSGTexture* texture, con
     node->setRect(rect);
     node->setFiltering(QSGTexture::Linear);
     parent->appendChildNode(node);
-}
-
-QSGTransformNode* text_node(QQuickWindow* window, QTextLayout* layout, const QColor& color) {
-    auto* transform = new QSGTransformNode;
-    QSGTextNode* text = window->createTextNode();
-    text->setColor(color);
-    text->setRenderType(static_cast<QSGTextNode::RenderType>(QQuickWindow::textRenderType()));
-    text->addTextLayout({}, layout);
-    transform->appendChildNode(text);
-    return transform;
 }
 
 } // namespace

@@ -45,8 +45,7 @@ Window {
             focusEditor();
     }
     function focusEditor(): void {
-        activePane.forceActiveFocus();
-        activePane.editor.forceActiveFocus();
+        activePane.takeFocus();
     }
     function openMenu(kind: string, opener: Item): void {
         menu.kind = kind;
@@ -334,8 +333,8 @@ Window {
                         const next = root.workspace.isSplit && isRight ? rightPane.item : leftPane;
                         if (textPane && textPane !== next)
                             textPane.editor.hideDrop();
-                        textPane = next;
-                        next.editor.showDrop(mapToItem(next.editor, drag.x, drag.y));
+                        textPane = next.viewing ? null : next;
+                        textPane?.editor.showDrop(mapToItem(next.editor, drag.x, drag.y));
                     }
                 }
                 function end(): void {

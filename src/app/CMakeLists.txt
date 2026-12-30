@@ -26,18 +26,18 @@ target_link_libraries(ord_wayland_protocols PUBLIC PkgConfig::WaylandClient)
 
 qt_add_executable(ord main.cpp application.cpp application.h commands.cpp commands.h
     desktop_actions.cpp desktop_actions.h     file_chooser.cpp file_chooser.h file_watch.cpp file_watch.h instance.cpp instance.h startup_trace.cpp startup_trace.h storage.h worker.cpp worker.h
-    fuzzy.cpp fuzzy.h text_layouts.cpp text_layouts.h warm_up.cpp warm_up.h)
+    fuzzy.cpp fuzzy.h scene.cpp scene.h text_layouts.cpp text_layouts.h warm_up.cpp warm_up.h)
 qt_add_qml_module(ord
     URI Ord
     NO_PLUGIN
-    QML_FILES qml/Field.qml qml/FindBar.qml qml/BranchLabel.qml qml/BlameCard.qml qml/ChangePeek.qml qml/IconButton.qml qml/KeyCap.qml qml/Main.qml
+    QML_FILES qml/Field.qml qml/FindBar.qml qml/BranchLabel.qml qml/BlameCard.qml qml/ChangePeek.qml qml/IconButton.qml qml/KeyCap.qml qml/LargeFilePage.qml qml/Main.qml
         qml/Pane.qml qml/ProblemBar.qml qml/PickerPanel.qml qml/PopupMenu.qml qml/QuestionSheet.qml qml/SaveButton.qml
         qml/ScrollMark.qml qml/ScrollThumb.qml qml/Shadow.qml qml/Sidebar.qml qml/NameField.qml qml/SplitGrip.qml qml/StartHint.qml qml/StatusBar.qml qml/StatusItem.qml
         qml/TabStrip.qml qml/Tip.qml qml/WindowButton.qml
     SOURCES desktop_settings.cpp desktop_settings.h document.cpp document.h document_format.cpp
         editor_folding.cpp editor_git.cpp editor_input.cpp editor_paint.cpp editor_view.cpp editor_view.h
         git_file.cpp git_file.h git_runner.cpp git_runner.h repository.cpp repository.h tree_watch.cpp tree_watch.h
-        highlighter.cpp highlighter.h icon.cpp icon.h picker.cpp picker.h search.cpp search.h settings.cpp settings.h theme.cpp theme.h palettes.h
+        highlighter.cpp highlighter.h icon.cpp icon.h large_file.cpp large_file.h large_view.cpp large_view.h viewer.cpp viewer.h picker.cpp picker.h search.cpp search.h settings.cpp settings.h theme.cpp theme.h palettes.h
         workspace.cpp workspace_folder.cpp workspace_split.cpp side.h workspace.h file_icon.cpp file_icon.h folder_model.cpp folder_model.h
         window_frame.cpp window_frame.h)
 qt_add_resources(ord fonts PREFIX /fonts BASE ${PROJECT_SOURCE_DIR}/assets/fonts

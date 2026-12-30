@@ -7,7 +7,8 @@ import Ord
 Rectangle {
     id: bar
 
-    required property Search search
+    required property var search // Search, or LargeFind
+    readonly property bool lines: bar.search.onlyMatches !== undefined // it can hide the other ones
     signal closed
 
     height: search.replaceOpen ? 74 : 40
@@ -77,6 +78,7 @@ Rectangle {
         spacing: 4
 
         BarButton {
+            visible: !bar.lines
             icon: bar.search.replaceOpen ? "chevron-down" : "chevron-right"
             label: qsTr("Replace")
             onClicked: bar.search.replaceOpen = !bar.search.replaceOpen
@@ -116,6 +118,13 @@ Rectangle {
             label: qsTr("Regular expression")
             on: bar.search.regex
             onClicked: bar.search.regex = !on
+        }
+        BarButton {
+            visible: bar.lines
+            icon: "filter"
+            label: qsTr("Only matching lines")
+            on: bar.lines && bar.search.onlyMatches
+            onClicked: bar.search.onlyMatches = !on
         }
         BarButton { icon: "arrow-up"; label: qsTr("Previous (Shift+Return)"); onClicked: bar.search.previous() }
         BarButton { icon: "arrow-down"; label: qsTr("Next (Return)"); onClicked: bar.search.next() }

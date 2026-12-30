@@ -86,7 +86,8 @@ void GitFile::fileChanged() {
 }
 
 void GitFile::refresh() {
-    if (repository_ == nullptr || !document_->loaded() || document_->text().size() > largest_text) {
+    if (repository_ == nullptr || !document_->loaded() || document_->viewer() != nullptr ||
+        document_->text().size() > largest_text) {
         return;
     }
     ask({"cat-file", "blob", "HEAD:./" + document_->file().filename().string()}, {},

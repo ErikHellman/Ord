@@ -24,6 +24,7 @@ struct Target {
 struct OpenRequest {
     std::vector<Target> targets;
     std::optional<std::string> text; // from standard input
+    std::filesystem::path stream;    // the output of a program that goes on, see piped_input.h
     std::string activation_token;    // lets the window come to the front
     bool new_window = false;
     bool wait = false;

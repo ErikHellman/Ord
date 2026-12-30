@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "workspace.h"
 
+#include "large_file.h"
+
 #include "editor_view.h"
 #include "file_chooser.h"
 #include "settings.h"
@@ -20,6 +22,7 @@
 
 #include <algorithm>
 #include <array>
+#include <span>
 
 namespace ord {
 namespace {
@@ -35,6 +38,8 @@ std::filesystem::path to_path(const QString& path) {
 constexpr std::array edit_menu{CommandId::Cut,       CommandId::Copy,          CommandId::Paste,
                                CommandId::SelectAll, CommandId::ToggleComment, CommandId::Find,
                                CommandId::GoToLine};
+constexpr std::array viewer_menu{CommandId::Copy, CommandId::SelectAll, CommandId::Find,
+                                 CommandId::GoToLine};
 constexpr std::array indentation_choices{Indentation{.width = 2},
                                          Indentation{.width = 3},
                                          Indentation{.width = 4},
@@ -203,7 +208,8 @@ Document* Workspace::add(std::unique_ptr<Document> document) {
     Document* added = document.get();
     const Document* now = this->document();
     const bool unused = now != nullptr && now->loaded() && now->file().empty() &&
-                        now->text().empty() && !now->modified() && !added->file().empty();
+                        now->viewer() == nullptr && now->text().empty() && !now->modified() &&
+                        !added->file().empty();
     const int place = current_ + 1;
     insert(std::move(document), place);
     if (unused) {
@@ -296,9 +302,54 @@ Document* Workspace::openFile(const std::filesystem::path& file) {
         return documentAt(open);
     }
     auto document = std::make_unique<Document>(&services_.storage);
-    document->open(absolute);
     services_.settings.addRecentFile(QString::fromStdString(absolute.string()));
+    Document* added = document.get();
+    if (is_large_file(absolute)) {
+        document->expect(absolute);
+        add(std::move(document));
+        openLarge(added, absolute);
+        return added;
+    }
+    document->open(absolute);
     return add(std::move(document));
+}
+
+void Workspace::openLarge(Document* document, const std::filesystem::path& file) {
+    std::error_code error;
+    const std::uint64_t size = std::filesystem::file_size(file, error);
+    if (size > largest_file_to_edit()) {
+        document->openReadOnly(file);
+        return;
+    }
+    ask({.title = tr("“%1” is large").arg(document->name()),
+         .text = tr("It has %1. To edit it, Ord reads all of it into the memory. Read-only opens "
+                    "at once, also follows a log that grows, and can go to the editor later.")
+                     .arg(LargeFile::nameOf(size)),
+         .buttons = {tr("Open Read-Only"), tr("Edit"), tr("Cancel")},
+         .then = [this, file, document = QPointer(document)](int button, const QString&) {
+             if (document == nullptr) {
+                 return;
+             }
+             if (button == 0) {
+                 document->openReadOnly(file);
+             } else if (button == 1) {
+                 document->open(file);
+             } else {
+                 close(indexOf(document));
+             }
+         }});
+}
+
+Document* Workspace::follow(const std::filesystem::path& stream) {
+    auto document = std::make_unique<Document>(&services_.storage);
+    document->follow(stream);
+    const Document* now = this->document();
+    const int unused = now != nullptr && now->unused() ? current_ : -1;
+    Document* added = add(std::move(document));
+    if (unused >= 0) {
+        remove(unused);
+    }
+    return added;
 }
 
 void Workspace::open(const std::vector<Target>& targets,
@@ -836,7 +887,8 @@ QVariantList Workspace::choices(const QString& menu) const {
                 i == current_);
         }
     } else if (menu == "edit"_L1) {
-        for (const CommandId id : edit_menu) {
+        const bool viewer = document->viewer() != nullptr;
+        for (const CommandId id : viewer ? std::span<const CommandId>(viewer_menu) : edit_menu) {
             const auto command = std::ranges::find(commands(), id, &Command::id);
             const QString keys =
                 command->keys.empty() ? QString() : key_caps(command->keys.front()).join(u'+');
@@ -878,8 +930,12 @@ void Workspace::choose(const QString& menu, int index) {
         chooseForTab(index);
     } else if (menu == "tabs"_L1) {
         select(index);
-    } else if (menu == "edit"_L1 && chosen < edit_menu.size()) {
-        run(edit_menu.at(chosen));
+    } else if (menu == "edit"_L1) {
+        const std::span<const CommandId> all =
+            document->viewer() != nullptr ? std::span<const CommandId>(viewer_menu) : edit_menu;
+        if (chosen < all.size()) {
+            run(all[chosen]);
+        }
     } else if (menu == "indentation"_L1 && chosen < indentation_choices.size()) {
         document->setIndentation(indentation_choices.at(chosen));
     } else if (menu == "encoding"_L1 && chosen < encoding_choices.size()) {
@@ -934,7 +990,11 @@ void Workspace::openPicker(Picker::Mode mode) {
             services_.settings.previewTheme(theme);
             services_.settings.previewAppearance(appearance);
         };
-        picker_->goToLine = [this](QStringView text) { return editor()->goToLine(text); };
+        picker_->goToLine = [this](QStringView text) {
+            const Document* shown = this->document();
+            Viewer* viewer = shown != nullptr ? shown->viewer() : nullptr;
+            return viewer != nullptr ? viewer->goToLine(text) : editor()->goToLine(text);
+        };
     }
     if (mode == Picker::Mode::Everything && folder_ != nullptr) {
         // The list of files is from the last time. A new one takes its place.
@@ -1153,6 +1213,9 @@ void Workspace::run(CommandId command) {
     Settings& settings = services_.settings;
     Document* document = this->document();
     const auto nothing = [](bool) {};
+    if (document != nullptr && document->viewer() != nullptr && document->viewer()->run(command)) {
+        return;
+    }
     switch (command) {
     case CommandId::NewTab:
         newTab();

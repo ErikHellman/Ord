@@ -12,11 +12,21 @@ FocusScope {
     required property bool ready // the first frame is on the screen
     required property bool menuOpen
     readonly property alias editor: editor
+    readonly property bool viewing: side.document !== null && side.document.viewer !== null
     signal menuWanted(string kind, Item opener)
 
     onActiveFocusChanged: if (activeFocus) side.activate()
 
     Component.onCompleted: side.editor = editor
+
+    // The keyboard goes to the text, or to what shows in its place.
+    function takeFocus(): void {
+        forceActiveFocus();
+        if (viewing && viewer.item)
+            viewer.item.takeFocus();
+        else
+            editor.forceActiveFocus();
+    }
 
     Rectangle {
         id: paper
@@ -30,7 +40,8 @@ FocusScope {
         EditorView {
             id: editor
             anchors { fill: parent; leftMargin: 7; rightMargin: 7; topMargin: 12; bottomMargin: 2 }
-            focus: true
+            focus: !pane.viewing
+            visible: !pane.viewing
             document: pane.side.document
             font { family: Settings.fontFamily; pixelSize: Settings.fontSize }
             wrap: Settings.wrap
@@ -95,6 +106,30 @@ FocusScope {
             }
         }
         Loader {
+            id: viewer
+            anchors.fill: parent
+            active: pane.viewing
+            focus: pane.viewing
+            readonly property string page: pane.viewing ? pane.side.document.viewer.page : ""
+            onPageChanged: show()
+            Component.onCompleted: show()
+            function show(): void {
+                if (page !== "")
+                    setSource(page, { pane: pane, document: pane.side.document, file: pane.side.document.viewer });
+            }
+            onLoaded: {
+                if (pane.side.active && !pane.workspace.sidebarActive)
+                    item.takeFocus();
+            }
+            Connections {
+                target: pane.side
+                function onChanged(): void { // the same kind of page for another file
+                    if (viewer.page !== "" && viewer.item && viewer.item.document !== pane.side.document)
+                        viewer.show();
+                }
+            }
+        }
+        Loader {
             readonly property bool wanted: pane.side.document !== null && pane.side.document.unused
                 && pane.workspace.picker === null
             active: pane.ready && (wanted || opacity > 0)
@@ -111,7 +146,7 @@ FocusScope {
                 width: Qt.binding(() => Math.min(560, paper.width - 24)),
                 search: Qt.binding(() => pane.side.search)
             })
-            onLoaded: item.closed.connect(() => editor.forceActiveFocus())
+            onLoaded: item.closed.connect(() => pane.takeFocus())
         }
         Loader {
             id: problemBar
@@ -128,7 +163,7 @@ FocusScope {
                     pane.side.document.forgetProblem();
                 });
                 item.closed.connect(() => {
-                    editor.forceActiveFocus();
+                    pane.takeFocus();
                     pane.side.document.forgetProblem();
                 });
             }
@@ -136,7 +171,7 @@ FocusScope {
         Loader { // appears just after the text
             id: statusBar
             anchors { bottom: parent.bottom; bottomMargin: 8; horizontalCenter: parent.horizontalCenter }
-            active: pane.ready
+            active: pane.ready && !pane.viewing
             opacity: status === Loader.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.quick } }
             Component.onCompleted: setSource("StatusBar.qml", {
@@ -168,6 +203,8 @@ FocusScope {
         ScrollMark {
             anchors { right: parent.right; rightMargin: 3; top: parent.top; topMargin: 18; bottom: parent.bottom; bottomMargin: 18 }
             editor: editor
+            opacity: pane.viewing ? 0 : 1
+            enabled: !pane.viewing
         }
 
         Text {

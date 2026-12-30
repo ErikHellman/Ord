@@ -102,6 +102,40 @@ constexpr int save = 0;
 constexpr int discard = 1;
 constexpr int cancel = 2;
 
+TEST_F(Tabs, AsksHowALargeFileOpens) {
+    const fs::path file = put("large.log", "one\ntwo\n");
+    fs::resize_file(file, 60'000'000);
+    Document* document = workspace->openFile(file);
+    EXPECT_TRUE(asks());
+    EXPECT_FALSE(document->loaded());
+    workspace->answer(0);
+    ASSERT_NE(document->viewer(), nullptr);
+    workspace->run(CommandId::Save); // has no effect
+    workspace->run(CommandId::FormatDocument);
+    EXPECT_FALSE(document->modified());
+    EXPECT_EQ(workspace->choices(QStringLiteral("edit")).size(), 4);
+
+    workspace->newTab();
+    workspace->close(0);
+    workspace->openFile(file);
+    workspace->answer(1);
+    ASSERT_TRUE(wait([&] { return workspace->document()->loaded(); }));
+    EXPECT_EQ(workspace->document()->viewer(), nullptr);
+    EXPECT_EQ(workspace->document()->text().size(), 60'000'000U);
+
+    workspace->newTab();
+    workspace->close(0);
+    open(put("a", "1"));
+    workspace->openFile(file);
+    workspace->answer(2);
+    EXPECT_EQ(names(), u"a");
+    EXPECT_EQ(workspace->find(file), -1);
+
+    workspace->preview(file); // only to look at it
+    EXPECT_FALSE(asks());
+    EXPECT_NE(workspace->document()->viewer(), nullptr);
+}
+
 TEST_F(Tabs, OpensSelectsMovesAndCloses) {
     workspace->newTab();
     open(put("a", "1")); // takes the place of the unused tab

@@ -9,7 +9,7 @@
 namespace ord {
 namespace {
 
-constexpr std::string_view signature = "ORD1";
+constexpr std::string_view signature = "ORD2";
 // More than any command line, so a wrong count cannot use up the memory.
 constexpr std::size_t most_targets = 100'000;
 
@@ -57,6 +57,7 @@ constinit const std::string_view command_line_help = R"(Usage: ord [options] [fi
   ord ~/project             open a folder in its own window, with its files in a sidebar
   ord new.md                a file that does not exist opens empty, and a save creates it
   git diff | ord -          open the output of another program in a new tab
+  journalctl -f | ord -     follow output that goes on
 
 Options:
   -n, --new-window   open in a new window
@@ -75,6 +76,7 @@ std::string OpenRequest::encode() const {
     put_field(out, activation_token);
     put_field(out, text ? "1" : "0");
     put_field(out, text.value_or(std::string()));
+    put_field(out, stream.native());
     put_field(out, std::to_string(targets.size()));
     for (const Target& target : targets) {
         put_field(out, target.file.native());
@@ -98,6 +100,7 @@ std::optional<OpenRequest> OpenRequest::decode(std::string_view bytes) {
     if (has_text) {
         request.text = std::string(text);
     }
+    request.stream = std::string(reader.field());
     const std::size_t count = reader.number();
     if (count > most_targets) {
         return std::nullopt;

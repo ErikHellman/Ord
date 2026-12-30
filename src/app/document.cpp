@@ -3,6 +3,7 @@
 #include "document.h"
 
 #include "highlighter.h"
+#include "large_file.h"
 
 #include "startup_trace.h"
 #include "storage.h"
@@ -111,6 +112,66 @@ void Document::open(const std::filesystem::path& file, std::future<LoadedFile> c
     });
 }
 
+void Document::openReadOnly(const std::filesystem::path& file) {
+    setFile(file);
+    openLarge(file, false);
+}
+
+void Document::follow(const std::filesystem::path& stream) {
+    openLarge(stream, true);
+}
+
+void Document::openLarge(const std::filesystem::path& file, bool stream) {
+    auto text = LargeText::open(file);
+    if (!text) {
+        error_ = QString::fromLocal8Bit(text.error().message());
+        Q_EMIT errorChanged();
+        return;
+    }
+    auto* large = new LargeFile(file, std::move(*text), stream, this);
+    connect(large, &LargeFile::told, this,
+            [this](const QString& message) { setProblem(message, {}); });
+    if (wanted_place_.first > 1) {
+        large->showLineWhenCounted(wanted_place_.first);
+    }
+    setViewer(large);
+}
+
+void Document::setViewer(Viewer* viewer) {
+    Viewer* before = std::exchange(viewer_, viewer);
+    loaded_ = viewer != nullptr;
+    setProblem({}, {});
+    Q_EMIT viewerChanged();
+    Q_EMIT loadedChanged();
+    Q_EMIT unusedChanged();
+    if (before != nullptr) {
+        before->deleteLater(); // it can be the one that asks for this
+    }
+}
+
+void Document::editLarge() {
+    const auto* large = qobject_cast<LargeFile*>(viewer_);
+    if (large == nullptr || !large->canEdit()) {
+        return;
+    }
+    const std::shared_ptr<LargeText> text = large->text();
+    if (const auto line = text->number_of(text->line_start(large->state.caret))) {
+        showPlace(static_cast<std::size_t>(*line) + 1, 1);
+    }
+    setViewer(nullptr);
+    if (!file_.empty()) {
+        open(file_);
+        return;
+    }
+    // Output that has ended
+    const auto size = static_cast<std::size_t>(text->size());
+    const auto content = std::make_shared_for_overwrite<char[]>(size);
+    const std::string bytes = text->read(0, size);
+    std::ranges::copy(bytes, content.get());
+    create(decode_text(std::shared_ptr<char>(content, content.get()), bytes.size()).text);
+    findPlace();
+}
+
 void Document::show(const LoadedFile& content) {
     trace::mark("file_shown");
     if (recovered_) {
@@ -165,7 +226,8 @@ void Document::showPlace(std::size_t line, std::size_t column) {
 }
 
 void Document::rememberPlace() {
-    if (storage_ != nullptr && loaded_ && !file_.empty() && !view.selections.empty()) {
+    if (storage_ != nullptr && loaded_ && viewer_ == nullptr && !file_.empty() &&
+        !view.selections.empty()) {
         const Selection& main = view.selections[std::min(view.primary, view.selections.size() - 1)];
         storage_->rememberPlace(file_,
                                 {.anchor = main.anchor, .caret = main.caret, .top = view.top});
@@ -208,7 +270,8 @@ void Document::setFile(const std::filesystem::path& file) {
 }
 
 QString Document::name() const {
-    return file_.empty() ? tr("Untitled") : QString::fromStdString(file_.filename().string());
+    return file_.empty() ? (viewer_ != nullptr ? tr("Output") : tr("Untitled"))
+                         : QString::fromStdString(file_.filename().string());
 }
 
 QString Document::path() const {
@@ -424,13 +487,13 @@ void Document::write(const std::filesystem::path& file, std::optional<FileStamp>
 }
 
 void Document::revert() {
-    if (!file_.empty()) {
+    if (!file_.empty() && viewer_ == nullptr) {
         reload(false);
     }
 }
 
 void Document::checkDisk() {
-    if (loaded_ && !file_.empty() && !modified_ && saves_ == 0) {
+    if (loaded_ && viewer_ == nullptr && !file_.empty() && !modified_ && saves_ == 0) {
         reload(true);
     }
 }

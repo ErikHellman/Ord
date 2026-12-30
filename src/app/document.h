@@ -7,6 +7,7 @@
 #include "core/language.h"
 #include "core/recovery.h"
 #include "core/text_buffer.h"
+#include "viewer.h"
 
 #include <QObject>
 #include <QTimer>
@@ -44,6 +45,8 @@ class Document : public QObject {
     Q_PROPERTY(bool saving READ saving NOTIFY savingChanged FINAL)
     // An untitled document that never had any text
     Q_PROPERTY(bool unused READ unused NOTIFY unusedChanged FINAL)
+    // Shows the file in place of the editor, or null
+    Q_PROPERTY(ord::Viewer* viewer READ viewer NOTIFY viewerChanged FINAL)
     // For the status bar
     Q_PROPERTY(QString languageName READ languageName NOTIFY languageChanged FINAL)
     Q_PROPERTY(QString indentationName READ indentationName NOTIFY indentationChanged FINAL)
@@ -66,6 +69,14 @@ public:
     // The same, for a file that is already being read. Waits a moment for it, so that a small
     // file is in the first frame.
     void open(const std::filesystem::path& file, std::future<LoadedFile> content);
+    // The file has a tab, but it is not read before one of the functions around this one.
+    void expect(const std::filesystem::path& file) { setFile(file); }
+    // Shows a large file, or a growing file with the output of a program, without reading it.
+    void openReadOnly(const std::filesystem::path& file);
+    void follow(const std::filesystem::path& stream);
+    // Goes from the viewer to the editor.
+    Q_INVOKABLE void editLarge();
+    Viewer* viewer() const { return viewer_; }
     // Brings back unsaved text. Takes over the copy with this id.
     void recover(const std::string& id, const RecoveryCopy& copy);
 
@@ -76,7 +87,9 @@ public:
     TextFormat format() const { return format_; }
     bool modified() const { return modified_; }
     bool saving() const { return saves_ > 0; }
-    bool unused() const { return loaded_ && !used_ && file_.empty() && text().empty(); }
+    bool unused() const {
+        return loaded_ && !used_ && file_.empty() && text().empty() && viewer_ == nullptr;
+    }
 
     QString name() const;
     QString path() const;
@@ -150,6 +163,7 @@ public:
 
 Q_SIGNALS:
     void loadedChanged();
+    void viewerChanged();
     void fileChanged();
     void errorChanged();
     void modifiedChanged();
@@ -173,6 +187,8 @@ private:
     void useFormat(const FormatJob& job);
     void setProblem(const QString& message, std::optional<std::size_t> offset);
     void show(const LoadedFile& content);
+    void setViewer(Viewer* viewer);
+    void openLarge(const std::filesystem::path& file, bool stream);
     void replaceBy(const FileContent& content, CommonParts same);
     void reload(bool only_if_changed);
     void write(const std::filesystem::path& file, std::optional<FileStamp> expected);
@@ -191,6 +207,7 @@ private:
 
     Storage* storage_;
     Highlighter* highlighter_; // a child
+    Viewer* viewer_ = nullptr; // a child
     TextBuffer buffer_;
     std::filesystem::path file_;
     TextFormat format_;

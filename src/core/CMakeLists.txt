@@ -16,6 +16,8 @@ add_library(ord_core STATIC
     format/toml.cpp format/tree.cpp format/tree.h format/xml.cpp format/yaml.cpp format/yaml.h
     format/yaml_writer.cpp
     indentation.cpp indentation.h
+    large_text.cpp large_text.h
+    piped_input.cpp piped_input.h
     language.cpp language.h
     lexer.cpp lexer.h
     markdown_edit.cpp markdown_edit.h

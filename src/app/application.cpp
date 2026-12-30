@@ -5,6 +5,8 @@
 #include "desktop_settings.h"
 #include "editor_view.h"
 
+#include "core/piped_input.h"
+
 #include <QCoreApplication>
 #include <QFont>
 #include <QFontMetricsF>
@@ -206,7 +208,7 @@ std::unique_ptr<Document> Application::documentOf(const std::string& bytes) {
 
 void Application::open(const OpenRequest& request,
                        const std::shared_ptr<const void>& until_closed) {
-    const bool empty = request.targets.empty() && !request.text;
+    const bool empty = request.targets.empty() && !request.text && request.stream.empty();
     QQuickWindow* window = front_;
     if (window == nullptr && !windows_.empty()) {
         window = windows_.back().window.get();
@@ -241,10 +243,17 @@ void Application::openRest(QQuickWindow* window, const OpenRequest& request,
                            const std::shared_ptr<const void>& until_closed) {
     Workspace* workspace = workspaceOf(window);
     workspace->open(request.targets, until_closed);
+    if (!request.stream.empty() && is_stream_file(request.stream)) {
+        Document* document = workspace->follow(request.stream);
+        if (until_closed != nullptr) {
+            document->keep(until_closed);
+        }
+    }
     if (request.text) {
         const Document* now = workspace->document();
         const int unused = now != nullptr && now->loaded() && now->file().empty() &&
-                                   now->text().empty() && !now->modified()
+                                   now->viewer() == nullptr && now->text().empty() &&
+                                   !now->modified()
                                ? workspace->current()
                                : -1;
         Document* document = workspace->add(documentOf(*request.text));
