@@ -6,7 +6,7 @@
 #include "hex_viewer.h"
 #include "highlighter.h"
 #include "large_file.h"
-#include "picture_viewer.h"
+#include "make_viewer.h"
 #include "preview.h"
 
 #include "startup_trace.h"
@@ -209,18 +209,19 @@ void Document::showBytes() {
     std::array<char, file_kind_bytes> first{};
     std::ifstream in(file_, std::ios::binary);
     in.read(first.data(), first.size());
-    if (picture_format({first.data(), static_cast<std::size_t>(in.gcount())}).empty()) {
+    const std::string_view begin(first.data(), static_cast<std::size_t>(in.gcount()));
+    Viewer* const viewer = make_viewer(file_, begin, this);
+    if (viewer == nullptr) {
         showHex(true);
         return;
     }
-    auto* picture = new PictureViewer(file_, this);
-    connect(picture, &PictureViewer::failed, this, [this, picture](const QString& reason) {
-        if (picture == viewer_) {
+    connect(viewer, &Viewer::failed, this, [this, viewer](const QString& reason) {
+        if (viewer == viewer_) {
             showHex(true);
-            setProblem(tr("This picture cannot show: %1").arg(reason), {});
+            setProblem(reason, {});
         }
     });
-    setViewer(picture);
+    setViewer(viewer);
 }
 
 bool Document::showsHex() const {

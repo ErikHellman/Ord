@@ -34,7 +34,6 @@ public:
 
 Q_SIGNALS:
     void changed();
-    void failed(const QString& reason);
 
 private:
     void open();

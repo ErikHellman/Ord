@@ -50,6 +50,8 @@ public:
 Q_SIGNALS:
     void modifiedChanged();
     void focusWanted(); // the keyboard goes to the page
+    // It cannot show this file, so its bytes show. The reason can be empty.
+    void failed(const QString& reason);
 };
 
 } // namespace ord

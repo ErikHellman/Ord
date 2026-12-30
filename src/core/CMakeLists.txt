@@ -3,10 +3,13 @@
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(PCRE2 REQUIRED IMPORTED_TARGET libpcre2-8>=10.40)
 pkg_check_modules(TreeSitter REQUIRED IMPORTED_TARGET tree-sitter>=0.25)
+# Only its headers. It loads at the first archive.
+pkg_check_modules(Archive REQUIRED IMPORTED_TARGET libarchive>=3.6)
 pkg_check_modules(Md4c REQUIRED IMPORTED_TARGET md4c>=0.5)
 
 # The editor core. Must not depend on Qt.
 add_library(ord_core STATIC
+    archive.cpp archive.h library.cpp library.h
     brackets.cpp brackets.h
     command_line.cpp command_line.h
     edit_commands.cpp edit_commands.h
@@ -37,4 +40,6 @@ add_library(ord_core STATIC
     utf8.cpp utf8.h)
 target_include_directories(ord_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
 target_link_libraries(ord_core PRIVATE ord_options PkgConfig::Md4c PkgConfig::PCRE2 PkgConfig::TreeSitter)
+target_include_directories(ord_core PRIVATE ${Archive_INCLUDE_DIRS})
+target_link_libraries(ord_core PRIVATE ${CMAKE_DL_LIBS})
 add_dependencies(ord_core ord_grammars)
