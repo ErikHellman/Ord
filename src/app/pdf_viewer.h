@@ -116,6 +116,7 @@ class PdfViewer : public Viewer {
     // Why it cannot show, or empty
     Q_PROPERTY(QString trouble READ trouble NOTIFY changed FINAL)
     Q_PROPERTY(QString format READ format CONSTANT FINAL)
+    Q_PROPERTY(bool office READ isOffice CONSTANT FINAL) // LibreOffice made the PDF
     Q_PROPERTY(int pages READ pages NOTIFY changed FINAL)
     Q_PROPERTY(int number READ currentPage NOTIFY moved FINAL) // from 1
     Q_PROPERTY(QString size READ sizeText NOTIFY changed FINAL)
@@ -140,6 +141,7 @@ public:
     bool isBusy() const { return busy_; }
     QString trouble() const { return trouble_; }
     virtual QString format() const { return QStringLiteral("PDF"); }
+    virtual bool isOffice() const { return false; }
     int pages() const { return pdf_ != nullptr ? static_cast<int>(pdf_->pages().size()) : 0; }
     int currentPage() const { return current_page_ + 1; }
     QString sizeText() const;

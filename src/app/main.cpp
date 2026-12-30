@@ -9,6 +9,7 @@
 #include "window_frame.h"
 
 #include "core/large_text.h"
+#include "core/office.h"
 #include "core/pdf.h"
 #include "core/piped_input.h"
 
@@ -23,6 +24,7 @@
 #include <QQmlEngine>
 #include <QQuickWindow>
 #include <QSocketNotifier>
+#include <QStandardPaths>
 #include <QTimer>
 
 #include <algorithm>
@@ -60,6 +62,12 @@ void find_modules() {
         if (std::filesystem::exists(program / folder, error)) {
             ord::Grammar::set_folder(program / folder);
             ord::Pdf::set_library(program / folder / "../libpdfium.so");
+            const auto cache =
+                QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation);
+            ord::set_office_tools(
+                {.program = program / folder / "../ord-office",
+                 .libreoffice = {},
+                 .profile = std::filesystem::path(cache.toStdString()) / "ord" / "libreoffice"});
             return;
         }
     }

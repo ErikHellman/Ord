@@ -1082,6 +1082,12 @@ void Workspace::followLink(const QString& target) {
               QString::fromStdString(file.string()), url);
 }
 
+void Workspace::openInOtherApp() {
+    if (const Document* document = this->document()) {
+        open_elsewhere(QUrl::fromLocalFile(QString::fromStdString(document->file().string())));
+    }
+}
+
 void Workspace::toggleHex() {
     Document* document = this->document();
     if (document == nullptr || !document->loaded() || document->file().empty()) {

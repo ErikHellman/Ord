@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+"""Makes the office documents for the tests again. It needs LibreOffice with Python.
+
+The password of the locked ones is "sesame". The macro of macro.odt runs when the document opens,
+if a program lets it, and then writes the file /tmp/ord-macro-ran. Its picture is on a server that
+only a test starts."""
+import pathlib
+import re
+import subprocess
+import tempfile
+import time
+import zipfile
+
+import uno
+from com.sun.star.awt import Point, Size
+from com.sun.star.beans import PropertyValue
+
+FOLDER = pathlib.Path(__file__).resolve().parent
+
+
+def values(**named):
+    result = []
+    for name, value in named.items():
+        each = PropertyValue()
+        each.Name, each.Value = name, value
+        result.append(each)
+    return tuple(result)
+
+
+def link_picture(file, address):
+    """LibreOffice does not save a link to a picture that it cannot get."""
+    with zipfile.ZipFile(file) as old:
+        parts = [(each, old.read(each)) for each in old.infolist()]
+    with zipfile.ZipFile(file, "w") as new:
+        for each, content in parts:
+            if each.filename == "content.xml":
+                image = f'<draw:image xlink:href="{address}" xlink:type="simple"/></draw:frame>'
+                content = re.sub(rb"(<draw:frame[^>]*)/>", rb"\1>" + image.encode(), content)
+            new.writestr(each, content)
+
+
+with tempfile.TemporaryDirectory() as profile:
+    office = subprocess.Popen(["soffice", f"-env:UserInstallation=file://{profile}", "--headless",
+                               "--norestore", "--accept=pipe,name=ord-samples;urp;"])
+    here = uno.getComponentContext()
+    resolver = here.ServiceManager.createInstanceWithContext(
+        "com.sun.star.bridge.UnoUrlResolver", here)
+    for _ in range(60):
+        try:
+            there = resolver.resolve(
+                "uno:pipe,name=ord-samples;urp;StarOffice.ComponentContext")
+            break
+        except Exception:
+            time.sleep(0.5)
+    desktop = there.ServiceManager.createInstanceWithContext("com.sun.star.frame.Desktop", there)
+
+    def new(kind):
+        return desktop.loadComponentFromURL(f"private:factory/{kind}", "_blank", 0,
+                                            values(Hidden=True))
+
+    def save(document, name, filter_name, **more):
+        document.storeToURL((FOLDER / name).as_uri(), values(FilterName=filter_name, **more))
+
+    letter = new("swriter")
+    letter.Text.String = "Quarterly plan\nHello from Ord."
+    save(letter, "letter.docx", "MS Word 2007 XML")
+    save(letter, "locked.docx", "MS Word 2007 XML", Password="sesame")
+    save(letter, "locked.doc", "MS Word 97", Password="sesame")
+
+    letter.Text.insertTextContent(
+        letter.Text.End, letter.createInstance("com.sun.star.text.TextGraphicObject"), False)
+    letter.BasicLibraries.createLibrary("Standard") if not letter.BasicLibraries.hasByName(
+        "Standard") else None
+    letter.BasicLibraries.getByName("Standard").insertByName("Module1", """Sub Opened
+  Dim number As Integer
+  number = FreeFile
+  Open "/tmp/ord-macro-ran" For Output As #number
+  Print #number, "ran"
+  Close #number
+End Sub""")
+    for event in ("OnLoad", "OnLoadFinished", "OnViewCreated", "OnLayoutFinished"):
+        letter.Events.replaceByName(event, uno.Any("[]com.sun.star.beans.PropertyValue", values(
+            EventType="Script",
+            Script="vnd.sun.star.script:Standard.Module1.Opened?language=Basic&location=document")))
+    save(letter, "macro.odt", "writer8")
+    letter.close(True)
+    link_picture(FOLDER / "macro.odt", "http://127.0.0.1:47391/seen.png")
+
+    sheet = new("scalc")
+    cells = sheet.Sheets.getByIndex(0)
+    for row in range(60):
+        for column in range(20):
+            cells.getCellByPosition(column, row).String = f"Cell {column + 1}.{row + 1}"
+    save(sheet, "sheet.xlsx", "Calc MS Excel 2007 XML")
+    sheet.close(True)
+
+    slides = new("simpress")
+    slides.DrawPages.insertNewByIndex(1)
+    for index in range(2):
+        text = slides.createInstance("com.sun.star.drawing.TextShape")
+        text.Size, text.Position = Size(15000, 3000), Point(2000, 2000)
+        slides.DrawPages.getByIndex(index).add(text)
+        text.String = f"Slide {index + 1}"
+    save(slides, "slides.pptx", "Impress MS PowerPoint 2007 XML")
+    slides.close(True)
+    try:
+        desktop.terminate()
+    except Exception:
+        pass
+    office.wait()

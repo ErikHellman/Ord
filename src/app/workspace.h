@@ -166,6 +166,8 @@ public:
     void rememberPlaces();
 
     // Files that the user drops on the window
+    // The file of the shown document, in its own app
+    Q_INVOKABLE void openInOtherApp();
     Q_INVOKABLE void openUrls(const QList<QUrl>& urls);
     // The user drags a tab out of the strip. Ends when the user drops it.
     Q_INVOKABLE void dragTab(int index, QQuickItem* strip);

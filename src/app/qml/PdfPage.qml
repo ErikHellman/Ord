@@ -159,6 +159,25 @@ FocusScope {
             Accessible.role: Accessible.AlertMessage
             Accessible.name: text
         }
+        PushButton {
+            anchors.horizontalCenter: parent.horizontalCenter
+            visible: page.file.office
+            text: qsTr("Open in Another App")
+            onClicked: page.pane.workspace.openInOtherApp()
+        }
+    }
+    Text { // LibreOffice takes a moment
+        anchors.centerIn: parent
+        text: qsTr("Reading the document…")
+        color: Theme.fgMuted
+        font { family: Theme.font; pixelSize: 13 }
+        visible: page.file.busy && !page.file.ready && !page.file.locked
+        opacity: 0
+        SequentialAnimation on opacity {
+            running: true
+            PauseAnimation { duration: 400 }
+            NumberAnimation { to: 1; duration: Theme.quick }
+        }
     }
     PageBar {
         id: bar

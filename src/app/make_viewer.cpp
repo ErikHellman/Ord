@@ -5,6 +5,7 @@
 #include "archive_viewer.h"
 #include "certificate_viewer.h"
 #include "font_viewer.h"
+#include "office_viewer.h"
 #include "pdf_viewer.h"
 #include "picture_viewer.h"
 #include "program_viewer.h"
@@ -12,6 +13,7 @@
 #include "core/archive.h"
 #include "core/file_kind.h"
 #include "core/font.h"
+#include "core/office.h"
 #include "core/program/program.h"
 
 namespace ord {
@@ -22,6 +24,9 @@ Viewer* make_viewer(const std::filesystem::path& file, std::string_view first, Q
     }
     if (is_pdf(first)) {
         return new PdfViewer(file, parent);
+    }
+    if (const std::string_view app = office_app(file, first); !app.empty()) {
+        return new OfficeViewer(file, QString::fromUtf8(app), parent);
     }
     if (!archive_format(first).empty()) {
         return new ArchiveViewer(file, parent);
