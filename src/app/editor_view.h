@@ -150,6 +150,7 @@ Q_SIGNALS:
     void scrolled();
     // By the user, and not by the program
     void textInput();
+    void menuWanted(QPointF at);
     void scrolledByUser();
     void selectionChanged();
     void multiLineChanged();

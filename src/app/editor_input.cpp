@@ -509,6 +509,11 @@ void EditorView::keyPressEvent(QKeyEvent* event) {
         addCaret(event->key() == Qt::Key_Down);
         return;
     }
+    if (event->key() == Qt::Key_Menu ||
+        (event->key() == Qt::Key_F10 && event->modifiers() == Qt::ShiftModifier)) {
+        Q_EMIT menuWanted(caretPoint());
+        return;
+    }
     if (handleShortcut(event) || handleMotion(event)) {
         return;
     }
@@ -689,6 +694,17 @@ void EditorView::mousePressEvent(QMouseEvent* event) {
             setCaret(place.offset);
             paste(content);
         }
+        return;
+    }
+
+    if (event->button() == Qt::RightButton) {
+        const bool selected = std::ranges::any_of(carets_, [&](const Caret& caret) {
+            return !caret.empty() && caret.begin() <= place.offset && place.offset <= caret.end();
+        });
+        if (!selected) {
+            setCaret(place.offset);
+        }
+        Q_EMIT menuWanted(event->position());
         return;
     }
 

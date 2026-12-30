@@ -32,6 +32,9 @@ std::filesystem::path to_path(const QString& path) {
     return {QFile::encodeName(path).toStdString()};
 }
 
+constexpr std::array edit_menu{CommandId::Cut,       CommandId::Copy,          CommandId::Paste,
+                               CommandId::SelectAll, CommandId::ToggleComment, CommandId::Find,
+                               CommandId::GoToLine};
 constexpr std::array indentation_choices{Indentation{.width = 2},
                                          Indentation{.width = 3},
                                          Indentation{.width = 4},
@@ -730,6 +733,16 @@ QVariantList Workspace::choices(const QString& menu) const {
                                  : documentAt(i)->name() + u" · "_s + folder,
                 i == current_);
         }
+    } else if (menu == "edit"_L1) {
+        for (const CommandId id : edit_menu) {
+            const auto command = std::ranges::find(commands(), id, &Command::id);
+            const QString keys =
+                command->keys.empty() ? QString() : key_caps(command->keys.front()).join(u'+');
+            all.push_back(
+                QVariantMap{{u"label"_s, QCoreApplication::translate("Command", command->title)},
+                            {u"checked"_s, false},
+                            {u"keys"_s, keys}});
+        }
     } else if (menu == "indentation"_L1) {
         for (const Indentation indentation : indentation_choices) {
             add(Document::nameOf(indentation), indentation == document->indentation());
@@ -759,6 +772,8 @@ void Workspace::choose(const QString& menu, int index) {
     TextFormat format = document->format();
     if (menu == "tabs"_L1) {
         select(index);
+    } else if (menu == "edit"_L1 && chosen < edit_menu.size()) {
+        run(edit_menu.at(chosen));
     } else if (menu == "indentation"_L1 && chosen < indentation_choices.size()) {
         document->setIndentation(indentation_choices.at(chosen));
     } else if (menu == "encoding"_L1 && chosen < encoding_choices.size()) {
@@ -1101,6 +1116,9 @@ void Workspace::run(CommandId command) {
         break;
     case CommandId::ZoomReset:
         settings.setZoom(1);
+        break;
+    case CommandId::FullScreen:
+        Q_EMIT fullScreenWanted();
         break;
     }
 }

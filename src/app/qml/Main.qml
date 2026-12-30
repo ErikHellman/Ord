@@ -23,6 +23,18 @@ Window {
     // The first frame has only what is necessary. Parts that are not in it have a loader with a
     // file name, so that not even their code is loaded.
     property bool shown: false
+    property int before: Window.Windowed // full screen
+    Connections {
+        target: root.workspace
+        function onFullScreenWanted(): void {
+            if (root.visibility === Window.FullScreen) {
+                root.visibility = root.before;
+            } else {
+                root.before = root.visibility;
+                root.showFullScreen();
+            }
+        }
+    }
     Connections {
         enabled: !root.shown
         function onFrameSwapped(): void { root.shown = true }
@@ -177,6 +189,14 @@ Window {
                                 arrival.restart();
                         }
                     }
+                    onMenuWanted: at => {
+                        clicked.x = at.x;
+                        clicked.y = at.y;
+                        menu.kind = "edit";
+                        menu.opener = clicked;
+                        menu.active = true;
+                    }
+                    Item { id: clicked; height: 20 }
                     Keys.priority: Keys.AfterItem // Escape first goes back to one caret
                     Keys.onEscapePressed: {
                         if (root.workspace.search)
@@ -298,8 +318,9 @@ Window {
                 })
                 onLoaded: {
                     item.chosen.connect(index => {
-                        root.workspace.choose(menu.kind, index);
-                        item.closed();
+                        const kind = menu.kind;
+                        item.closed(); // the choice may give the keyboard to something else
+                        root.workspace.choose(kind, index);
                     });
                     item.closed.connect(() => {
                         menu.active = false;

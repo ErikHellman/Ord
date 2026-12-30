@@ -17,7 +17,7 @@ Item {
     z: 50
     focus: true
     Component.onCompleted: {
-        marked = Math.max(0, choices.findIndex(choice => choice.checked));
+        marked = choices.findIndex(choice => choice.checked);
         forceActiveFocus();
     }
     Keys.onPressed: event => {
@@ -25,9 +25,11 @@ Item {
         if (event.key === Qt.Key_Down)
             marked = (marked + 1) % count;
         else if (event.key === Qt.Key_Up)
-            marked = (marked + count - 1) % count;
-        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space)
-            chosen(marked);
+            marked = marked > 0 ? marked - 1 : count - 1;
+        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+            if (marked >= 0)
+                chosen(marked);
+        }
         else if (event.key === Qt.Key_Escape || event.key === Qt.Key_Tab)
             closed();
         event.accepted = true;
@@ -62,7 +64,7 @@ Item {
             contentHeight: column.height
             clip: contentHeight > height
             boundsBehavior: Flickable.StopAtBounds
-            readonly property real wanted: menu.marked * 28
+            readonly property real wanted: Math.max(0, menu.marked) * 28
             onWantedChanged: contentY = Math.max(wanted + 28 - height, Math.min(contentY, wanted))
         Column {
             id: column
@@ -84,13 +86,21 @@ Item {
                         id: label
                         x: 28
                         anchors.verticalCenter: parent.verticalCenter
-                        width: parent.width - 36
+                        width: parent.width - 36 - (keys.text ? keys.implicitWidth + 24 : 0)
                         elide: Text.ElideMiddle
                         text: row.modelData.label
                         color: menu.marked === row.index ? Theme.accentInk : Theme.fg
                         font { family: Theme.font; pixelSize: 13; weight: Font.DemiBold }
                         textFormat: Text.PlainText
-                        Component.onCompleted: widths.widest = Math.max(widths.widest, implicitWidth + 42)
+                        Component.onCompleted: widths.widest = Math.max(widths.widest, implicitWidth + 42 + (keys.text ? keys.implicitWidth + 24 : 0))
+                    }
+                    Text {
+                        id: keys
+                        anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                        text: row.modelData.keys ?? ""
+                        color: Theme.fgMuted
+                        font { family: Theme.font; pixelSize: 12; weight: Font.DemiBold }
+                        textFormat: Text.PlainText
                     }
                     Icon {
                         x: 8

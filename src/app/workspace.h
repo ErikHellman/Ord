@@ -127,6 +127,7 @@ public:
     // The view that gets the commands for text.
     void setEditor(EditorView* editor);
 
+    // "edit" is the menu of the text.
     // The menus of the status bar: "indentation", "encoding" and "line-ending". Each choice is
     // a map with label and checked.
     Q_INVOKABLE QVariantList choices(const QString& menu) const;
@@ -151,6 +152,7 @@ Q_SIGNALS:
     void emptied(); // the last tab went to another window
     void arrived(); // a file is loaded in a new tab, and shows
     void quitWanted();
+    void fullScreenWanted();
 
 private:
     using Answered = std::function<void(int button, const QString& input)>;

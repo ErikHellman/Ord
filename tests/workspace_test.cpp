@@ -314,6 +314,18 @@ TEST_F(Tabs, FindsTabsFilesAndCommands) {
     EXPECT_TRUE(wait([&] { return workspace->count() == 3; }));
 }
 
+TEST_F(Tabs, TheMenuOfTheTextRunsCommands) {
+    workspace->newTab();
+    const QVariantList choices = workspace->choices(QStringLiteral("edit"));
+    ASSERT_EQ(choices.size(), 7);
+    EXPECT_EQ(choices.at(5).toMap().value(QStringLiteral("keys")).toString(),
+              QStringLiteral("Ctrl+F"));
+    workspace->choose(QStringLiteral("edit"), 5);
+    ASSERT_NE(workspace->search(), nullptr);
+    EXPECT_TRUE(workspace->search()->isOpen());
+    workspace->choose(QStringLiteral("edit"), 7); // nothing
+}
+
 TEST_F(Tabs, ChangesTheFormatWithTheMenus) {
     Document* document = workspace->newTab();
     const QVariantList encodings = workspace->choices(QStringLiteral("encoding"));

@@ -6,8 +6,8 @@ What Ord can do, next to the [feature list of Kiri](https://github.com/ErikHellm
 | Section of Kiri | State | What is there, what is missing |
 | --- | --- | --- |
 | Launch | partly | Start hint with recent files, unsaved text after a crash. Missing: Reopen at launch and "Open a folder" (phase 2). |
-| Files, encodings and saving | partly | All encodings and line endings, safe save, recovery copies, files that change on the disk, places in 500 files, drops of files and text. Missing: quitting without a question (phase 2). |
-| Tabs and windows | partly | Tabs, own windows, moving and merging, list of all tabs, full screen. Missing: the menu of a tab (phase 2). Dragging with a real compositor is not tested. |
+| Files, encodings and saving | partly | All encodings and line endings, safe save, recovery copies, files that change on the disk, places in 500 files, drops of files and text, a menu on the right button. Missing: quitting without a question (phase 2). |
+| Tabs and windows | partly | Tabs, own windows, moving and merging, list of all tabs, full screen (F11). Missing: the menu of a tab (phase 2). Dragging with a real compositor is not tested. |
 | Side by side | phase 2 | |
 | Folder sidebar | phase 2 | |
 | Files on a host (SSH) | phase 4 | |

@@ -33,6 +33,7 @@ enum class CommandId : std::uint8_t {
     ZoomIn,
     ZoomOut,
     ZoomReset,
+    FullScreen,
     Find,
     Replace,
     FindNext,

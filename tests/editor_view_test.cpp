@@ -41,6 +41,11 @@ protected:
             key(0, Qt::NoModifier, QString(character));
         }
     }
+    void rightClick(QPointF at) {
+        QMouseEvent event(QEvent::MouseButtonPress, at, at, Qt::RightButton, Qt::RightButton,
+                          Qt::NoModifier);
+        QCoreApplication::sendEvent(view, &event);
+    }
     void mouse(QEvent::Type kind, QPointF at, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
         const Qt::MouseButtons held =
             kind == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton;
@@ -64,6 +69,24 @@ TEST_F(View, IgnoresInputBeforeTheDocumentIsLoaded) {
     mouse(QEvent::MouseButtonPress, {5, 5});
     EXPECT_EQ(text(), "");
     EXPECT_EQ(view->revision(), 0U);
+}
+
+TEST_F(View, TheRightButtonKeepsASelectionUnderIt) {
+    view->setText(Text("one two three"));
+    QList<QPointF> wanted;
+    QObject::connect(view, &EditorView::menuWanted, view,
+                     [&](QPointF at) { wanted.push_back(at); });
+    key(Qt::Key_Right, Qt::ShiftModifier | Qt::ControlModifier);
+    const auto selected = selection();
+    ASSERT_NE(selected.first, selected.second);
+    rightClick(QPointF(view->width() - 5, row(0)));
+    EXPECT_EQ(selection(), std::pair(std::size_t{13}, std::size_t{13}));
+
+    key(Qt::Key_A, Qt::ControlModifier);
+    rightClick(QPointF(view->width() - 5, row(0)));
+    EXPECT_EQ(selection(), std::pair(std::size_t{0}, std::size_t{13}));
+    key(Qt::Key_Menu);
+    EXPECT_EQ(wanted.size(), 3);
 }
 
 TEST_F(View, TypesAndDeletes) {

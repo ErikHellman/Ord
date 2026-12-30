@@ -156,6 +156,8 @@ constexpr std::array table{
             keys<ctrl + Qt::Key_Minus>},
     Command{CommandId::ZoomReset, "zoom-reset", QT_TRANSLATE_NOOP("Command", "Actual Size"), view,
             keys<ctrl + Qt::Key_0>},
+    Command{CommandId::FullScreen, "full-screen", QT_TRANSLATE_NOOP("Command", "Full Screen"), view,
+            keys<static_cast<int>(Qt::Key_F11)>},
     Command{CommandId::Quit, "quit", QT_TRANSLATE_NOOP("Command", "Quit"), app,
             keys<ctrl + Qt::Key_Q>},
 };

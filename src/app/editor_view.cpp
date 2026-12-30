@@ -42,7 +42,7 @@ EditorView::EditorView(QQuickItem* parent)
     setFlag(ItemAcceptsInputMethod);
     setFlag(ItemClipsChildrenToShape);
     setClip(true);
-    setAcceptedMouseButtons(Qt::LeftButton | Qt::MiddleButton);
+    setAcceptedMouseButtons(Qt::LeftButton | Qt::MiddleButton | Qt::RightButton);
     setCursor(Qt::IBeamCursor);
     font_.setFamily(QStringLiteral("monospace"));
     font_.setPixelSize(15);
