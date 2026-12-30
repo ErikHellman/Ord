@@ -77,6 +77,79 @@ std::string_view picture_format(std::string_view first) {
     return container_format(first);
 }
 
+std::string_view media_format(std::string_view first) {
+    const auto byte = [&](std::size_t at) {
+        return at < first.size() ? static_cast<std::uint8_t>(first[at]) : std::uint8_t{0};
+    };
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 17> signatures{{
+        {"\x1A\x45\xDF\xA3"sv, "Matroska"},
+        {"OggS\0"sv, "Ogg"},
+        {"ID3\2"sv, "MP3"},
+        {"ID3\3"sv, "MP3"},
+        {"ID3\4"sv, "MP3"},
+        {"fLaC\0"sv, "FLAC"},
+        {"caff\0"sv, "CAF"},
+        {"\x0B\x77"sv, "AC-3"},
+        {".snd\0"sv, "AU"},
+        {"\0\0\1\xBA"sv, "MPEG"},
+        {"\0\0\1\xB3"sv, "MPEG"},
+        {"\x30\x26\xB2\x75\x8E\x66\xCF\x11"sv, "Windows Media"},
+        {"FLV\1"sv, "Flash Video"},
+        {"#!AMR"sv, "AMR"},
+        {"wvpk"sv, "WavPack"},
+        {"MAC \0"sv, "Monkey's Audio"},
+        {".RMF\0"sv, "RealMedia"},
+    }};
+    for (const auto& [signature, format] : signatures) {
+        if (first.starts_with(signature)) {
+            return format == "Matroska" && first.substr(0, 64).contains("webm") ? "WebM" : format;
+        }
+    }
+    const std::string_view kind = first.substr(0, 12);
+    if (kind.size() == 12) {
+        const std::string_view inner = kind.substr(8);
+        if (kind.starts_with("RIFF") || kind.starts_with("RF64")) {
+            return inner == "WAVE" ? "WAV" : inner == "AVI " ? "AVI" : ""sv;
+        }
+        if (kind.starts_with("FORM") && (inner == "AIFF" || inner == "AIFC")) {
+            return "AIFF";
+        }
+        const std::string_view box = kind.substr(4, 4);
+        if (box == "ftyp") {
+            return inner == "qt  "                      ? "QuickTime"
+                   : inner == "M4A " || inner == "M4B " ? "AAC"
+                                                        : "MPEG-4"sv;
+        }
+        if (byte(0) == 0 && (box == "moov" || box == "mdat" || box == "wide" || box == "skip" ||
+                             box == "free" || box == "pnot")) {
+            return "QuickTime";
+        }
+    }
+    // A stream has packets of 188 bytes, or 192 with a time.
+    for (const std::size_t extra : {0U, 4U}) {
+        const std::size_t packet = 188 + extra;
+        if (first.size() > extra + (3 * packet) && byte(extra) == 0x47 &&
+            byte(extra + packet) == 0x47 && byte(extra + (2 * packet)) == 0x47 &&
+            byte(extra + (3 * packet)) == 0x47) {
+            return "MPEG-TS";
+        }
+    }
+    if (byte(0) == 0xFF && first.size() > 4) {
+        if ((byte(1) & 0xF6U) == 0xF0) {
+            return "AAC"; // ADTS
+        }
+        const bool right = byte(1) != 0xFE && // the mark of UTF-16
+                           (byte(1) & 0xE0U) == 0xE0 && (byte(1) & 0x18U) != 0x08 && // version
+                           (byte(1) & 0x06U) != 0 &&                                 // layer
+                           (byte(2) & 0xF0U) != 0xF0 && (byte(2) & 0xF0U) != 0 &&    // rate
+                           (byte(2) & 0x0CU) != 0x0C;
+        if (right) {
+            return "MP3";
+        }
+    }
+    return {};
+}
+
 bool is_pdf(std::string_view first) {
     return first.starts_with("%PDF-");
 }

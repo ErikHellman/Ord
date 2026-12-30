@@ -40,3 +40,21 @@ TEST(FileKind, APdfIsNoText) {
     EXPECT_TRUE(is_pdf("%PDF-1.7\n1 0 obj"));
     EXPECT_FALSE(is_pdf("% PDF-1.7"));
 }
+
+TEST(FileKind, KnowsVideosAndSounds) {
+    using namespace std::string_view_literals;
+    EXPECT_EQ(media_format("\0\0\0\x20"
+                           "ftypisom...."sv),
+              "MPEG-4");
+    EXPECT_EQ(media_format("\0\0\0\x14"
+                           "ftypqt  ...."sv),
+              "QuickTime");
+    EXPECT_EQ(media_format("RIFF1234WAVEfmt "), "WAV");
+    EXPECT_EQ(media_format("\xFF\xFB\x90\x64\0"sv), "MP3");
+    EXPECT_EQ(media_format("\xFF\xF1\x50\x80\0"sv), "AAC");
+    EXPECT_EQ(media_format("RIFF1234WEBPVP8 "), "");
+    EXPECT_EQ(media_format("\xFF\xFE"
+                           "a\0b\0"sv),
+              ""); // a text in UTF-16
+    EXPECT_EQ(media_format(""), "");
+}

@@ -29,7 +29,7 @@ add_library(ord_core STATIC
     hex_file.cpp hex_file.h file_kind.cpp file_kind.h animated_png.cpp animated_png.h
     indentation.cpp indentation.h
     large_text.cpp large_text.h
-    office.cpp office.h pdf.cpp pdf.h piped_input.cpp piped_input.h
+    midi.cpp midi.h office.cpp office.h pdf.cpp pdf.h piped_input.cpp piped_input.h
     program/elf.cpp program/mach.cpp program/pe.cpp program/program.cpp program/program.h
     program/reader.h
     language.cpp language.h

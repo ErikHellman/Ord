@@ -5,6 +5,8 @@
 #include "archive_viewer.h"
 #include "certificate_viewer.h"
 #include "font_viewer.h"
+#include "media_viewer.h"
+#include "midi_viewer.h"
 #include "office_viewer.h"
 #include "pdf_viewer.h"
 #include "picture_viewer.h"
@@ -30,6 +32,12 @@ Viewer* make_viewer(const std::filesystem::path& file, std::string_view first, Q
     }
     if (!archive_format(first).empty()) {
         return new ArchiveViewer(file, parent);
+    }
+    if (first.starts_with("MThd")) {
+        return new MidiViewer(file, parent);
+    }
+    if (const std::string_view format = media_format(first); !format.empty()) {
+        return new MediaViewer(file, QString::fromUtf8(format), parent);
     }
     if (is_program(first)) {
         return new ProgramViewer(file, parent);
