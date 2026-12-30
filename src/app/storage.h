@@ -6,6 +6,7 @@
 #include "core/recovery.h"
 #include "core/session.h"
 #include "file_watch.h"
+#include "remotes.h"
 #include "worker.h"
 
 namespace ord {
@@ -23,6 +24,21 @@ public:
     void run(std::function<void()> task) { worker_.run(std::move(task)); }
     const RecoveryStore& recovery() const { return recovery_; }
     FileWatch& watch() { return watch_; }
+    // The files of other computers
+    Remotes& remotes() {
+        if (remotes_ == nullptr) {
+            remotes_ = std::make_unique<Remotes>();
+            for (const auto& each : std::exchange(remotes_wanted_, {})) {
+                each(*remotes_);
+            }
+        }
+        return *remotes_;
+    }
+    bool hasRemotes() const { return remotes_ != nullptr; }
+    // Runs when the first host is needed, which is mostly never.
+    void whenRemote(std::function<void(Remotes&)> then) {
+        remotes_wanted_.push_back(std::move(then));
+    }
 
     std::optional<Place> placeIn(const std::filesystem::path& file) { return places_.find(file); }
     void rememberPlace(const std::filesystem::path& file, Place place) {
@@ -60,6 +76,8 @@ private:
     std::filesystem::path session_file_;
     std::optional<Session> session_; // that the file has
     FileWatch watch_;
+    std::vector<std::function<void(Remotes&)>> remotes_wanted_;
+    std::unique_ptr<Remotes> remotes_;
     Worker worker_; // the last member, because its tasks use the others
 };
 

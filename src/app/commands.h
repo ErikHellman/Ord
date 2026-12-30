@@ -20,6 +20,8 @@ enum class CommandId : std::uint8_t {
     NewWindow,
     Open,
     OpenFolder,
+    OpenRemote,
+    FollowFile,
     Save,
     SaveAs,
     Revert,

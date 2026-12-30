@@ -27,6 +27,15 @@ Application::Application(DesktopSettings& desktop)
     : desktop_(desktop), settings_(Settings::userFile()), theme_(desktop.isDark()) {
     connect(&desktop_, &DesktopSettings::changed, this, &Application::updateTheme);
     connect(&settings_, &Settings::changed, this, &Application::updateTheme);
+    storage_.whenRemote([this](Remotes& remotes) {
+        connect(&remotes, &Remotes::asked, this, [this](const auto& question) {
+            Workspace* front = workspaceOf(front_);
+            if (front == nullptr && !windows_.empty()) {
+                front = windows_.back().workspace.get();
+            }
+            front != nullptr ? front->askRemote(question) : question->answer(std::nullopt);
+        });
+    });
 }
 
 Application::~Application() = default;
@@ -75,7 +84,11 @@ void Application::updateTheme() {
 
 QQuickWindow* Application::openWindow(std::unique_ptr<Document> first,
                                       const std::filesystem::path& folder) {
-    return openWindow(Session::Window{.folder = folder}, std::move(first));
+    QQuickWindow* window = openWindow(Session::Window{.folder = folder}, std::move(first));
+    if (window != nullptr && is_remote(folder)) { // The user asked for it.
+        windows_.back().workspace->folder()->connectNow();
+    }
+    return window;
 }
 
 QQuickWindow* Application::openWindow(const Session::Window& wanted,
@@ -93,7 +106,7 @@ QQuickWindow* Application::openWindow(const Session::Window& wanted,
         windows_.pop_back();
     }
     if (!wanted.folder.empty()) {
-        workspace->setFolder(wanted.folder);
+        workspace->setFolder(wanted.folder, false);
     }
 
     std::unique_ptr<QObject> root(component_->createWithInitialProperties(
@@ -163,7 +176,9 @@ QQuickWindow* Application::newWindow(std::unique_ptr<Document> first,
 // The window that has this folder comes to the front. An unused window without a folder takes it.
 void Application::openFolder(const std::filesystem::path& folder, Workspace* from) {
     std::error_code error;
-    std::filesystem::path root = std::filesystem::absolute(folder, error).lexically_normal();
+    const auto place = remote_place(folder);
+    std::filesystem::path root =
+        place ? place->file() : std::filesystem::absolute(folder, error).lexically_normal();
     if (!root.has_filename() && root != root.root_path()) {
         root = root.parent_path(); // "/a/b/"
     }
@@ -239,7 +254,7 @@ void Application::open(const OpenRequest& request,
     // The first folder gets the files, in a window of its own.
     std::error_code error;
     const auto folder = std::ranges::find_if(request.targets, [&](const Target& target) {
-        return std::filesystem::is_directory(target.file, error);
+        return !is_remote(target.file) && std::filesystem::is_directory(target.file, error);
     });
     if (folder != request.targets.end()) {
         openFolder(folder->file, window != nullptr ? workspaceOf(window) : nullptr);

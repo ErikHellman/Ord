@@ -4,6 +4,7 @@
 #include "document.h"
 
 #include "core/format/format.h"
+#include "core/remote_path.h"
 
 #include <QCoreApplication>
 #include <QPointer>
@@ -65,6 +66,9 @@ void Document::formatText(const Selections& selections, Selection selection,
     job->text = text();
     job->language = language_;
     job->file = file_.empty() && !folder.empty() ? folder / "untitled" : file_;
+    if (is_remote(job->file)) { // Its rules are not here.
+        job->file = "/" / job->file.filename();
+    }
     job->chosen = chosen_indentation_;
     job->detected = detected_indentation_;
     job->selections = selections;

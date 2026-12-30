@@ -207,6 +207,7 @@ public:
         std::uint64_t size = 0;    // of the file on the host
         std::uint64_t missing = 0; // of it, here
         bool cut = false;          // The start is not here.
+        std::uint64_t begin = 0;   // The first byte of the copy has this place in the file.
     };
     // Copies what is new, for at most this time.
     RemoteResult<State> step(RemoteHost& host, std::chrono::milliseconds time);
@@ -228,6 +229,7 @@ private:
     bool started_ = false;
     bool in_first_line_ = false; // of which the start is not here
     bool cut_ = false;
+    std::uint64_t begin_ = 0;
     int write_error_ = 0;
 };
 

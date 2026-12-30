@@ -41,11 +41,13 @@ Session Application::startSession(const OpenRequest& request) {
         // A file that is gone comes back only with its unsaved text.
         for (std::size_t i = window.tabs.size(); i-- > 0;) {
             const Session::Tab& tab = window.tabs[i];
-            if (tab.copy.empty() && !std::filesystem::exists(tab.file, error)) {
+            if (tab.copy.empty() && !is_remote(tab.file) &&
+                !std::filesystem::exists(tab.file, error)) {
                 window.remove(i);
             }
         }
-        if (!window.folder.empty() && !std::filesystem::is_directory(window.folder, error)) {
+        if (!window.folder.empty() && !is_remote(window.folder) &&
+            !std::filesystem::is_directory(window.folder, error)) {
             window.folder.clear();
         }
     }
@@ -57,7 +59,7 @@ Session Application::startSession(const OpenRequest& request) {
     }
 
     const auto folder = std::ranges::find_if(request.targets, [&](const Target& target) {
-        return std::filesystem::is_directory(target.file, error);
+        return !is_remote(target.file) && std::filesystem::is_directory(target.file, error);
     });
     if (folder != request.targets.end()) {
         const auto same =

@@ -26,6 +26,10 @@ private:
 };
 
 bool is_remote(const std::filesystem::path& file);
+// An absolute path on this computer, or a place on a host
+inline bool is_anywhere(const std::filesystem::path& file) {
+    return file.is_absolute() || is_remote(file);
+}
 std::optional<RemotePlace> remote_place(const std::filesystem::path& file);
 
 // "host:/path", "user@host:~/path" or "host:". Nothing for the name of a file.

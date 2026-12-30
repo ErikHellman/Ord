@@ -3,6 +3,7 @@
 #include "page_pictures.h"
 
 #include "core/file_kind.h"
+#include "core/remote_path.h"
 #include "drawing_preview.h"
 
 #include <QBuffer>
@@ -108,7 +109,8 @@ QUrl PagePictures::resolve(const QString& source, const std::filesystem::path& f
         return {u"https:"_s + source};
     }
     // A letter with a colon is no scheme here.
-    if (!scheme.isEmpty() || source.isEmpty() || source.startsWith(u'#') || folder.empty()) {
+    if (!scheme.isEmpty() || source.isEmpty() || source.startsWith(u'#') || folder.empty() ||
+        is_remote(folder)) {
         return {};
     }
     QString path = source;

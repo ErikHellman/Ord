@@ -1140,6 +1140,7 @@ SftpResult<void> RemoteTail::pull(Sftp& sftp, std::chrono::steady_clock::time_po
         if (in_first_line_) {
             const std::size_t line = bytes.find('\n');
             bytes.remove_prefix(line == std::string_view::npos ? bytes.size() : line + 1);
+            begin_ = offset_ - bytes.size();
             in_first_line_ = line == std::string_view::npos;
         }
         while (!bytes.empty()) {
@@ -1206,7 +1207,10 @@ RemoteResult<RemoteTail::State> RemoteTail::step(RemoteHost& host, std::chrono::
                     }
                 }
             }
-            state = {.size = size_, .missing = size_ - std::min(size_, offset_), .cut = cut_};
+            state = {.size = size_,
+                     .missing = size_ - std::min(size_, offset_),
+                     .cut = cut_,
+                     .begin = begin_};
             return {};
         });
     if (!done) {

@@ -6,11 +6,15 @@
 #include "viewer.h"
 #include "worker.h"
 
+#include "remote_log.h"
+
+#include <QPointer>
 #include <QTimer>
 
 namespace ord {
 
 class LargeFile;
+class RemoteLog;
 
 // Find in a large file. It has the names of Search, so that the same bar shows it.
 class LargeFind : public QObject {
@@ -107,6 +111,8 @@ class LargeFile : public Viewer {
     // Output of a program
     Q_PROPERTY(bool stream READ isStream CONSTANT FINAL)
     Q_PROPERTY(bool live READ isLive NOTIFY changed FINAL)
+    // Where the text comes from, if that is another computer
+    Q_PROPERTY(ord::RemoteLog* log READ log NOTIFY changed FINAL)
 
 public:
     // The file of a stream goes away with this object.
@@ -125,6 +131,10 @@ public:
     bool canEdit() const;
     bool isStream() const { return stream_; }
     bool isLive() const { return live_; }
+    RemoteLog* log() const;
+    void setLog(RemoteLog* log);
+    // Stays at the end while the file grows.
+    void showEnd();
     // Goes to this line, which can need the count of the lines.
     void showLineWhenCounted(std::uint64_t line);
     // Looks at the disk now.
@@ -162,6 +172,7 @@ private:
     std::shared_ptr<LargeText> text_;
     bool stream_;
     bool live_ = false; // the program still runs
+    QPointer<RemoteLog> log_;
     int lock_ = -1;
     bool counting_ = false;
     bool looking_ = false;

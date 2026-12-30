@@ -11,6 +11,7 @@
 #include <QTimer>
 #include <QtQmlIntegration/qqmlintegration.h>
 
+#include <functional>
 #include <map>
 #include <memory>
 #include <set>
@@ -18,6 +19,9 @@
 #include <vector>
 
 namespace ord {
+
+class Remotes;
+struct RemoteError;
 
 // The files of a window, as the rows of a tree. Reads a folder when it opens, and follows what
 // other programs change. Paths are relative to the root, with '/'.
@@ -30,6 +34,11 @@ class FolderModel : public QAbstractListModel {
     Q_PROPERTY(int count READ count NOTIFY countChanged FINAL)
     // Why the root has no rows, or empty
     Q_PROPERTY(QString problem READ problem NOTIFY problemChanged FINAL)
+    // For a folder on another computer: its host, and if somebody must ask for a connection
+    Q_PROPERTY(QString host READ host CONSTANT FINAL)
+    Q_PROPERTY(QString shownPath READ shownPath CONSTANT FINAL)
+    Q_PROPERTY(bool waits READ waits NOTIFY problemChanged FINAL)
+    Q_PROPERTY(bool connecting READ connecting NOTIFY problemChanged FINAL)
     // The search for names
     Q_PROPERTY(QString query READ query NOTIFY matchesChanged FINAL)
     Q_PROPERTY(int matches READ matches NOTIFY matchesChanged FINAL)
@@ -62,6 +71,8 @@ public:
     };
 
     explicit FolderModel(std::filesystem::path root, QObject* parent = nullptr);
+    // On a host. Without `connect`, nothing happens before connectNow().
+    FolderModel(std::filesystem::path root, Remotes& remotes, bool connect);
     ~FolderModel() override;
 
     int rowCount(const QModelIndex& parent = {}) const override;
@@ -93,6 +104,15 @@ public:
     void setMarks(const std::map<std::string, Mark>& marks);
     // Reads the open folders again.
     void refresh();
+    // The same, if that needs no new connection.
+    void refreshIfConnected();
+    bool isRemote() const { return remotes_ != nullptr; }
+    QString host() const;
+    QString shownPath() const;
+    bool waits() const { return waits_; }
+    bool connecting() const { return connecting_; }
+    Q_INVOKABLE void connectNow();
+    Q_INVOKABLE void cancelConnection();
 
     // All files, for the search of the window. Empty until it is read. Asks for a new one if the
     // folder changed since then.
@@ -116,6 +136,7 @@ Q_SIGNALS:
     void revealed(int row);
     void openFoldersChanged();
     void changedOnDisk();
+    void told(const QString& title, const QString& text); // Why a folder does not open
 
 private:
     struct Node {
@@ -128,6 +149,10 @@ private:
         std::vector<std::shared_ptr<Node>> children;
     };
     void read(const std::string& path);
+    void readRemote(const std::string& path);
+    void remoteFailed(const std::string& path, const RemoteError& error);
+    void setProblem(const QString& problem);
+    void indexRead(const std::shared_ptr<const FolderIndex>& index);
     void show(const std::string& path,
               const std::expected<std::vector<FolderEntry>, std::error_code>& entries);
     void watch();
@@ -144,6 +169,11 @@ private:
     std::shared_ptr<Node> tree_;
     std::vector<std::shared_ptr<Node>> rows_;
     QString problem_;
+    Remotes* remotes_ = nullptr;
+    bool waits_ = false;
+    bool connecting_ = false;
+    bool tells_ = false;         // The user asked, so an error of the root shows also with rows.
+    std::string opened_;         // by the user, who wants to know why it stays closed
     std::set<std::string> open_; // also those that have no row now
     std::map<std::string, TabState> tabs_;
     std::map<std::string, Mark> marks_; // also of the folders

@@ -73,7 +73,7 @@ FocusScope {
         anchors { bottom: parent.bottom; bottomMargin: 8; horizontalCenter: parent.horizontalCenter }
         // In a narrow window the lines go first, then the size.
         readonly property real room: page.width - 32
-        readonly property real needed: place.width + readOnly.width + (edit.visible ? edit.width : 0) + 8
+        readonly property real needed: place.width + readOnly.width + (edit.visible ? edit.width : 0) + (action.visible ? action.width : 0) + 8
         width: row.width + 8
         height: 28
         radius: 14
@@ -104,13 +104,14 @@ FocusScope {
             }
             StatusItem {
                 id: readOnly
-                text: page.file.live ? qsTr("Live") : qsTr("Read-only")
+                text: page.file.log ? qsTr("Read-only · %1 · %2").arg(page.file.log.part).arg(page.file.log.state)
+                    : page.file.live ? qsTr("Live") : qsTr("Read-only")
                 name: qsTr("State")
                 pill: page.file.live
             }
             StatusItem {
                 id: size
-                visible: bar.room > bar.needed + width
+                visible: !page.file.log && bar.room > bar.needed + width
                 text: page.file.size
                 name: qsTr("Size")
             }
@@ -118,6 +119,14 @@ FocusScope {
                 visible: bar.room > bar.needed + size.width + width
                 text: page.file.lines
                 name: qsTr("Lines")
+            }
+            StatusItem {
+                id: action
+                visible: page.file.log !== null && page.file.log.action !== ""
+                text: page.file.log ? page.file.log.action : ""
+                name: text
+                pill: true
+                onClicked: page.file.log.act()
             }
             StatusItem {
                 id: edit

@@ -4,6 +4,7 @@
 #include "desktop_settings.h"
 #include "editor_view.h"
 #include "instance.h"
+#include "remotes.h"
 #include "startup_trace.h"
 #include "warm_up.h"
 #include "window_frame.h"
@@ -68,6 +69,8 @@ void find_modules() {
                 {.program = program / folder / "../ord-office",
                  .libreoffice = {},
                  .profile = std::filesystem::path(cache.toStdString()) / "ord" / "libreoffice"});
+            ord::Remotes::setTools(
+                {.ssh = {"ssh"}, .askpass = program / folder / "../ord-askpass", .runtime = {}});
             return;
         }
     }
@@ -220,12 +223,14 @@ int main(int argc, char** argv) {
     std::vector<ord::Target>& targets = options.request.targets;
     // The files come first, and a folder has a window of its own.
     const auto is_folder = [&error](const ord::Target& target) {
-        return std::filesystem::is_directory(target.file, error);
+        return !ord::is_remote(target.file) && std::filesystem::is_directory(target.file, error);
     };
     std::ranges::stable_partition(targets, std::not_fn(is_folder));
     // The window asks how a large one opens.
     const bool is_large = !targets.empty() && ord::is_large_file(targets.front().file);
-    const bool has_file = !targets.empty() && !is_folder(targets.front()) && !is_large;
+    const bool is_remote = !targets.empty() && ord::is_remote(targets.front().file);
+    const bool has_file =
+        !targets.empty() && !is_folder(targets.front()) && !is_large && !is_remote;
 
     // The file is read while Qt starts.
     std::future<ord::LoadedFile> file =
@@ -325,7 +330,8 @@ int main(int argc, char** argv) {
     ord::ScriptDriver::create(&ord_application);
 #endif
 
-    if (targets.size() > 1 || is_large || options.request.text || !options.request.stream.empty()) {
+    if (targets.size() > 1 || is_large || is_remote || options.request.text ||
+        !options.request.stream.empty()) {
         ord_application.openRest(window, options.request,
                                  options.request.wait ? process.caller : nullptr);
     }

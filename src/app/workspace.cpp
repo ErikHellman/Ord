@@ -12,6 +12,7 @@
 #include "editor_view.h"
 #include "file_chooser.h"
 #include "settings.h"
+#include "storage.h"
 #include "theme.h"
 
 #include <QCoreApplication>
@@ -77,7 +78,13 @@ Workspace::Workspace(Services services, QObject* parent)
     }
 }
 
-Workspace::~Workspace() = default;
+Workspace::~Workspace() {
+    for (const Question& question : questions_) {
+        if (question.remote != nullptr) { // a thread waits for it
+            question.remote->answer(std::nullopt);
+        }
+    }
+}
 
 // ---------------------------------------------------------------- model
 
@@ -139,10 +146,17 @@ QString Workspace::folderHint(int index) const {
     const bool same_name = std::ranges::count_if(tabs_, [&](const auto& tab) {
                                return tab->name() == document->name() && !tab->file().empty();
                            }) > 1;
-    if (document->file().empty() || !same_name) {
-        return {};
+    QStringList hints;
+    if (!document->file().empty() && same_name) {
+        hints.append(QString::fromStdString(document->file().parent_path().filename().string()));
     }
-    return QString::fromStdString(document->file().parent_path().filename().string());
+    if (document->isRemote()) {
+        hints.append(document->host());
+    }
+    if (document->sudo()) {
+        hints.append(u"sudo"_s);
+    }
+    return hints.join(u" · ");
 }
 
 void Workspace::namesChanged() {
@@ -201,6 +215,11 @@ void Workspace::prepare(Document* added) {
         updateFolderTabs();
     });
     connect(added, &Document::saved, this, [this, added] { keepTab(added); });
+    connect(added, &Document::remoteChanged, this, &Workspace::namesChanged);
+    // Later, because the document goes away
+    connect(
+        added, &Document::isRemoteFolder, this, [this, added] { openAsFolder(added); },
+        Qt::QueuedConnection);
     for (const auto change : {&Document::modifiedChanged, &Document::recoveryChanged,
                               &Document::languageChanged, &Document::viewerChanged}) {
         connect(added, change, this, &Workspace::sessionChanged);
@@ -296,7 +315,8 @@ int Workspace::find(const std::filesystem::path& file) const {
     const auto same = std::ranges::find_if(tabs_, [&](const auto& tab) {
         std::error_code ignored;
         return !tab->file().empty() &&
-               (tab->file() == file || std::filesystem::equivalent(tab->file(), file, ignored));
+               (tab->file() == file || (!is_remote(file) && !tab->isRemote() &&
+                                        std::filesystem::equivalent(tab->file(), file, ignored)));
     });
     return same != tabs_.end() ? static_cast<int>(same - tabs_.begin()) : -1;
 }
@@ -304,8 +324,10 @@ int Workspace::find(const std::filesystem::path& file) const {
 Document* Workspace::openFile(const std::filesystem::path& file) {
     std::error_code error;
     std::filesystem::path absolute = std::filesystem::absolute(file, error).lexically_normal();
-    if (error) {
-        absolute = file;
+    if (error || is_remote(file)) {
+        absolute = is_remote(file) && services_.storage.hasRemotes()
+                       ? services_.storage.remotes().resolve(file)
+                       : file;
     }
     if (const int open = find(absolute); open >= 0) {
         keepTab(documentAt(open));
@@ -369,7 +391,7 @@ void Workspace::open(const std::vector<Target>& targets,
     Document* first = nullptr;
     for (const Target& target : targets) {
         std::error_code error;
-        if (std::filesystem::is_directory(target.file, error)) {
+        if (!is_remote(target.file) && std::filesystem::is_directory(target.file, error)) {
             if (folder_ == nullptr || folder_->root() != target.file) {
                 Q_EMIT folderWanted(target.file);
             }
@@ -516,6 +538,9 @@ void Workspace::remove(int index) {
 void Workspace::checkDisk() const {
     for (const auto& tab : tabs_) {
         tab->checkDisk();
+    }
+    if (folder_ != nullptr) {
+        folder_->refreshIfConnected();
     }
 }
 
@@ -710,17 +735,18 @@ QVariantMap Workspace::question() const {
         return {};
     }
     const Question& question = questions_.front();
-    return {{u"title"_s, question.title},
-            {u"text"_s, question.text},
-            {u"buttons"_s, question.buttons},
-            {u"input"_s, question.input},
-            {u"value"_s, question.value}};
+    return {{u"title"_s, question.title},       {u"text"_s, question.text},
+            {u"buttons"_s, question.buttons},   {u"input"_s, question.input},
+            {u"value"_s, question.value},       {u"symbol"_s, question.symbol},
+            {u"box"_s, question.box},           {u"secret"_s, question.secret},
+            {u"remember"_s, question.remember}, {u"careful"_s, question.careful}};
 }
 
-void Workspace::answer(int button, const QString& input) {
-    if (questions_.empty()) {
+void Workspace::answer(int button, const QString& input, bool remember) {
+    if (questions_.empty() || button < 0) {
         return;
     }
+    remember_ = remember;
     const Answered then = std::move(questions_.front().then);
     questions_.pop_front();
     Q_EMIT questionChanged();
@@ -854,11 +880,14 @@ void Workspace::endRestore() {
 // ---------------------------------------------------------------- open and save
 
 QString Workspace::folderOf(const Document* document) const {
-    if (document != nullptr && !document->file().empty()) {
+    // The dialogs of the desktop only know this computer.
+    if (document != nullptr && !document->file().empty() && !document->isRemote()) {
         return QString::fromStdString(document->file().parent_path().string());
     }
     const QStringList recent = services_.settings.recentFiles();
-    return recent.isEmpty() ? QDir::homePath() : QFileInfo(recent.first()).path();
+    const auto here =
+        std::ranges::find_if(recent, [](const QString& path) { return !is_remote(to_path(path)); });
+    return here == recent.end() ? QDir::homePath() : QFileInfo(*here).path();
 }
 
 void Workspace::openWithDialog() {
@@ -989,6 +1018,29 @@ void Workspace::explain(Document* document, const SaveError& error, const Saved&
              }});
         return;
     }
+    case SaveError::Kind::Remote: {
+        const RemoteError& reason = *document->remoteError();
+        const QString text = Remotes::explain(reason, document->host());
+        if (reason.kind == RemoteError::Kind::Cancelled) {
+            then(false);
+        } else if (reason.kind == RemoteError::Kind::NoPermission && !document->sudo()) {
+            ask({.title = tr("Save “%1” with sudo?").arg(document->name()),
+                 .text =
+                     tr("You have no permission to change this file on %1.").arg(document->host()),
+                 .buttons = {tr("Save with sudo"), tr("Cancel")},
+                 .then = [this, then, document = QPointer(document)](int button, const QString&) {
+                     if (button == 0 && document != nullptr) {
+                         write(document, then, [document] { document->saveWithSudo(); });
+                     } else {
+                         then(false);
+                     }
+                 }});
+        } else {
+            tell(tr("“%1” could not be saved").arg(document->name()), text);
+            then(false);
+        }
+        return;
+    }
     case SaveError::Kind::System:
         break;
     }
@@ -1023,7 +1075,7 @@ void Workspace::showPreview(Document::PreviewMode mode) {
 
 void Workspace::followLink(const QString& target) {
     const Document* document = this->document();
-    if (document == nullptr) {
+    if (document == nullptr || followRemoteLink(*document, target)) {
         return;
     }
     const QUrl link(target);
@@ -1083,14 +1135,15 @@ void Workspace::followLink(const QString& target) {
 }
 
 void Workspace::openInOtherApp() {
-    if (const Document* document = this->document()) {
+    if (const Document* document = this->document(); document != nullptr && !document->isRemote()) {
         open_elsewhere(QUrl::fromLocalFile(QString::fromStdString(document->file().string())));
     }
 }
 
 void Workspace::toggleHex() {
     Document* document = this->document();
-    if (document == nullptr || !document->loaded() || document->file().empty()) {
+    if (document == nullptr || !document->loaded() || document->file().empty() ||
+        document->isRemote()) {
         return;
     }
     const auto toggle = [document = QPointer(document)] {
@@ -1255,8 +1308,15 @@ void Workspace::openPicker(Picker::Mode mode) {
         hint = tr("Find a keyboard shortcut");
         entries = shortcutEntries();
         break;
+    case Picker::Mode::Remote:
+        hint = tr("Select a host, or type host:/path");
+        entries = remoteEntries();
+        break;
     }
     picker_.reset(new Picker(mode, hint, std::move(entries)));
+    if (mode == Picker::Mode::Remote) {
+        prepareRemotePicker();
+    }
     Document* document = this->document();
     if (mode == Picker::Mode::Languages && document != nullptr) {
         picker_->restore = [document = QPointer(document), language = &document->language(),
@@ -1310,6 +1370,7 @@ bool Workspace::isOn(CommandId command) const {
             document()->previewMode() == Document::PreviewOnly) ||
            (command == CommandId::PreviewToSide && document() != nullptr &&
             document()->previewMode() == Document::Beside) ||
+           (command == CommandId::FollowFile && document() != nullptr && document()->follows()) ||
            (command == CommandId::HexView && document() != nullptr && document()->showsHex()) ||
            (command == CommandId::MultiLine && editor() != nullptr && editor()->multiLine());
 }
@@ -1340,6 +1401,9 @@ std::vector<Picker::Entry> Workspace::everything() {
     std::vector<Picker::Entry> entries;
     const QString home = QDir::homePath() + u'/';
     const auto folder = [&home](const QString& path) {
+        if (is_remote(to_path(path))) {
+            return shown_path(to_path(path).parent_path());
+        }
         const QString full = QFileInfo(path).path();
         return full.startsWith(home) ? u"~/"_s + full.sliced(home.size())
                                      : (full + u'/' == home ? u"~"_s : full);
@@ -1537,6 +1601,9 @@ void Workspace::run(CommandId command) {
     case CommandId::OpenFolder:
         openFolderWithDialog();
         break;
+    case CommandId::OpenRemote:
+        openPicker(Picker::Mode::Remote);
+        break;
     case CommandId::Save:
         if (document != nullptr && document->loaded()) {
             saveDocument(document, nothing);
@@ -1706,6 +1773,9 @@ void Workspace::run(CommandId command) {
     case CommandId::SyncScrolling:
         settings.setSyncScrolling(!settings.syncScrolling());
         break;
+    case CommandId::FollowFile:
+        toggleFollowing();
+        break;
     case CommandId::HexView:
         toggleHex();
         break;
@@ -1758,6 +1828,17 @@ QStringList Workspace::recentFiles() const {
     return services_.settings.recentFiles();
 }
 
+QString Workspace::nameOfRecent(const QString& path) {
+    const std::filesystem::path file = to_path(path.endsWith(u'/') ? path.chopped(1) : path);
+    const auto place = remote_place(file);
+    const QString name = QString::fromStdString(file.filename().string());
+    if (!place) {
+        return name;
+    }
+    const QString host = QString::fromStdString(place->host);
+    return place->path == "/" ? host + u":/"_s : name + u" · "_s + host;
+}
+
 void Workspace::openRecent(const QString& path) {
     if (path.endsWith(u'/')) {
         Q_EMIT folderWanted(to_path(path));
@@ -1789,8 +1870,9 @@ bool Workspace::handleKey(const QKeyEvent& event) {
     }
     if (command != nullptr && !command->by_focus) {
         const bool for_picker =
-            command->id == CommandId::Palette || command->id == CommandId::Shortcuts ||
-            command->id == CommandId::PickLanguage || command->id == CommandId::GoToLine;
+            command->id == CommandId::Palette || command->id == CommandId::OpenRemote ||
+            command->id == CommandId::Shortcuts || command->id == CommandId::PickLanguage ||
+            command->id == CommandId::GoToLine;
         if (picker_ != nullptr && !for_picker) {
             picker_->cancel();
         }

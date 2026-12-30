@@ -7,6 +7,7 @@
 #include <QtQmlIntegration/qqmlintegration.h>
 
 #include <functional>
+#include <optional>
 #include <vector>
 
 namespace ord {
@@ -17,7 +18,8 @@ class Picker : public QAbstractListModel {
     QML_ELEMENT
     QML_UNCREATABLE("Made by the window")
     Q_PROPERTY(QString text READ text WRITE setText NOTIFY textChanged FINAL)
-    Q_PROPERTY(QString hint READ hint CONSTANT FINAL)
+    Q_PROPERTY(QString symbol READ symbol CONSTANT FINAL)
+    Q_PROPERTY(QString hint READ hint NOTIFY hintChanged FINAL)
     // The row that Return runs, or -1.
     Q_PROPERTY(int current READ current WRITE setCurrent NOTIFY currentChanged FINAL)
     Q_PROPERTY(int count READ count NOTIFY countChanged FINAL)
@@ -37,7 +39,7 @@ public:
         CheckedRole,
         SectionRole
     };
-    enum class Mode : std::uint8_t { Everything, Languages, Shortcuts };
+    enum class Mode : std::uint8_t { Everything, Languages, Shortcuts, Remote };
 
     struct Entry {
         QString title;
@@ -51,6 +53,7 @@ public:
         std::function<void()> run;
         std::function<void()> run_aside; // on the other side of a split window
         std::function<void()> preview;   // while it is selected with the arrows
+        bool stays = false;              // The picker stays open, and shows other entries.
     };
 
     Picker(Mode mode, QString hint, std::vector<Entry> entries, QObject* parent = nullptr);
@@ -75,6 +78,16 @@ public:
     }
     bool sections() const { return mode_ == Mode::Shortcuts; }
 
+    // Shows other entries, with an empty field. A message shows in their place until then.
+    void setEntries(const QString& hint, std::vector<Entry> entries);
+    void setMessage(const QString& message, bool failed);
+    // New entries are on their way, so nothing can be chosen.
+    void wait(bool waits) { waits_ = waits; }
+    bool waits() const { return waits_; }
+    QString symbol() const { return mode_ == Mode::Remote ? QStringLiteral("network") : QString(); }
+    // An entry that the text itself makes, which comes first
+    std::function<std::optional<Entry>(const QString& text)> typed;
+
     // Replaces the entries that are `only_found`.
     void setFound(std::vector<Entry> entries);
 
@@ -97,6 +110,7 @@ Q_SIGNALS:
     void currentChanged();
     void countChanged();
     void messageChanged();
+    void hintChanged();
     void asideChanged();
     void closed();
 
@@ -117,6 +131,8 @@ private:
     QString message_;
     bool failed_ = false;
     bool changed_ = false; // by a preview or goToLine
+    bool waits_ = false;
+    bool has_typed_ = false; // The first entry is from `typed`.
     int current_ = -1;
     bool aside_ = false;
 };

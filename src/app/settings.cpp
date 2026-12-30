@@ -300,6 +300,12 @@ ShortcutList* Settings::shortcuts() {
     return shortcuts_.get();
 }
 
+void Settings::forgetRecentFile(const QString& path) {
+    if (recent_.removeAll(path) > 0) {
+        store(u"recent"_s, recent_);
+    }
+}
+
 void Settings::addRecentFile(const QString& path) {
     recent_.removeAll(path);
     recent_.prepend(path);

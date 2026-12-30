@@ -9,6 +9,7 @@ Rectangle {
 
     property alias text: input.text
     property alias input: input
+    property bool secret: false
     property string hint
     property real endMargin: 10 // free for something at the end
     property Item other: null // Tab goes there
@@ -30,6 +31,7 @@ Rectangle {
         selectionColor: Theme.selection
         selectedTextColor: Theme.fg
         selectByMouse: true
+        echoMode: field.secret ? TextInput.Password : TextInput.Normal
         font { family: Theme.font; pixelSize: 13 }
         onTextEdited: field.edited()
         Keys.onPressed: event => {

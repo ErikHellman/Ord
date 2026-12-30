@@ -54,11 +54,12 @@ Rectangle {
         Rectangle {
             id: box
 
-            property int chosen: 0
+            property int chosen: loader.question.careful ? -1 : 0
             readonly property var buttons: loader.question.buttons
 
             function answer(button: int): void {
-                sheet.workspace.answer(button, field.text);
+                if (button >= 0)
+                    sheet.workspace.answer(button, field.text, keep.visible && keep.on);
             }
 
             width: Math.min(420, sheet.width - 40)
@@ -83,7 +84,7 @@ Rectangle {
             Keys.onSpacePressed: answer(chosen)
             Keys.onEscapePressed: answer(buttons.length - 1)
             Keys.onTabPressed: chosen = (chosen + 1) % buttons.length
-            Keys.onBacktabPressed: chosen = (chosen + buttons.length - 1) % buttons.length
+            Keys.onBacktabPressed: chosen = (Math.max(chosen, 0) + buttons.length - 1) % buttons.length
             Keys.onLeftPressed: chosen = Math.min(buttons.length - 1, chosen + 1)
             Keys.onRightPressed: chosen = Math.max(0, chosen - 1)
 
@@ -96,6 +97,12 @@ Rectangle {
                 anchors { left: parent.left; right: parent.right; top: parent.top; margins: 22 }
                 spacing: 10
 
+                Icon {
+                    visible: loader.question.symbol !== ""
+                    width: 28; height: 28
+                    name: loader.question.symbol
+                    color: Theme.accentInk
+                }
                 Text {
                     width: parent.width
                     wrapMode: Text.Wrap
@@ -112,13 +119,75 @@ Rectangle {
                     font { family: Theme.font; pixelSize: 14 }
                     textFormat: Text.PlainText
                 }
+                Rectangle { // a fingerprint
+                    visible: loader.question.box !== ""
+                    width: parent.width
+                    height: fingerprint.height + 20
+                    radius: 10
+                    color: Theme.surface2
+                    TextEdit {
+                        id: fingerprint
+                        x: 12
+                        y: 10
+                        width: parent.width - 24
+                        wrapMode: TextEdit.WrapAnywhere
+                        readOnly: true
+                        selectByMouse: true
+                        activeFocusOnPress: false
+                        text: loader.question.box
+                        color: Theme.fg
+                        selectionColor: Theme.selection
+                        selectedTextColor: Theme.fg
+                        font { family: Settings.fontFamily; pixelSize: 13 }
+                        textFormat: TextEdit.PlainText
+                        Accessible.role: Accessible.StaticText
+                        Accessible.name: text
+                    }
+                }
                 Field {
                     id: field
+                    secret: loader.question.secret
+                    hint: loader.question.secret ? loader.question.title : ""
                     visible: loader.question.input
                     width: parent.width
                     height: 34
                     text: loader.question.value
                     onSubmitted: box.answer(0)
+                }
+                Item {
+                    id: keep
+                    property bool on: false
+                    visible: loader.question.remember
+                    width: parent.width
+                    height: 24
+                    activeFocusOnTab: true
+                    Rectangle {
+                        id: tick
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 18; height: 18; radius: 5
+                        color: keep.on ? Theme.accent : Theme.surface2
+                        border { width: keep.activeFocus ? 2 : 1; color: keep.activeFocus ? Theme.focus : Theme.line }
+                        Icon {
+                            anchors.centerIn: parent
+                            width: 14; height: 14
+                            visible: keep.on
+                            name: "check"
+                            color: Theme.accentFg
+                        }
+                    }
+                    Text {
+                        anchors { left: tick.right; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                        text: qsTr("Remember in the keyring of the desktop")
+                        color: Theme.fg
+                        font { family: Theme.font; pixelSize: 13; weight: Font.DemiBold }
+                    }
+                    TapHandler { onTapped: keep.on = !keep.on }
+                    Keys.onSpacePressed: keep.on = !keep.on
+                    Accessible.role: Accessible.CheckBox
+                    Accessible.name: qsTr("Remember in the keyring of the desktop")
+                    Accessible.checkable: true
+                    Accessible.checked: on
+                    Accessible.onToggleAction: on = !on
                 }
                 Item { width: 1; height: 4 }
                 Row {

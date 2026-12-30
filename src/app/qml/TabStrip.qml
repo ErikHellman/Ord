@@ -176,7 +176,7 @@ Rectangle {
             }
             Tip {
                 shown: hover.hovered && !drag.active
-                text: tab.document ? tab.document.path : ""
+                text: tab.document ? tab.document.shownPath : ""
             }
 
             Accessible.role: Accessible.PageTab

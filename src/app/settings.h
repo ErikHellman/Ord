@@ -147,6 +147,7 @@ public:
     // The files and folders that were used last. A folder has a '/' at its end.
     QStringList recentFiles() const { return recent_; }
     void addRecentFile(const QString& path);
+    void forgetRecentFile(const QString& path);
 
 Q_SIGNALS:
     void changed();

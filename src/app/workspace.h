@@ -7,6 +7,7 @@
 #include "folder_model.h"
 #include "git_file.h"
 #include "picker.h"
+#include "remotes.h"
 #include "repository.h"
 #include "search.h"
 #include "side.h"
@@ -128,7 +129,8 @@ public:
     // as one of the tabs.
     void open(const std::vector<Target>& targets,
               const std::shared_ptr<const void>& until_closed = {});
-    void setFolder(const std::filesystem::path& folder);
+    // One on a host waits for the user if it does not connect at once.
+    void setFolder(const std::filesystem::path& folder, bool connect = true);
     FolderModel* folder() const { return folder_.get(); }
     bool sidebarShown() const { return sidebar_shown_; }
     void setSidebarShown(bool shown);
@@ -197,8 +199,12 @@ public:
     Q_INVOKABLE void runCommand(const QString& name);
     Q_INVOKABLE QStringList keysOf(const QString& name) const;
     Q_INVOKABLE QStringList recentFiles() const;
+    Q_INVOKABLE static QString nameOfRecent(const QString& path);
     Q_INVOKABLE void openRecent(const QString& path);
-    Q_INVOKABLE void answer(int button, const QString& input = {});
+    // `remember` is the box for a password.
+    Q_INVOKABLE void answer(int button, const QString& input = {}, bool remember = false);
+    // A connection to a host needs the user.
+    void askRemote(const std::shared_ptr<RemoteQuestion>& remote);
 
     void run(CommandId command);
     // True if a command has this key.
@@ -269,6 +275,12 @@ private:
         bool input = false;
         QString value;
         Answered then;
+        QString symbol;
+        QString box;           // a fingerprint to compare
+        bool secret = false;   // The input shows as dots.
+        bool remember = false; // offers to keep the input
+        bool careful = false;  // Return alone does not accept it.
+        std::shared_ptr<RemoteQuestion> remote;
     };
 
     int indexOf(const Document* document) const;
@@ -300,6 +312,7 @@ private:
     QVariantList rowChoices() const;
     void chooseForRow(int index);
     void tell(const QString& title, const std::error_code& error);
+    void tell(const QString& title, const QString& text);
     template <typename Work, typename Then>
     void inBackground(Work work, Then then);
     void remove(int index);
@@ -307,6 +320,14 @@ private:
     // Asks how a large file opens.
     void openLarge(Document* document, const std::filesystem::path& file);
     void toggleHex();
+    void withdraw(const RemoteQuestion* remote);
+    void openAsFolder(Document* document);
+    bool followRemoteLink(const Document& document, const QString& target);
+    void toggleFollowing();
+    std::vector<Picker::Entry> remoteEntries();
+    void prepareRemotePicker();
+    void browse(const RemotePlace& place);
+    void showRemoteFolder(const RemotePlace& folder, const std::vector<FolderEntry>& files);
     void saveDocument(Document* document, const Saved& then);
     void saveAs(Document* document, const Saved& then);
     void write(Document* document, const Saved& then, const std::function<void()>& start);
@@ -353,6 +374,8 @@ private:
     int menu_row_ = -1;
     QPointer<QWindow> window_;
     std::deque<Question> questions_;
+    bool remember_ = false; // of the answer now
+    std::string browsed_;   // the host that the panel waits for
     std::unique_ptr<Picker, void (*)(Picker*)> picker_{nullptr,
                                                        [](Picker* old) { old->deleteLater(); }};
 

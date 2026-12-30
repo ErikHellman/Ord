@@ -4,6 +4,8 @@
 
 #include "git_runner.h"
 
+#include "core/remote_path.h"
+
 #include <QCoreApplication>
 #include <QDir>
 #include <QPointer>
@@ -97,7 +99,7 @@ void Repository::start() {
 }
 
 std::shared_ptr<Repository> Git::repositoryOf(const std::filesystem::path& path) {
-    const auto place = find_repository(path);
+    const auto place = is_remote(path) ? std::nullopt : find_repository(path);
     if (!place) {
         return nullptr;
     }

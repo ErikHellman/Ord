@@ -4,6 +4,7 @@
 #include "desktop_actions.h"
 #include "editor_view.h"
 #include "file_chooser.h"
+#include "remotes.h"
 #include "settings.h"
 #include "storage.h"
 #include "workspace.h"
@@ -34,8 +35,12 @@ QString to_text(const std::filesystem::path& path) {
 
 } // namespace
 
-void Workspace::setFolder(const std::filesystem::path& folder) {
-    folder_ = std::make_unique<FolderModel>(folder);
+void Workspace::setFolder(const std::filesystem::path& folder, bool connect) {
+    folder_ = is_remote(folder)
+                  ? std::make_unique<FolderModel>(folder, services_.storage.remotes(), connect)
+                  : std::make_unique<FolderModel>(folder);
+    QObject::connect(folder_.get(), &FolderModel::told, this,
+                     [this](const QString& title, const QString& text) { tell(title, text); });
     Settings& settings = services_.settings;
     settings.addRecentFile(to_text(folder) + (folder == folder.root_path() ? u""_s : u"/"_s));
     if (settings.reopenSubfolders()) {
@@ -50,17 +55,17 @@ void Workspace::setFolder(const std::filesystem::path& folder) {
                                       });
         });
     }
-    connect(folder_.get(), &FolderModel::openFoldersChanged, this, [this] {
+    QObject::connect(folder_.get(), &FolderModel::openFoldersChanged, this, [this] {
         if (services_.settings.reopenSubfolders()) {
             services_.storage.rememberFolders(folder_->root(), folder_->openFolders());
         }
     });
     folder_repository_ = services_.git.repositoryOf(folder);
     if (folder_repository_ != nullptr) {
-        connect(folder_repository_.get(), &Repository::changed, folder_.get(),
-                [this] { updateFolderMarks(); });
-        connect(folder_.get(), &FolderModel::changedOnDisk, folder_repository_.get(),
-                &Repository::refresh);
+        QObject::connect(folder_repository_.get(), &Repository::changed, folder_.get(),
+                         [this] { updateFolderMarks(); });
+        QObject::connect(folder_.get(), &FolderModel::changedOnDisk, folder_repository_.get(),
+                         &Repository::refresh);
     }
     updateFolderMarks();
     findRepository();
@@ -147,7 +152,9 @@ void Workspace::preview(const std::filesystem::path& file) {
     auto document = std::make_unique<Document>(&services_.storage);
     Document* added = document.get();
     // Waits a moment for it, so that the text changes together with the title.
-    if (is_large_file(file)) {
+    if (is_remote(file)) {
+        document->open(file);
+    } else if (is_large_file(file)) {
         document->openReadOnly(file);
     } else {
         document->open(file, std::async(std::launch::async, [file] { return load_file(file); }));
@@ -235,6 +242,20 @@ void Workspace::openRowAside(int row) {
 
 void Workspace::newFile(int folder_row, const QString& name) {
     const std::filesystem::path file = folder_->fileAt(folder_row) / to_path(name);
+    if (const auto place = remote_place(file)) {
+        services_.storage.remotes().run(
+            this, place->host, [path = place->path](RemoteHost& host) { return host.create(path); },
+            [this, file, host = folder_->host()](const RemoteResult<void>& done) {
+                if (!done) {
+                    tell(tr("The file could not be made"), Remotes::explain(done.error(), host));
+                    return;
+                }
+                folder_->refresh();
+                openFile(file);
+                Q_EMIT editorWanted();
+            });
+        return;
+    }
     inBackground([file] { return create_file(file); },
                  [this, file](const std::error_code& error) {
                      if (error) {
@@ -251,6 +272,24 @@ void Workspace::renameRow(int row, const QString& name) {
     const std::filesystem::path from = folder_->fileAt(row);
     const std::filesystem::path to = from.parent_path() / to_path(name);
     if (from == to) {
+        return;
+    }
+    if (const auto place = remote_place(from)) {
+        services_.storage.remotes().run(
+            this, place->host,
+            [old = place->path, now = remote_place(to)->path](RemoteHost& host) {
+                return host.rename(old, now);
+            },
+            [this, from, to, host = folder_->host()](const RemoteResult<void>& done) {
+                if (!done) {
+                    tell(tr("“%1” could not be renamed").arg(to_text(from.filename())),
+                         Remotes::explain(done.error(), host));
+                    return;
+                }
+                Q_EMIT fileRenamed(from, to);
+                folder_->refresh();
+                folder_->reveal(to);
+            });
         return;
     }
     inBackground([from, to] { return rename_file(from, to); },
@@ -274,10 +313,11 @@ void Workspace::followRename(const std::filesystem::path& from, const std::files
 }
 
 void Workspace::tell(const QString& title, const std::error_code& error) {
-    ask({.title = title,
-         .text = QString::fromLocal8Bit(error.message()),
-         .buttons = {tr("OK")},
-         .then = {}});
+    tell(title, QString::fromLocal8Bit(error.message()));
+}
+
+void Workspace::tell(const QString& title, const QString& text) {
+    ask({.title = title, .text = text, .buttons = {tr("OK")}, .then = {}});
 }
 
 template <typename Work, typename Then>
@@ -314,11 +354,19 @@ constexpr std::array folder_actions{RowAction::NewFile, RowAction::NewWindow,
                                     RowAction::CopyRelativePath};
 constexpr std::array root_actions{RowAction::NewFile, RowAction::ShowInFiles, RowAction::CopyPath};
 
-std::span<const RowAction> actions_of(const FolderModel& folder, int row) {
+std::vector<RowAction> actions_of(const FolderModel& folder, int row) {
+    std::vector<RowAction> actions;
     if (row < 0) {
-        return root_actions;
+        actions.assign_range(root_actions);
+    } else if (folder.isFolder(row)) {
+        actions.assign_range(folder_actions);
+    } else {
+        actions.assign_range(file_actions);
     }
-    return folder.isFolder(row) ? std::span<const RowAction>(folder_actions) : file_actions;
+    if (folder.isRemote()) { // The file manager cannot go there.
+        std::erase(actions, RowAction::ShowInFiles);
+    }
+    return actions;
 }
 
 } // namespace
@@ -365,7 +413,7 @@ void Workspace::chooseForRow(int index) {
     if (folder_ == nullptr) {
         return;
     }
-    const std::span<const RowAction> actions = actions_of(*folder_, menu_row_);
+    const std::vector<RowAction> actions = actions_of(*folder_, menu_row_);
     if (index < 0 || static_cast<std::size_t>(index) >= actions.size()) {
         return;
     }
@@ -391,7 +439,7 @@ void Workspace::chooseForRow(int index) {
         show_in_file_manager(path);
         break;
     case RowAction::CopyPath:
-        copy_text(to_text(path));
+        copy_text(shown_path(path));
         break;
     case RowAction::CopyRelativePath:
         copy_text(QString::fromStdString(folder_->relative(path)));
@@ -400,7 +448,8 @@ void Workspace::chooseForRow(int index) {
 }
 
 void Workspace::openFolderWithDialog() {
-    const QString start = folder_ != nullptr ? folder_->path() : folderOf(document());
+    const QString start =
+        folder_ != nullptr && !folder_->isRemote() ? folder_->path() : folderOf(document());
     services_.chooser.openFolder(
         window_, start,
         [self = QPointer(this), start](FileChooser::Answer answer, const QStringList& paths) {

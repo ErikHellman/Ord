@@ -5,6 +5,7 @@
 #include "fuzzy.h"
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace ord {
@@ -116,7 +117,9 @@ void Picker::find() {
         const bool complete = std::ranges::any_of(entry.names, [&](const QString& name) {
             return name.compare(query, Qt::CaseInsensitive) == 0;
         });
-        if (score || complete) {
+        if (has_typed_ && i == 0) {
+            rows_.push_back({.entry = i, .score = std::numeric_limits<int>::max()});
+        } else if (score || complete) {
             rows_.push_back({.entry = i,
                              .score = score.value_or(0) + (complete ? complete_name : 0) +
                                       (entry.document ? is_document : 0)});
@@ -136,6 +139,26 @@ void Picker::find() {
     Q_EMIT currentChanged();
 }
 
+void Picker::setEntries(const QString& hint, std::vector<Entry> entries) {
+    hint_ = hint;
+    has_typed_ = false;
+    entries_ = std::move(entries);
+    text_.clear();
+    message_.clear();
+    failed_ = false;
+    find();
+    Q_EMIT hintChanged();
+    Q_EMIT textChanged();
+    Q_EMIT messageChanged();
+}
+
+void Picker::setMessage(const QString& message, bool failed) {
+    message_ = message;
+    failed_ = failed;
+    find();
+    Q_EMIT messageChanged();
+}
+
 void Picker::setFound(std::vector<Entry> entries) {
     std::erase_if(entries_, [](const Entry& entry) { return entry.only_found; });
     std::ranges::move(entries, std::back_inserter(entries_));
@@ -151,6 +174,17 @@ void Picker::setText(const QString& text) {
         return;
     }
     text_ = text;
+    if (waits_) {
+        Q_EMIT textChanged();
+        return;
+    }
+    if (std::exchange(has_typed_, false)) {
+        entries_.erase(entries_.begin());
+    }
+    if (auto entry = typed ? typed(text) : std::nullopt) {
+        has_typed_ = true;
+        entries_.insert(entries_.begin(), std::move(*entry));
+    }
     LineAnswer answer;
     const bool line = mode_ == Mode::Everything && goToLine && text.startsWith(u':');
     if (line) {
@@ -188,6 +222,9 @@ void Picker::step(bool down) {
 }
 
 void Picker::choose(int row, bool aside) {
+    if (waits_ || (mode_ == Mode::Remote && !message_.isEmpty())) {
+        return;
+    }
     if (!message_.isEmpty()) {
         if (!failed_) {
             changed_ = false; // stays at the line
@@ -202,6 +239,11 @@ void Picker::choose(int row, bool aside) {
         restore();
     }
     const Entry& entry = entries_[rows_[static_cast<std::size_t>(row)].entry];
+    if (entry.stays) {
+        const auto go = entry.run; // It replaces the entries.
+        go();
+        return;
+    }
     const auto run = (aside || aside_) && entry.run_aside ? entry.run_aside : entry.run;
     Q_EMIT closed();
     if (run) {

@@ -3,6 +3,7 @@
 #include "folder_model.h"
 
 #include "file_icon.h"
+#include "remotes.h"
 
 #include <QCoreApplication>
 #include <QPointer>
@@ -62,12 +63,23 @@ FolderModel::FolderModel(std::filesystem::path root, QObject* parent)
     read({});
 }
 
+FolderModel::FolderModel(std::filesystem::path root, Remotes& remotes, bool connect)
+    : root_(std::move(root)), tree_(std::make_shared<Node>()), remotes_(&remotes),
+      waits_(!connect) {
+    tree_->folder = true;
+    tree_->open = true;
+    if (connect) {
+        connectNow();
+    }
+}
+
 FolderModel::~FolderModel() {
     stop_.request_stop();
 }
 
 QString FolderModel::name() const {
-    const std::string name = root_.filename().string();
+    const auto place = remote_place(root_);
+    const std::string name = place && place->path == "/" ? place->path : root_.filename().string();
     return QString::fromStdString(name.empty() ? root_.string() : name);
 }
 
@@ -202,6 +214,10 @@ FolderModel::Node* FolderModel::find(const std::string& path) const {
 }
 
 void FolderModel::read(const std::string& path) {
+    if (remotes_ != nullptr) {
+        readRemote(path);
+        return;
+    }
     lists_.run([self = QPointer(this), path, folder = root_ / path] {
         auto entries = list_folder(folder);
         QMetaObject::invokeMethod(QCoreApplication::instance(),
@@ -220,11 +236,7 @@ void FolderModel::show(const std::string& path,
         return;
     }
     if (path.empty()) {
-        const QString problem =
-            entries ? QString() : QString::fromStdString(entries.error().message());
-        if (problem != std::exchange(problem_, problem)) {
-            Q_EMIT problemChanged();
-        }
+        setProblem(entries ? QString() : QString::fromStdString(entries.error().message()));
     }
     std::vector<std::shared_ptr<Node>> children;
     std::vector<std::string> open;
@@ -309,7 +321,16 @@ void FolderModel::updateRows() {
     }
 }
 
+void FolderModel::setProblem(const QString& problem) {
+    if (problem != std::exchange(problem_, problem)) {
+        Q_EMIT problemChanged();
+    }
+}
+
 void FolderModel::watch() {
+    if (remotes_ != nullptr) {
+        return; // A host does not tell what changes.
+    }
     QStringList wanted{path()};
     for (const std::shared_ptr<Node>& node : rows_) {
         if (node->folder && node->open) {
@@ -335,6 +356,11 @@ void FolderModel::watch() {
 }
 
 void FolderModel::refresh() {
+    tells_ = true;
+    if (waits_) {
+        connectNow();
+        return;
+    }
     read({});
     for (const std::shared_ptr<Node>& node : rows_) {
         if (node->folder && node->open) {
@@ -382,6 +408,7 @@ void FolderModel::setOpen(int row, bool open) {
     node.open = open;
     if (open) {
         open_.insert(node.path);
+        opened_ = node.path;
         read(node.path); // also if it was read before, because nothing watched it
     } else {
         open_.erase(node.path);
@@ -431,27 +458,139 @@ void FolderModel::continueReveal() {
     }
 }
 
+// ---------------------------------------------------------------- host
+
+QString FolderModel::host() const {
+    const auto place = remote_place(root_);
+    return place ? QString::fromStdString(place->host) : QString();
+}
+
+QString FolderModel::shownPath() const {
+    return shown_path(root_);
+}
+
+void FolderModel::connectNow() {
+    waits_ = false;
+    connecting_ = true;
+    problem_.clear();
+    Q_EMIT problemChanged();
+    read({});
+    for (const std::shared_ptr<Node>& node : rows_) {
+        if (node->folder && node->open) {
+            read(node->path);
+        }
+    }
+}
+
+void FolderModel::cancelConnection() {
+    if (connecting_) {
+        remotes_->cancel(host().toStdString());
+    }
+}
+
+void FolderModel::refreshIfConnected() {
+    if (remotes_ != nullptr && !waits_ && !connecting_ &&
+        remotes_->connected(host().toStdString())) {
+        refresh();
+        tells_ = false;
+    }
+}
+
+void FolderModel::readRemote(const std::string& path) {
+    remotes_->run(
+        this, host().toStdString(),
+        [folder = remote_place(root_ / path)->path](RemoteHost& each) { return each.list(folder); },
+        [this, path](const RemoteResult<std::vector<FolderEntry>>& entries) {
+            if (!entries) {
+                remoteFailed(path, entries.error());
+                return;
+            }
+            if (path.empty() && std::exchange(connecting_, false)) {
+                Q_EMIT problemChanged();
+            }
+            tells_ = tells_ && !path.empty();
+            opened_ = opened_ == path ? std::string() : opened_;
+            show(path, *entries);
+        });
+}
+
+void FolderModel::remoteFailed(const std::string& path, const RemoteError& error) {
+    using Kind = RemoteError::Kind;
+    const QString text = Remotes::explain(error, host());
+    if (path.empty()) {
+        const bool tells = std::exchange(tells_, false);
+        connecting_ = false;
+        if (error.kind == Kind::Cancelled && rows_.empty()) {
+            waits_ = true;
+        } else if (rows_.empty()) {
+            problem_ = text;
+            waits_ = error.kind != Kind::NoPermission && error.kind != Kind::NotFound;
+        } else if (tells && error.kind != Kind::Cancelled) {
+            Q_EMIT told(tr("“%1” could not be read").arg(name()), text);
+        }
+        Q_EMIT problemChanged();
+        return;
+    }
+    // A folder that the host does not show stays closed. After a lost connection, it opens again.
+    const bool by_user = std::exchange(opened_, {}) == path;
+    Node* const node = find(path);
+    if (node == nullptr || node->read) {
+        return;
+    }
+    const auto row = std::ranges::find_if(
+        rows_, [&](const std::shared_ptr<Node>& each) { return each.get() == node; });
+    if (row != rows_.end() && node->open) {
+        const std::set<std::string> open = open_;
+        setOpen(static_cast<int>(row - rows_.begin()), false);
+        if (error.kind != Kind::NoPermission && error.kind != Kind::NotFound) {
+            open_ = open;
+        }
+    }
+    if (by_user && error.kind != Kind::Cancelled) {
+        Q_EMIT told(tr("“%1” could not be read").arg(QString::fromStdString(node->name)), text);
+    }
+}
+
 // ---------------------------------------------------------------- index and search
 
 std::shared_ptr<const FolderIndex> FolderModel::files() {
     if (index_old_ && !indexing_) {
         index_old_ = false;
         indexing_ = true;
+        if (remotes_ != nullptr) {
+            if (!remotes_->connected(host().toStdString())) {
+                index_old_ = true; // The search alone does not connect.
+                indexing_ = false;
+                return index_;
+            }
+            remotes_->run(
+                this, host().toStdString(),
+                [path = remote_place(root_)->path, stop = stop_.get_token()](RemoteHost& each) {
+                    return std::make_shared<const FolderIndex>(
+                        each.index(path, most_files, stop).value_or(FolderIndex()));
+                },
+                [this](const std::shared_ptr<const FolderIndex>& index) { indexRead(index); });
+            return index_;
+        }
         indexer_.run([self = QPointer(this), root = root_, stop = stop_.get_token()] {
             auto index = std::make_shared<const FolderIndex>(index_folder(root, most_files, stop));
             QMetaObject::invokeMethod(QCoreApplication::instance(), [self, index] {
                 if (self != nullptr) {
-                    self->index_ = index;
-                    self->indexing_ = false;
-                    Q_EMIT self->indexChanged();
-                    if (!self->query_.isEmpty()) {
-                        self->findMatches();
-                    }
+                    self->indexRead(index);
                 }
             });
         });
     }
     return index_;
+}
+
+void FolderModel::indexRead(const std::shared_ptr<const FolderIndex>& index) {
+    index_ = index;
+    indexing_ = false;
+    Q_EMIT indexChanged();
+    if (!query_.isEmpty()) {
+        findMatches();
+    }
 }
 
 void FolderModel::search(const QString& query, int from) {

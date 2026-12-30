@@ -20,7 +20,10 @@
 namespace ord {
 
 class Highlighter;
+class RemoteLog;
 class Storage;
+struct RemoteError;
+struct RemoteFile;
 using LoadedFile = std::expected<FileContent, std::error_code>;
 
 // What a view needs to show a document again where it was.
@@ -65,10 +68,21 @@ class Document : public QObject {
     Q_PROPERTY(QString problem READ problem NOTIFY problemChanged FINAL)
     Q_PROPERTY(int problemLine READ problemLine NOTIFY problemChanged FINAL)
     Q_PROPERTY(int problemColumn READ problemColumn NOTIFY problemChanged FINAL)
+    // The path for people
+    Q_PROPERTY(QString shownPath READ shownPath NOTIFY fileChanged FINAL)
+    // For a file on another computer: its host, and what shows while there is no text
+    Q_PROPERTY(QString host READ host NOTIFY fileChanged FINAL)
+    Q_PROPERTY(ord::Document::RemoteState remoteState READ remoteState NOTIFY remoteChanged FINAL)
+    Q_PROPERTY(QString remoteProblem READ remoteProblem NOTIFY remoteChanged FINAL)
+    Q_PROPERTY(bool maySudo READ maySudo NOTIFY remoteChanged FINAL)
+    Q_PROPERTY(bool sudo READ sudo NOTIFY remoteChanged FINAL)
 
 public:
     enum PreviewMode : std::uint8_t { TextOnly, PreviewOnly, Beside };
     Q_ENUM(PreviewMode)
+
+    enum RemoteState : std::uint8_t { Here, NotConnected, Connecting, NotLoaded };
+    Q_ENUM(RemoteState)
 
     // Without a storage, for tests of views, nothing is read or written.
     explicit Document(Storage* storage = nullptr, QObject* parent = nullptr);
@@ -86,6 +100,22 @@ public:
     // The same, and openNow() reads it when somebody looks at it for the first time.
     void openLater(const std::filesystem::path& file, bool read_only);
     void openNow();
+    // The same for a file on a host, which openNow() does not connect to by itself.
+    Q_INVOKABLE void connectNow() { openRemote(sudo_); }
+    Q_INVOKABLE void connectWithSudo() { openRemote(true); }
+    Q_INVOKABLE void cancelConnection();
+    bool isRemote() const;
+    QString host() const;
+    QString shownPath() const;
+    RemoteState remoteState() const { return remote_state_; }
+    QString remoteProblem() const { return remote_problem_; }
+    bool maySudo() const { return may_sudo_; }
+    bool sudo() const { return sudo_; }
+    // Why the last save on a host failed
+    const RemoteError* remoteError() const { return remote_error_.get(); }
+    // The end of the file as it grows, or the editor again
+    void setFollows(bool follows);
+    bool follows() const;
     // Shows a large file, or a growing file with the output of a program, without reading it.
     void openReadOnly(const std::filesystem::path& file);
     // The bytes of the file, or its text again. Forgets changes that are not saved.
@@ -163,6 +193,8 @@ public:
     enum class IfChanged : std::uint8_t { Ask, Overwrite };
     // Ends with saved() or saveFailed(). A document without a file needs saveAs().
     void save(IfChanged if_changed = IfChanged::Ask);
+    // The last save again, as the administrator of the host
+    void saveWithSudo();
     void saveAs(const std::filesystem::path& file);
     // The file has this name now.
     void fileMoved(const std::filesystem::path& file) { setFile(file); }
@@ -205,6 +237,8 @@ Q_SIGNALS:
     void modifiedChanged();
     void savingChanged();
     void unusedChanged();
+    void remoteChanged();
+    void isRemoteFolder(); // The path leads to a folder, which has no text.
     void formatChanged();
     void languageChanged();
     void indentationChanged();
@@ -228,6 +262,16 @@ private:
     void showBytes();
     void updatePreview();
     void openLarge(const std::filesystem::path& file, bool stream);
+    void openRemote(bool sudo);
+    void showRemote(const RemoteFile& file);
+    void failRemote(const QString& problem, bool may_sudo);
+    void setRemoteState(RemoteState state);
+    void followRemote();
+    void setSudo(bool sudo);
+    void writeRemote(const std::filesystem::path& file, std::optional<FileStamp> expected);
+    void saveEnded(const std::filesystem::path& file, const Text& text, TextFormat format,
+                   const std::expected<FileStamp, SaveError>& stamp);
+    void reloadRemote(bool only_if_changed);
     void replaceBy(const FileContent& content, CommonParts same);
     void reload(bool only_if_changed);
     void write(const std::filesystem::path& file, std::optional<FileStamp> expected);
@@ -264,6 +308,14 @@ private:
     bool used_ = false;
     bool recovered_ = false; // the text comes from a copy, so the file has another one
     int saves_ = 0;
+    RemoteState remote_state_ = Here;
+    QString remote_problem_;
+    std::unique_ptr<RemoteError> remote_error_;
+    bool may_sudo_ = false;
+    bool sudo_ = false;
+    bool tries_sudo_ = false; // for this save
+    IfChanged if_changed_ = IfChanged::Ask;
+    RemoteLog* log_ = nullptr; // a child
     const Language* language_ = &plain_text();
     bool language_chosen_ = false;
     std::optional<Indentation> chosen_indentation_;

@@ -41,9 +41,17 @@ Item {
         }
 
         MouseArea { anchors.fill: parent }
+        Icon {
+            id: symbol
+            visible: panel.picker.symbol !== ""
+            anchors { left: parent.left; leftMargin: 14; verticalCenter: input.verticalCenter }
+            width: 18; height: 18
+            name: panel.picker.symbol
+            color: Theme.accentInk
+        }
         TextInput {
             id: input
-            anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 16; rightMargin: 16; topMargin: 4 }
+            anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: symbol.visible ? 40 : 16; rightMargin: 16; topMargin: 4 }
             height: 38
             verticalAlignment: TextInput.AlignVCenter
             clip: true

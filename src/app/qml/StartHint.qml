@@ -101,7 +101,7 @@ Item {
                 required property string modelData
                 readonly property string path: modelData.endsWith("/") ? modelData.slice(0, -1) : modelData
                 icon: path === modelData ? "file" : "folder"
-                label: path.slice(path.lastIndexOf("/") + 1)
+                label: hint.workspace.nameOfRecent(modelData)
                 onChosen: hint.workspace.openRecent(modelData)
             }
         }

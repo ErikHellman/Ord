@@ -4,6 +4,7 @@
 
 #include "core/fields.h"
 #include "core/file.h"
+#include "core/remote_path.h"
 
 #include <algorithm>
 #include <utility>
@@ -85,7 +86,7 @@ std::optional<Session> Session::decode(std::string_view bytes) {
             tab.language = reader.field();
             tab.read_only = reader.number() != 0;
             reader.valid = reader.valid && !tab.copy.contains('/') &&
-                           (tab.file.empty() ? !tab.copy.empty() : tab.file.is_absolute());
+                           (tab.file.empty() ? !tab.copy.empty() : is_anywhere(tab.file));
             window.tabs.push_back(std::move(tab));
         }
         window.current = reader.number();
@@ -102,7 +103,7 @@ std::optional<Session> Session::decode(std::string_view bytes) {
             reader.valid && width <= widest && height <= widest && window.split <= 1 &&
             (window.current < files || (files == 0 && window.current == 0)) &&
             (!window.beside || (*window.beside < files && window.beside != window.current)) &&
-            (window.folder.empty() || window.folder.is_absolute());
+            (window.folder.empty() || is_anywhere(window.folder));
         if (reader.valid) {
             window.width = static_cast<int>(width);
             window.height = static_cast<int>(height);

@@ -81,14 +81,35 @@ FocusScope {
         anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 16; rightMargin: 8 }
         height: 42
         Text {
-            anchors { left: parent.left; right: add.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+            id: title
+            anchors { left: parent.left; verticalCenter: parent.verticalCenter }
+            width: Math.min(Math.ceil(implicitWidth), refresh.x - 6 - (host.visible ? Math.min(60, host.implicitWidth + 6) : 0))
             text: sidebar.folder ? sidebar.folder.name : ""
             elide: Text.ElideMiddle
             color: Theme.fg
             font { family: Theme.font; pixelSize: 13; weight: Font.Bold }
             textFormat: Text.PlainText
             HoverHandler { id: over }
-            Tip { shown: over.hovered; text: sidebar.folder ? sidebar.folder.path : "" }
+            Tip { shown: over.hovered; text: sidebar.folder ? sidebar.folder.shownPath : "" }
+        }
+        Text {
+            id: host
+            anchors { left: title.right; leftMargin: 6; right: refresh.left; rightMargin: 6; baseline: title.baseline }
+            visible: text !== ""
+            text: sidebar.folder ? sidebar.folder.host : ""
+            elide: Text.ElideRight
+            color: Theme.fgMuted
+            font { family: Theme.font; pixelSize: 12; weight: Font.DemiBold }
+            textFormat: Text.PlainText
+        }
+        IconButton {
+            id: refresh
+            visible: host.visible
+            anchors { right: add.left; verticalCenter: parent.verticalCenter }
+            width: visible ? 28 : 0
+            icon: "refresh"
+            label: qsTr("Read the folder again")
+            onClicked: sidebar.folder.refresh()
         }
         IconButton {
             id: add
@@ -137,14 +158,36 @@ FocusScope {
             NumberAnimation on opacity { from: 0; to: 1; duration: Theme.quick }
         }
     }
-    Text {
+    Column {
         anchors { left: parent.left; right: parent.right; top: find.bottom; margins: 16 }
-        visible: text !== ""
-        wrapMode: Text.Wrap
-        text: sidebar.folder ? sidebar.folder.problem : ""
-        color: Theme.fgMuted
-        font { family: Theme.font; pixelSize: 13 }
-        textFormat: Text.PlainText
+        spacing: 10
+        z: 1
+        Text {
+            width: parent.width
+            visible: text !== ""
+            wrapMode: Text.Wrap
+            text: !sidebar.folder ? "" : sidebar.folder.problem !== "" ? sidebar.folder.problem
+                : sidebar.folder.waits ? qsTr("Not connected to %1.").arg(sidebar.folder.host)
+                : slow.passed ? qsTr("Connecting to %1…").arg(sidebar.folder.host) : ""
+            color: Theme.fgMuted
+            font { family: Theme.font; pixelSize: 13 }
+            textFormat: Text.PlainText
+        }
+        PushButton {
+            visible: sidebar.folder !== null && (sidebar.folder.waits || slow.passed)
+            text: slow.passed ? qsTr("Cancel") : qsTr("Connect")
+            main: !slow.passed
+            onClicked: slow.passed ? sidebar.folder.cancelConnection() : sidebar.folder.connectNow()
+        }
+    }
+    Timer {
+        id: slow
+        readonly property bool wanted: sidebar.folder !== null && sidebar.folder.connecting && rows.count === 0
+        property bool passed: false
+        interval: 300
+        running: wanted && !passed
+        onTriggered: passed = true
+        onWantedChanged: if (!wanted) passed = false
     }
 
     Loader { // the name of a new file in this folder

@@ -8,6 +8,8 @@
 #include "large_file.h"
 #include "make_viewer.h"
 #include "preview.h"
+#include "remote_log.h"
+#include "remotes.h"
 
 #include "startup_trace.h"
 #include "storage.h"
@@ -65,8 +67,11 @@ Document::Document(Storage* storage, QObject* parent)
 }
 
 Document::~Document() {
-    if (storage_ != nullptr && !file_.empty()) {
+    if (storage_ != nullptr && !file_.empty() && !isRemote()) {
         storage_->watch().remove(file_);
+    }
+    if (sudo_ && storage_ != nullptr) {
+        storage_->remotes().useSudo(remote_place(file_)->host, false);
     }
 }
 
@@ -101,6 +106,10 @@ void Document::create(Text text) {
 
 void Document::open(const std::filesystem::path& file) {
     setFile(file);
+    if (isRemote()) {
+        openRemote(false);
+        return;
+    }
     inBackground([file] { return load_file(file); },
                  [this](const LoadedFile& content) { show(content); });
 }
@@ -126,9 +135,18 @@ void Document::openLater(const std::filesystem::path& file, bool read_only) {
 }
 
 void Document::openNow() {
-    if (!std::exchange(waits_, false)) {
+    if (!waits_) {
         return;
     }
+    if (isRemote()) {
+        if (storage_->hasRemotes() && storage_->remotes().connected(remote_place(file_)->host)) {
+            openRemote(false);
+        } else if (remote_state_ == Here) {
+            setRemoteState(NotConnected);
+        }
+        return;
+    }
+    waits_ = false;
     std::error_code error;
     if (waits_read_only_ || (is_large_file(file_) &&
                              std::filesystem::file_size(file_, error) > largest_file_to_edit())) {
@@ -239,6 +257,10 @@ bool Document::showsHex() const {
 }
 
 void Document::showHex(bool shown) {
+    if (isRemote()) {
+        setProblem(tr("The bytes of a file on a host cannot show."), {});
+        return;
+    }
     if (!shown) {
         setViewer(nullptr);
         waits_ = true;
@@ -284,6 +306,10 @@ void Document::setViewer(Viewer* viewer) {
 }
 
 void Document::editLarge() {
+    if (log_ != nullptr) {
+        setFollows(false);
+        return;
+    }
     const auto* large = qobject_cast<LargeFile*>(viewer_);
     if (large == nullptr || !large->canEdit()) {
         return;
@@ -406,10 +432,13 @@ void Document::recover(const std::string& id, const RecoveryCopy& copy) {
 void Document::setFile(const std::filesystem::path& file) {
     if (file != file_) {
         if (storage_ != nullptr) {
-            if (!file_.empty()) {
+            if (!file_.empty() && !isRemote()) {
                 storage_->watch().remove(file_);
             }
-            storage_->watch().add(file);
+            if (!is_remote(file)) {
+                setSudo(false);
+                storage_->watch().add(file);
+            }
         }
         file_ = file;
         Q_EMIT unusedChanged();
@@ -542,7 +571,7 @@ void Document::detectIndentation() {
 }
 
 void Document::readEditorConfig() {
-    if (storage_ == nullptr) {
+    if (storage_ == nullptr || isRemote()) {
         return;
     }
     inBackground([file = file_] { return std::pair(file, read_editorconfig(file)); },
@@ -611,6 +640,8 @@ QString Document::nameOf(LineEnding ending) {
 // ---------------------------------------------------------------- save
 
 void Document::save(IfChanged if_changed) {
+    tries_sudo_ = tries_sudo_ && if_changed == IfChanged::Overwrite;
+    if_changed_ = if_changed;
     write(file_, if_changed == IfChanged::Ask ? std::optional(stamp_) : std::nullopt);
 }
 
@@ -647,26 +678,35 @@ void Document::write(const std::filesystem::path& file, std::optional<FileStamp>
                      });
         return;
     }
+    if (is_remote(file)) {
+        writeRemote(file, expected);
+        return;
+    }
     // This text gets saved, also if the user goes on typing.
     inBackground([file, expected, text = text(),
                   format = format_] { return save_file(file, text, format, expected); },
                  [this, file, text = text(),
                   format = format_](const std::expected<FileStamp, SaveError>& stamp) {
-                     if (--saves_ == 0) {
-                         Q_EMIT savingChanged();
-                     }
-                     if (!stamp) {
-                         Q_EMIT saveFailed(stamp.error());
-                         return;
-                     }
-                     stamp_ = *stamp;
-                     saved_text_ = text;
-                     saved_format_ = format;
-                     recovered_ = false;
-                     setFile(file);
-                     updateModified();
-                     Q_EMIT saved();
+                     saveEnded(file, text, format, stamp);
                  });
+}
+
+void Document::saveEnded(const std::filesystem::path& file, const Text& text, TextFormat format,
+                         const std::expected<FileStamp, SaveError>& stamp) {
+    if (--saves_ == 0) {
+        Q_EMIT savingChanged();
+    }
+    if (!stamp) {
+        Q_EMIT saveFailed(stamp.error());
+        return;
+    }
+    stamp_ = *stamp;
+    saved_text_ = text;
+    saved_format_ = format;
+    recovered_ = false;
+    setFile(file);
+    updateModified();
+    Q_EMIT saved();
 }
 
 void Document::revert() {
@@ -686,6 +726,10 @@ void Document::checkDisk() {
 }
 
 void Document::reload(bool only_if_changed) {
+    if (isRemote()) {
+        reloadRemote(only_if_changed);
+        return;
+    }
     struct Result {
         LoadedFile content;
         CommonParts same;
@@ -744,7 +788,7 @@ void Document::replaceBy(const FileContent& content, CommonParts same) {
 
 void Document::keepRecovery(const std::function<void(bool kept)>& then) {
     recovery_timer_.stop();
-    if (viewer_ != nullptr && modified_) { // its changes have no copy, so a quit asks
+    if (modified_ && (viewer_ != nullptr || sudo_)) { // its changes have no copy, so a quit asks
         if (then) {
             then(false);
         }

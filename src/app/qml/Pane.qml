@@ -15,6 +15,8 @@ FocusScope {
     readonly property bool viewing: side.document !== null && side.document.viewer !== null
     readonly property Preview preview: side.document ? side.document.preview : null
     readonly property bool alone: preview !== null && side.document.previewMode === Document.PreviewOnly
+    // The text of a file on a host is not here.
+    readonly property bool away: side.document !== null && side.document.remoteState !== Document.Here
     signal menuWanted(string kind, Item opener)
 
     onActiveFocusChanged: if (activeFocus) side.activate()
@@ -24,7 +26,9 @@ FocusScope {
     // The keyboard goes to the text, or to what shows in its place.
     function takeFocus(): void {
         forceActiveFocus();
-        if (viewing && viewer.item)
+        if (away && remotePanel.item)
+            remotePanel.item.forceActiveFocus();
+        else if (viewing && viewer.item)
             viewer.item.takeFocus();
         else if (alone && previewPage.item)
             previewPage.item.takeFocus();
@@ -51,8 +55,8 @@ FocusScope {
         EditorView {
             id: editor
             anchors { fill: parent; leftMargin: 7; rightMargin: 7; topMargin: 12; bottomMargin: 2 }
-            focus: !pane.viewing && !pane.alone
-            visible: !pane.viewing
+            focus: !pane.viewing && !pane.alone && !pane.away
+            visible: !pane.viewing && !pane.away
             document: pane.side.document
             font { family: Settings.fontFamily; pixelSize: Settings.fontSize }
             wrap: Settings.wrap
@@ -150,6 +154,21 @@ FocusScope {
             Component.onCompleted: setSource("StartHint.qml", { workspace: pane.workspace })
         }
         Loader {
+            id: remotePanel
+            anchors.fill: parent
+            active: pane.away
+            focus: pane.away
+            Component.onCompleted: setSource("RemotePanel.qml", { document: Qt.binding(() => pane.side.document) })
+            onLoaded: {
+                if (pane.side.active && !pane.workspace.sidebarActive && pane.workspace.picker === null && pane.activeFocus)
+                    item.forceActiveFocus();
+            }
+            onActiveChanged: {
+                if (!active && pane.activeFocus)
+                    pane.takeFocus();
+            }
+        }
+        Loader {
             id: findBar
             anchors { top: parent.top; topMargin: 12; horizontalCenter: parent.horizontalCenter }
             active: pane.side.search !== null && pane.side.search.open
@@ -182,7 +201,7 @@ FocusScope {
         Loader { // appears just after the text
             id: statusBar
             anchors { bottom: parent.bottom; bottomMargin: 8; horizontalCenter: parent.horizontalCenter }
-            active: pane.ready && !pane.viewing
+            active: pane.ready && !pane.viewing && !pane.away
             opacity: status === Loader.Ready ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: Theme.quick } }
             Component.onCompleted: setSource("StatusBar.qml", {

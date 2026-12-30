@@ -3,6 +3,7 @@
 #include "core/command_line.h"
 
 #include "core/fields.h"
+#include "core/remote_path.h"
 
 #include <charconv>
 
@@ -40,6 +41,10 @@ Target target_of(std::string_view argument, const std::filesystem::path& folder)
         target.line = before != 0 ? before : last;
         target.column = before != 0 ? last : 0;
         argument = name;
+        if (const auto place = parse_remote(argument)) {
+            target.file = place->file();
+            return target;
+        }
     }
     target.file = (folder / argument).lexically_normal();
     if (!target.file.has_filename() && target.file != target.file.root_path()) {
@@ -55,6 +60,7 @@ constinit const std::string_view command_line_help = R"(Usage: ord [options] [fi
   ord notes.md todo.txt     open files as tabs in the front window
   ord main.cpp:42:5         open at line 42, column 5 (or only :42)
   ord ~/project             open a folder in its own window, with its files in a sidebar
+  ord myhost:/etc/hosts     open a file or a folder of a host, through ssh
   ord new.md                a file that does not exist opens empty, and a save creates it
   git diff | ord -          open the output of another program in a new tab
   journalctl -f | ord -     follow output that goes on
@@ -110,7 +116,7 @@ std::optional<OpenRequest> OpenRequest::decode(std::string_view bytes) {
         target.file = std::string(reader.field());
         target.line = reader.number();
         target.column = reader.number();
-        reader.valid = reader.valid && target.file.is_absolute();
+        reader.valid = reader.valid && is_anywhere(target.file);
         request.targets.push_back(std::move(target));
     }
     return reader.valid && reader.at_end() ? std::optional(std::move(request)) : std::nullopt;

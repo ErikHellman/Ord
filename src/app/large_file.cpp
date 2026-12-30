@@ -405,8 +405,22 @@ double LargeFile::estimatedLines() const {
                        : static_cast<double>(text_->size()) / 80;
 }
 
+RemoteLog* LargeFile::log() const {
+    return log_;
+}
+
+void LargeFile::setLog(RemoteLog* log) {
+    log_ = log;
+    Q_EMIT changed();
+}
+
+void LargeFile::showEnd() {
+    stay_at_end = true;
+    Q_EMIT isNew();
+}
+
 bool LargeFile::canEdit() const {
-    return !live_ && text_->size() <= largest_file_to_edit();
+    return !live_ && log_ == nullptr && text_->size() <= largest_file_to_edit();
 }
 
 } // namespace ord

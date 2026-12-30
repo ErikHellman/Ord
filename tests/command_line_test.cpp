@@ -20,12 +20,21 @@ TEST(CommandLine, ReadsLinesAndColumns) {
               (Targets{{.file = "/work/a.txt"},
                        {.file = "/work/b.c", .line = 42},
                        {.file = "/x/c.c", .line = 42, .column = 5}}));
-    EXPECT_EQ(parse({"a:", ":12", "a:b", "a:0", "a:1:x"}).request.targets,
-              (Targets{{.file = "/work/a:"},
-                       {.file = "/work/:12"},
+    EXPECT_EQ(parse({":12", "a:b", "a:0", "a:1:x"}).request.targets,
+              (Targets{{.file = "/work/:12"},
                        {.file = "/work/a:b"},
                        {.file = "/work/a:0"},
                        {.file = "/work/a:1:x"}}));
+}
+
+TEST(CommandLine, ReadsPlacesOnHosts) {
+    using Targets = std::vector<Target>;
+    EXPECT_EQ(parse({"box:/etc/hosts", "me@box:~/site/", "box:/var/log/syslog:120", "box:"})
+                  .request.targets,
+              (Targets{{.file = "ssh:/box/etc/hosts"},
+                       {.file = "ssh:/me@box/~/site"},
+                       {.file = "ssh:/box/var/log/syslog", .line = 120},
+                       {.file = "ssh:/box/~"}}));
 }
 
 TEST(CommandLine, PrefersAFileWithThisName) {
