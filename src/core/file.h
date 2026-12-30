@@ -34,6 +34,9 @@ struct FileContent {
 // crash when another program truncates the file.
 std::expected<FileContent, std::error_code> load_file(const std::filesystem::path& path);
 
+// Only the bytes, as they are.
+std::expected<Text, std::error_code> load_bytes(const std::filesystem::path& path);
+
 // The state on the disk now. Follows links.
 FileStamp stamp_of(const std::filesystem::path& path);
 

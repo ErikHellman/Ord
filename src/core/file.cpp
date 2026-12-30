@@ -232,6 +232,12 @@ std::expected<FileStamp, SaveError> write_in_place(const std::filesystem::path& 
     return finish(file.get());
 }
 
+struct Bytes {
+    std::shared_ptr<const char> data;
+    std::size_t size;
+    FileStamp stamp;
+};
+
 } // namespace
 
 FileStamp stamp_of(const std::filesystem::path& path) {
@@ -301,7 +307,9 @@ std::expected<FileStamp, SaveError> save_file(const std::filesystem::path& path,
     return stamp;
 }
 
-std::expected<FileContent, std::error_code> load_file(const std::filesystem::path& path) {
+namespace {
+
+std::expected<Bytes, std::error_code> read_all(const std::filesystem::path& path) {
     const Descriptor file(::open(path.c_str(), O_RDONLY | O_CLOEXEC));
     if (file.get() < 0) {
         return last_error();
@@ -338,11 +346,25 @@ std::expected<FileContent, std::error_code> load_file(const std::filesystem::pat
         }
         used += static_cast<std::size_t>(got);
     }
-    DecodedText decoded = decode_text(std::shared_ptr<const char>(data, data.get()), used);
-    return FileContent{.text = std::move(decoded.text),
-                       .format = decoded.format,
-                       .stamp = stamp_from(info),
-                       .binary = decoded.binary};
+    return Bytes{.data = std::shared_ptr<const char>(data, data.get()),
+                 .size = used,
+                 .stamp = stamp_from(info)};
+}
+
+} // namespace
+
+std::expected<Text, std::error_code> load_bytes(const std::filesystem::path& path) {
+    return read_all(path).transform([](const Bytes& b) { return Text::adopt(b.data, b.size); });
+}
+
+std::expected<FileContent, std::error_code> load_file(const std::filesystem::path& path) {
+    return read_all(path).transform([](const Bytes& bytes) {
+        DecodedText decoded = decode_text(bytes.data, bytes.size);
+        return FileContent{.text = std::move(decoded.text),
+                           .format = decoded.format,
+                           .stamp = bytes.stamp,
+                           .binary = decoded.binary};
+    });
 }
 
 } // namespace ord

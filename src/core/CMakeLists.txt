@@ -4,6 +4,7 @@
 add_library(ord_core STATIC
     encoding.cpp encoding.h
     file.cpp file.h
+    recovery.cpp recovery.h
     text.cpp text.h
     text_buffer.cpp text_buffer.h
     utf8.cpp utf8.h)
