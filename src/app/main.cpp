@@ -27,7 +27,6 @@
 #include <filesystem>
 #include <future>
 #include <optional>
-#include <print>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <thread>
@@ -169,11 +168,13 @@ int main(int argc, char** argv) {
         std::vector<const char*>(arguments.begin() + (argc > 0 ? 1 : 0), arguments.end()),
         std::filesystem::current_path(error));
     if (!options.error.empty()) {
-        std::println(stderr, "{}\nTry “ord --help”.", options.error);
+        std::fputs((options.error + "\nTry “ord --help”.\n").c_str(), stderr);
         return 2;
     }
     if (options.help || options.version) {
-        std::print("{}", options.help ? ord::command_line_help : "Ord " ORD_VERSION "\n");
+        const std::string_view answer =
+            options.help ? ord::command_line_help : "Ord " ORD_VERSION "\n";
+        std::fwrite(answer.data(), 1, answer.size(), stdout);
         return 0;
     }
     if (options.read_input) {

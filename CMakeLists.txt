@@ -5,6 +5,7 @@ project(ord VERSION 0.0.1 LANGUAGES C CXX DESCRIPTION "A beautiful and fast text
 
 option(ORD_WERROR "Treat warnings as errors" ON)
 option(ORD_BENCH_HOOKS "Build the benchmark driver into ord (inactive unless ORD_BENCH is set)" ON)
+option(ORD_FUZZ "Build the fuzz tests (Clang only)" OFF)
 set(ORD_SANITIZE "" CACHE STRING "Value for -fsanitize=, for example address,undefined")
 
 set(CMAKE_CXX_STANDARD 26)
@@ -33,6 +34,8 @@ install(FILES assets/desktop/ord.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADI
 install(FILES LICENSE assets/fonts/Nunito-OFL.txt third_party/grammars/README.md
     DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ord)
 
-if(BUILD_TESTING)
+if(ORD_FUZZ)
+    add_subdirectory(tests/fuzz)
+elseif(BUILD_TESTING)
     add_subdirectory(tests)
 endif()

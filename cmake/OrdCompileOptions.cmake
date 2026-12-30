@@ -17,6 +17,9 @@ target_compile_options(ord_options INTERFACE
 # Checks in the standard library, in every configuration.
 target_compile_definitions(ord_options INTERFACE _GLIBCXX_ASSERTIONS)
 
+if(ORD_FUZZ)
+    target_compile_options(ord_options INTERFACE -fsanitize=fuzzer-no-link)
+endif()
 if(ORD_SANITIZE)
     target_compile_options(ord_options INTERFACE -fsanitize=${ORD_SANITIZE} -fno-sanitize-recover=all)
     target_link_options(ord_options INTERFACE -fsanitize=${ORD_SANITIZE})

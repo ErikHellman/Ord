@@ -3,6 +3,7 @@
 #include "core/command_line.h"
 
 #include <charconv>
+#include <memory>
 
 namespace ord {
 namespace {
@@ -56,9 +57,10 @@ public:
 
     std::string_view field() {
         std::size_t size = 0;
-        const char* end = rest_.data() + rest_.size();
-        const auto [stop, error] = std::from_chars(rest_.data(), end, size);
-        const auto used = static_cast<std::size_t>(stop - rest_.data());
+        const char* begin = std::to_address(rest_.begin());
+        const char* end = std::to_address(rest_.end());
+        const auto [stop, error] = std::from_chars(begin, end, size);
+        const auto used = static_cast<std::size_t>(stop - begin);
         if (error != std::errc() || stop == end || *stop != ':' || size > rest_.size() - used - 1) {
             valid = false;
             rest_ = {};

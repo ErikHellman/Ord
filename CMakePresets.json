@@ -52,13 +52,20 @@
       "displayName": "Thread sanitizer (Clang)",
       "inherits": "clang",
       "cacheVariables": { "ORD_SANITIZE": "thread" }
+    },
+    {
+      "name": "fuzz",
+      "displayName": "Fuzz tests with sanitizers (Clang)",
+      "inherits": "clang",
+      "cacheVariables": { "ORD_SANITIZE": "address,undefined", "ORD_FUZZ": "ON" }
     }
   ],
   "buildPresets": [
     { "name": "release", "configurePreset": "release" },
     { "name": "debug", "configurePreset": "debug" },
     { "name": "asan", "configurePreset": "asan" },
-    { "name": "tsan", "configurePreset": "tsan" }
+    { "name": "tsan", "configurePreset": "tsan" },
+    { "name": "fuzz", "configurePreset": "fuzz", "targets": [ "fuzz_edit", "fuzz_editorconfig", "fuzz_encoding", "fuzz_search", "fuzz_state", "fuzz_syntax" ] }
   ],
   "testPresets": [
     {

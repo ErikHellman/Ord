@@ -1,7 +1,8 @@
 # Ord - A beautiful and fast text editor for Linux desktop
 
-Ord is in phase 1: the editor. It has tabs, saves files safely, wraps long lines, and keeps
-unsaved text after a crash. Find, syntax colors and more follow.
+Ord is a text editor for source code and text. It has tabs, saves files safely, keeps unsaved text
+after a crash, and has find and replace, syntax colors, several carets and six themes. Previews,
+folders and Git follow. [docs/progress.md](docs/progress.md) lists what is there and what is not.
 
 ## Build
 

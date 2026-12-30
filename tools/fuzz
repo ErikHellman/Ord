@@ -1,0 +1,34 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Gives random files to all readers of Ord, at the same time.
+#
+#   tools/fuzz [seconds]    60 seconds if not given
+#
+# The inputs that reach new code stay in build/fuzz/corpus for the next run. An input that ends a
+# reader goes to build/fuzz/found.
+cd "$(dirname "$0")/.." || exit 1
+unset DEBUGINFOD_URLS
+cmake --preset fuzz >/dev/null && nice cmake --build --preset fuzz || exit 1
+folder=$PWD/build/fuzz
+mkdir -p "$folder/found"
+rm -f "$folder/failed"
+for program in "$folder"/tests/fuzz/fuzz_*; do
+    [ -x "$program" ] && [ -f "$program" ] || continue
+    name=${program##*/fuzz_}
+    mkdir -p "$folder/corpus/$name"
+    (
+        if nice "$program" -max_total_time="${1:-60}" -timeout=10 -rss_limit_mb=3000 -max_len=8192 \
+            -print_final_stats=1 -artifact_prefix="$folder/found/$name-" \
+            "$folder/corpus/$name" tests/fuzz/seeds >"$folder/$name.log" 2>&1; then
+            echo "ok      $name: $(sed -n 's/^stat::number_of_executed_units: *//p' "$folder/$name.log") inputs"
+        else
+            echo "FAILED  $name"
+            grep -E 'Wrong result|ERROR|SUMMARY|runtime error|Test unit written' "$folder/$name.log" | head -8
+            touch "$folder/failed"
+        fi
+    ) &
+done
+wait
+[ ! -e "$folder/failed" ]
