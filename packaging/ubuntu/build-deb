@@ -18,10 +18,13 @@ own=$root/usr/lib/ord/qt
 cmake -S "/tmp/ord-$version" -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_C_COMPILER=gcc-16 -DCMAKE_CXX_COMPILER=g++-16 -DCMAKE_PREFIX_PATH=$qt \
     -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_RPATH='$ORIGIN/../lib/ord/qt/lib' \
-    -DORD_WERROR=OFF -DORD_BENCH_HOOKS=OFF
+    -DORD_WERROR=OFF -DORD_BENCH_HOOKS=OFF -DCMAKE_CXX_FLAGS=-g \
+    -DORD_PACKAGE=ubuntu $(cat /work/vaka-options)
 cmake --build /tmp/build
 ctest --test-dir /tmp/build --output-on-failure -j "$(nproc)"
 DESTDIR=$root cmake --install /tmp/build --strip
+mkdir -p /work/debug # for the names in crash reports
+objcopy --only-keep-debug /tmp/build/src/app/ord /work/debug/ord.debug
 
 # Only the parts of Qt that Ord loads
 mkdir -p $own/lib $own/plugins $own/qml

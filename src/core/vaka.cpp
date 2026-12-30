@@ -125,6 +125,7 @@ std::string crash_item(const VakaSource& source, const CrashReport& report,
         frames.push_back(frame.end());
     }
     std::vector<std::string> images;
+    images.reserve(report.images.size());
     for (const CrashReport::Image& image : report.images) {
         images.push_back(Object()
                              .text("type", "elf")
@@ -246,7 +247,8 @@ VakaAnswer vaka_answer(int status) {
 }
 
 std::chrono::seconds vaka_pause(int failures) {
-    return std::chrono::seconds(std::min(300, 60 << std::clamp(failures - 1, 0, 3)));
+    return std::chrono::seconds(
+        std::min(300U, 60U << static_cast<unsigned>(std::clamp(failures - 1, 0, 3))));
 }
 
 } // namespace ord

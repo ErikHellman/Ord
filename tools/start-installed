@@ -43,4 +43,21 @@ wait $first || fail 'Ord did not end well'
 echo "PDF and archive opened"
 grep -q second.txt "$HOME/.local/state/ord/session" || fail 'The tabs were not kept'
 grep -iE 'qrc:|qt\.|error|not found' /tmp/ord.log | grep -v wl_ | sort -u | head
+# A crash leaves a report on the disk, if this package has the key. Nothing is sent: the notice was
+# not read, and the server has no address here.
+ord second.txt >/tmp/ord.log 2>&1 &
+crashed=$!
+sleep 2
+kill -SEGV $crashed
+wait $crashed 2>/dev/null
+reports=$HOME/.local/state/ord/vaka
+if grep -a -q X-Vaka-Key "$(command -v ord)"; then
+    grep -q '^image .* ord$' "$reports"/crash-* || fail 'No report of a crash'
+    cp "$reports"/crash-* /work/pictures/crash-report.txt
+    [ ! -e "$reports/sent" ] || fail 'It sent something before the notice was read'
+    echo 'A crash leaves a report'
+else
+    [ ! -e "$reports" ] || fail 'A package without a key wrote a report'
+    echo 'This package has no key and wrote no report'
+fi
 ord --version

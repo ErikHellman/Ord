@@ -36,7 +36,8 @@ colors for many languages, git changes, and themes for light and dark desktops.
 %autosetup
 
 %build
-%cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DORD_WERROR=OFF -DORD_BENCH_HOOKS=OFF
+%cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DORD_WERROR=OFF -DORD_BENCH_HOOKS=OFF \
+    -DORD_PACKAGE=fedora $(cat %{_sourcedir}/vaka-options)
 %cmake_build
 
 %install

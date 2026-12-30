@@ -7,6 +7,7 @@ pkgrel=1
 pkgdesc='A beautiful and fast text editor'
 arch=(x86_64)
 license=(Apache-2.0 BSD-3-Clause MIT OFL-1.1)
+options=(debug strip) # The package ord-debug has the names for crash reports.
 depends=(libgcc libstdc++ glibc fontconfig freetype2 harfbuzz hicolor-icon-theme libarchive libglvnd
          md4c pcre2 qt6-base qt6-declarative qt6-svg tree-sitter wayland zlib)
 makedepends=(cmake ninja wayland-protocols)
@@ -26,7 +27,8 @@ sha256sums=(SKIP) # made on this computer
 build() {
     # The options of Ord have the hardening flags. Its own check needs the asserts of the library.
     cmake -S $pkgname-$pkgver -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-        -DCMAKE_INSTALL_PREFIX=/usr -DORD_WERROR=OFF -DORD_BENCH_HOOKS=OFF
+        -DCMAKE_INSTALL_PREFIX=/usr -DORD_WERROR=OFF -DORD_BENCH_HOOKS=OFF \
+        -DORD_PACKAGE=arch $(cat "$startdir/vaka-options")
     cmake --build build
 }
 

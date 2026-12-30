@@ -321,12 +321,13 @@ TEST_F(TelemetryTest, ANewNumberHasNothingInCommonWithTheOldOne) {
     Telemetry telemetry(settings, setup());
     telemetry.begin();
     ASSERT_TRUE(wait_until([&] { return !sent.empty(); }));
+    ASSERT_TRUE(wait_until([&] { return !read("id").empty(); })); // Another thread writes it.
     const std::string before = read("id");
     sent.clear();
     telemetry.renew();
     count_use("folder_open");
     ASSERT_TRUE(wait_until([&] { return count("folder_open") == 1; }));
-    EXPECT_NE(read("id"), before);
+    EXPECT_TRUE(wait_until([&] { return !read("id").empty() && read("id") != before; }));
     EXPECT_EQ(count(before), 0);
 }
 
@@ -356,9 +357,10 @@ TEST(VakaSender, FollowsTheContract) {
 TEST(VakaSender, SaysThatThereIsNoServer) {
     int answer = -1;
     // Without encryption it goes to nobody else.
-    VakaSender(QUrl(u"http://192.0.2.1"_s), "vk_test", "0.6.0").send("{}", [&](int status) {
-        answer = status;
-    });
+    // Both live to the end: the thread sanitizer stops when a new thread gets the number of an old
+    // one.
+    VakaSender open(QUrl(u"http://192.0.2.1"_s), "vk_test", "0.6.0");
+    open.send("{}", [&](int status) { answer = status; });
     EXPECT_EQ(answer, 0);
     answer = -1;
     QUrl closed;

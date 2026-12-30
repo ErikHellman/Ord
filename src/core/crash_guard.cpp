@@ -99,8 +99,8 @@ private:
 
 template <typename T>
 const T* at_address(std::uintptr_t address) {
-    return reinterpret_cast<const T*>(
-        address); // NOLINT(performance-no-int-to-ptr,*-reinterpret-cast)
+    // NOLINTNEXTLINE(performance-no-int-to-ptr,*-reinterpret-cast)
+    return reinterpret_cast<const T*>(address);
 }
 
 // The build ID in the memory of a loaded file
@@ -291,7 +291,8 @@ void crash_handler(int signal, siginfo_t* info, void* context) {
         write_crash(signal, context);
         ::alarm(0);
     } else if (nobody != me) {
-        ::sleep(4); // Another thread writes, and then ends the program.
+        // Another thread writes, and then ends the program.
+        ::sleep(4); // NOLINT(concurrency-mt-unsafe): it is safe in a handler of signals
     }
     for (const int each : crash_signals) {
         set_default(each);
@@ -363,7 +364,7 @@ void CrashGuard::install(const std::filesystem::path& folder, std::string_view s
         ::sigaction(crash_signals.at(i), &action, &state.before.at(i));
     }
     action.sa_sigaction = freeze_handler;
-    action.sa_flags = SA_SIGINFO | SA_ONSTACK | static_cast<int>(SA_RESTART);
+    action.sa_flags = SA_SIGINFO | SA_ONSTACK | SA_RESTART;
     ::sigaction(freeze_signal(), &action, nullptr);
     state.installed = true;
 }

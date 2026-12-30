@@ -68,6 +68,10 @@ protected:
         QProcess ord;
         QProcessEnvironment all = environment();
         all.insert(u"ORD_SCRIPT"_s, path(u"steps.txt"_s));
+        // The sanitizers have handlers of their own, which would hide the signal.
+        for (const QString& name : {u"ASAN_OPTIONS"_s, u"TSAN_OPTIONS"_s}) {
+            all.insert(name, all.value(name) + u" handle_segv=0"_s);
+        }
         ord.setProcessEnvironment(all);
         ord.setWorkingDirectory(files.path());
         ord.setProcessChannelMode(QProcess::MergedChannels);

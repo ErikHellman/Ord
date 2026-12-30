@@ -99,7 +99,7 @@ std::vector<fs::path> reports_in(const fs::path& folder) {
 
 // Another Ord still writes this file, or can still go on after a freeze.
 bool is_in_use(const CrashReport& report) {
-    constexpr std::int64_t day = 24 * 60 * 60;
+    constexpr std::int64_t day = 86'400;
     const std::int64_t age =
         std::chrono::duration_cast<std::chrono::seconds>(now().time_since_epoch()).count() -
         report.time;
@@ -122,7 +122,7 @@ std::string desktop() {
     return "other";
 }
 
-std::string session_type() {
+std::string_view session_type() {
     const QString platform = QGuiApplication::platformName();
     return platform.startsWith("wayland"_L1) ? "wayland" : platform == "xcb"_L1 ? "x11" : "other";
 }
@@ -360,7 +360,7 @@ void Telemetry::countLaunch() {
                          {"custom_font", settings_.fontFamily() != "monospace"_L1},
                          {"text_scale", settings_.zoom()},
                          {"desktop", desktop()},
-                         {"session", session_type()},
+                         {"session", std::string(session_type())},
                          {"package", setup_.package.empty() ? "other" : setup_.package}});
 }
 
@@ -412,7 +412,8 @@ void Telemetry::begin() {
         return;
     }
     start_ = Clock::now() + setup_.first;
-    source_.tags = {{"qt", qVersion()}, {"desktop", desktop()}, {"session", session_type()}};
+    source_.tags = {
+        {"qt", qVersion()}, {"desktop", desktop()}, {"session", std::string(session_type())}};
     if (QAbstractEventDispatcher* const events = QAbstractEventDispatcher::instance()) {
         connect(
             events, &QAbstractEventDispatcher::awake, this,

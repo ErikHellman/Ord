@@ -9,6 +9,11 @@
 # The results are in build/packages. The Ubuntu package brings its own Qt, because Ubuntu has an
 # older one. It needs the archives of Qt 6.12.1 (Base, Declarative, Wayland, Svg,
 # Multimedia) and its ICU in the folder ORD_QT.
+#
+# With the file vaka-key, which is not in the repository, the package can send crash reports and usage
+# counts (docs/privacy.md). ORD_VAKA_ENVIRONMENT is "production" if it is not set.
+#
+# The files for the names of functions in crash reports are in build/packages/*/debug.
 set -e
 cd "$(dirname "$0")/.."
 version=$(sed -n 's/^project(ord VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
@@ -21,6 +26,13 @@ tools/get-pdfium
 # All that git knows, with the changes that have no commit yet, and the library for PDFs
 { git ls-files -z; printf 'third_party/pdfium/lib/libpdfium.so\0'; } | tar --null -T - --transform "s,^,ord-$version/," -czf "$out/ord-$version.tar.gz"
 cp packaging/"$distribution"/* "$out"
+
+if [ -s vaka-key ]; then
+    printf -- '-DORD_VAKA_KEY=%s -DORD_VAKA_ENVIRONMENT=%s' "$(cat vaka-key)" "${ORD_VAKA_ENVIRONMENT:-production}" >"$out/vaka-options"
+else
+    echo "Without the file vaka-key, this package cannot send crash reports."
+    : >"$out/vaka-options"
+fi
 
 podman build -q -t "ord-build-$distribution" -f "packaging/$distribution/Containerfile" packaging
 run() {
@@ -43,4 +55,5 @@ ubuntu)
         ord-build-ubuntu sh build-deb "$version"
     ;;
 esac
+rm "$out/vaka-options"
 ls -l "$out"

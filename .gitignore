@@ -3,6 +3,8 @@
 /bench/results/*
 !/bench/results/*.md
 !/bench/results/*.png
+# The key for crash reports and usage counts, which only the packages of the project get
+/vaka-key
 /compile_commands.json
 /CMakeUserPresets.json
 .cache/

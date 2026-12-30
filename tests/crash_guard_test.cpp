@@ -81,12 +81,17 @@ TEST_F(CrashGuardTest, ABrokenPointer) {
     EXPECT_FALSE(text.contains("/"));
 }
 
+// The sanitizer would read the type of the function first, and that is another crash.
+#ifdef __clang__
+[[clang::no_sanitize("undefined")]]
+#endif
+void call_nothing() {
+    void (*volatile nothing)() = nullptr;
+    nothing();
+}
+
 TEST_F(CrashGuardTest, ACallOfNothing) {
-    const auto action = [] {
-        void (*volatile nothing)() = nullptr;
-        nothing();
-    };
-    EXPECT_EQ(crash(action), SIGSEGV);
+    EXPECT_EQ(crash([] { call_nothing(); }), SIGSEGV);
     ASSERT_TRUE(report) << text;
     ASSERT_GT(report->frames.size(), 1U) << text;
     EXPECT_EQ(report->frames[0], 0U);
