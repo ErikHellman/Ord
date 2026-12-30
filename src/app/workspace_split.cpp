@@ -42,6 +42,11 @@ void Workspace::updateSides() {
     if (right != nullptr && right == left_.document()) {
         left_.show(nullptr, nullptr, nullptr);
     }
+    for (Document* document : {left, right}) {
+        if (document != nullptr) {
+            document->openNow();
+        }
+    }
     left_.show(left, gitOf(left), searchOf(left));
     right_.show(right, gitOf(right), searchOf(right));
     const bool was_right = right_.active();
@@ -55,6 +60,7 @@ void Workspace::updateSides() {
         Q_EMIT splitChanged();
         namesChanged();
     }
+    Q_EMIT sessionChanged();
 }
 
 // The tab that the user saw before this one
@@ -71,6 +77,7 @@ void Workspace::setSplitPart(double part) {
     if (part != split_part_) {
         split_part_ = part;
         Q_EMIT splitPartChanged();
+        Q_EMIT sessionChanged();
     }
 }
 

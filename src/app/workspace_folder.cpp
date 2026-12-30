@@ -66,6 +66,7 @@ void Workspace::setFolder(const std::filesystem::path& folder) {
     findRepository();
     updateFolderTabs();
     Q_EMIT folderChanged();
+    Q_EMIT sessionChanged();
 }
 
 // ---------------------------------------------------------------- git

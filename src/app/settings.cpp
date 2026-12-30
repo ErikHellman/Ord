@@ -64,6 +64,10 @@ void Settings::load() {
     sidebar_width_ = std::clamp(file_.value("sidebar-width"_L1, sidebar_width_).toDouble(),
                                 narrowest_sidebar, widest_sidebar);
     reopen_subfolders_ = file_.value("reopen-subfolders"_L1, reopen_subfolders_).toBool();
+    const QString reopen = file_.value("reopen-at-launch"_L1).toString();
+    reopen_ = reopen == "last"_L1      ? Reopen::LastFile
+              : reopen == "nothing"_L1 ? Reopen::Nothing
+                                       : Reopen::AllTabs;
     recent_ = file_.value("recent"_L1).toStringList();
 }
 
@@ -162,6 +166,13 @@ void Settings::setSidebarWidth(double width) {
 void Settings::setReopenSubfolders(bool on) {
     reopen_subfolders_ = on;
     store(u"reopen-subfolders"_s, on);
+}
+
+void Settings::setReopen(Reopen reopen) {
+    reopen_ = reopen;
+    store(u"reopen-at-launch"_s, reopen == Reopen::LastFile  ? u"last"_s
+                                 : reopen == Reopen::Nothing ? u"nothing"_s
+                                                             : u"all"_s);
 }
 
 void Settings::addRecentFile(const QString& path) {

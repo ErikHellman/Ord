@@ -12,6 +12,8 @@
 #include "side.h"
 
 #include "core/command_line.h"
+#include "core/recovery.h"
+#include "core/session.h"
 
 #include <QAbstractListModel>
 #include <QPointer>
@@ -23,6 +25,7 @@
 
 #include <deque>
 #include <functional>
+#include <map>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -144,6 +147,21 @@ public:
     Q_INVOKABLE void setMenuRow(int row) { menu_row_ = row; }
     void followRename(const std::filesystem::path& from, const std::filesystem::path& to);
 
+    // The tabs of the last time. Their files open when they show. The document in front is one that
+    // is loaded already, or null for the tab that was in front.
+    void restore(const Session::Window& window, std::unique_ptr<Document> front);
+    // The unsaved text of one of these tabs. False if no tab waits for this copy.
+    bool recoverTab(const std::string& copy, const std::string& own_id, const RecoveryCopy& text);
+    bool waitsFor(const std::string& copy) const { return restored_.contains(copy); }
+    // The tabs whose text did not come go away.
+    void endRestore();
+    Session::Window sessionWindow() const;
+    // While the program works before it ends. The user can cancel.
+    void showProgress(const QString& title, const QString& text,
+                      const std::function<void()>& cancel);
+    void endProgress();
+    bool mayClose() const { return may_close_; }
+
     // For the next time that the files open.
     void rememberPlaces();
 
@@ -211,6 +229,7 @@ Q_SIGNALS:
     void pickerChanged();
     void questionChanged();
     void folderChanged();
+    void sessionChanged(); // something that sessionWindow() has
     void sidebarActiveChanged();
     void folderWanted(const std::filesystem::path& folder);
     void fileInNewWindowWanted(const std::filesystem::path& file);
@@ -311,6 +330,8 @@ private:
     double split_part_ = 0.5;
     std::vector<QPointer<Document>> history_; // the tab that showed last is at the end
     QPointer<Document> menu_tab_;
+    std::map<std::string, QPointer<Document>> restored_; // by their copies, until they come
+    bool shows_progress_ = false;
     QPointer<Document> dropped_; // a tab from another window
     std::unique_ptr<FolderModel> folder_;
     std::shared_ptr<Repository> folder_repository_;

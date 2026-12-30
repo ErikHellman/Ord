@@ -21,15 +21,33 @@ constexpr double parts = 10'000;
 
 } // namespace
 
+void Session::Window::remove(std::size_t tab) {
+    tabs.erase(tabs.begin() + static_cast<std::ptrdiff_t>(tab));
+    const auto moved = [tab](std::size_t index) { return index > tab ? index - 1 : index; };
+    if (beside == tab) {
+        beside.reset();
+    } else if (current == tab && beside) { // the other side gets the window
+        current = moved(*std::exchange(beside, std::nullopt));
+    } else {
+        current = std::min(moved(current), tabs.empty() ? 0 : tabs.size() - 1);
+        if (beside) {
+            beside = moved(*beside);
+        }
+    }
+}
+
 std::string Session::encode() const {
     std::string out(session_signature);
     const auto number = [&out](std::size_t value) { put_field(out, std::to_string(value)); };
     number(windows.size());
     for (const Window& window : windows) {
         put_field(out, window.folder.native());
-        number(window.files.size());
-        for (const std::filesystem::path& file : window.files) {
-            put_field(out, file.native());
+        number(window.tabs.size());
+        for (const Tab& tab : window.tabs) {
+            put_field(out, tab.file.native());
+            put_field(out, tab.copy);
+            put_field(out, tab.language);
+            number(tab.read_only ? 1 : 0);
         }
         number(window.current);
         number(window.beside ? *window.beside + 1 : 0);
@@ -60,8 +78,14 @@ std::optional<Session> Session::decode(std::string_view bytes) {
             return std::nullopt;
         }
         for (std::size_t j = 0; j < files && reader.valid; ++j) {
-            window.files.emplace_back(std::string(reader.field()));
-            reader.valid = reader.valid && window.files.back().is_absolute();
+            Tab tab;
+            tab.file = std::string(reader.field());
+            tab.copy = reader.field();
+            tab.language = reader.field();
+            tab.read_only = reader.number() != 0;
+            reader.valid = reader.valid && !tab.copy.contains('/') &&
+                           (tab.file.empty() ? !tab.copy.empty() : tab.file.is_absolute());
+            window.tabs.push_back(std::move(tab));
         }
         window.current = reader.number();
         if (const std::size_t beside = reader.number(); beside != 0) {

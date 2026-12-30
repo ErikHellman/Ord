@@ -102,6 +102,75 @@ constexpr int save = 0;
 constexpr int discard = 1;
 constexpr int cancel = 2;
 
+TEST_F(Tabs, ComeBackAtTheNextLaunch) {
+    open(put("a", "1"));
+    Document* b = open(put("b.txt", "{}"));
+    b->setLanguage(*language_by_id("json"));
+    Document* c = open(put("c", "3"));
+    type(c, "new ");
+    Document* untitled = workspace->newTab();
+    type(untitled, "no file yet");
+    workspace->newTab(); // unused, so it does not come back
+    workspace->select(1);
+    workspace->showAside(2);
+    workspace->setSplitPart(0.3);
+    int kept = 0;
+    for (Document* document : {c, untitled}) {
+        document->keepForNextLaunch([&](bool good) { kept += good ? 1 : 0; });
+    }
+    ASSERT_TRUE(wait([&] { return kept == 2; }));
+    const Session::Window window = workspace->sessionWindow();
+    EXPECT_EQ(window.tabs.size(), 4U);
+    EXPECT_EQ(Session::decode(Session{.windows = {window}}.encode())->windows[0], window);
+    EXPECT_TRUE(workspace->requestClose()); // without a question
+    EXPECT_FALSE(asks());
+
+    // The next launch
+    workspace.reset();
+    storage.reset();
+    storage = std::make_unique<Storage>(folder / "recovery");
+    workspace = std::make_unique<Workspace>(
+        Services{.storage = *storage, .settings = *settings, .chooser = chooser, .git = git});
+    workspace->restore(window, nullptr);
+    EXPECT_EQ(names(), u"a b.txt c Untitled");
+    EXPECT_EQ(workspace->current(), window.current);
+    EXPECT_TRUE(workspace->isSplit());
+    EXPECT_NEAR(workspace->splitPart(), 0.3, 0.001);
+    EXPECT_FALSE(workspace->documentAt(0)->loaded()); // nobody looks at it
+    for (const std::string& id : storage->recovery().abandoned()) {
+        const auto copy = storage->recovery().read(id);
+        EXPECT_TRUE(workspace->recoverTab(id, *storage->recovery().adopt(id), *copy));
+    }
+    workspace->endRestore();
+    EXPECT_EQ(workspace->count(), 4);
+    EXPECT_EQ(workspace->documentAt(1)->language().id, "json");
+    EXPECT_EQ(workspace->documentAt(2)->text().substr(0, 9), "new 3");
+    EXPECT_TRUE(workspace->documentAt(2)->modified());
+    EXPECT_EQ(workspace->documentAt(3)->text().substr(0, 99), "no file yet");
+    workspace->run(CommandId::SplitEditor); // ends it
+    workspace->select(0);
+    EXPECT_TRUE(wait([&] { return workspace->document()->loaded(); }));
+    EXPECT_EQ(workspace->document()->text().substr(0, 9), "1");
+}
+
+TEST_F(Tabs, TheFileOfTheCommandIsInFrontOfTheOldTabs) {
+    const Session::Window window{.tabs = {{.file = put("a", "1")}, {.file = put("b", "2")}},
+                                 .current = 1};
+    auto front = std::make_unique<Document>(storage.get());
+    front->open(put("c", "3"));
+    workspace->restore(window, std::move(front));
+    EXPECT_EQ(names(), u"a b c");
+    EXPECT_EQ(workspace->current(), 2);
+}
+
+TEST_F(Tabs, AnUntitledTabWithoutItsTextGoesAway) {
+    workspace->restore({.tabs = {{.file = put("a", "1")}, {.copy = "gone"}}, .current = 1},
+                       nullptr);
+    EXPECT_EQ(workspace->count(), 2);
+    workspace->endRestore();
+    EXPECT_EQ(names(), u"a");
+}
+
 TEST_F(Tabs, AsksHowALargeFileOpens) {
     const fs::path file = put("large.log", "one\ntwo\n");
     fs::resize_file(file, 60'000'000);

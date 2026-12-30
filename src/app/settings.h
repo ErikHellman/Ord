@@ -84,6 +84,11 @@ public:
     bool reopenSubfolders() const { return reopen_subfolders_; }
     void setReopenSubfolders(bool on);
 
+    // What a launch without a file opens
+    enum class Reopen : std::uint8_t { AllTabs, LastFile, Nothing };
+    Reopen reopen() const { return reopen_; }
+    void setReopen(Reopen reopen);
+
     // The files and folders that were used last. A folder has a '/' at its end.
     QStringList recentFiles() const { return recent_; }
     void addRecentFile(const QString& path);
@@ -110,6 +115,7 @@ private:
     QString font_family_ = QStringLiteral("monospace");
     double sidebar_width_ = default_sidebar;
     bool reopen_subfolders_ = true;
+    Reopen reopen_ = Reopen::AllTabs;
     QStringList recent_;
 };
 

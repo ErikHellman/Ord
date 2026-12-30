@@ -13,10 +13,17 @@ namespace ord {
 
 // The windows and tabs, for the next launch.
 struct Session {
+    struct Tab {
+        std::filesystem::path file; // empty for an untitled text
+        std::string copy;           // the name of the recovery copy with its unsaved text
+        std::string language;       // that the user has chosen
+        bool read_only = false;     // in the viewer for large files
+        bool operator==(const Tab&) const = default;
+    };
     struct Window {
         std::filesystem::path folder; // empty without a sidebar
-        std::vector<std::filesystem::path> files;
-        std::size_t current = 0;           // an index in files
+        std::vector<Tab> tabs;
+        std::size_t current = 0;           // an index in tabs
         std::optional<std::size_t> beside; // the file on the other side of a split
         bool beside_is_left = false;
         double split = 0.5; // the part of the left side
@@ -24,6 +31,7 @@ struct Session {
         int height = 0;
         bool maximized = false;
         bool operator==(const Window&) const = default;
+        void remove(std::size_t tab);
     };
     std::vector<Window> windows; // the last one was in front
     bool operator==(const Session&) const = default;

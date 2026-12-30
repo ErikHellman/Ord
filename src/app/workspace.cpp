@@ -144,6 +144,7 @@ void Workspace::namesChanged() {
         Q_EMIT dataChanged(index(0), index(count() - 1), {FolderRole, PreviewRole, BesideRole});
     }
     updateFolderTabs();
+    Q_EMIT sessionChanged();
 }
 
 // ---------------------------------------------------------------- tabs
@@ -194,6 +195,10 @@ void Workspace::prepare(Document* added) {
         updateFolderTabs();
     });
     connect(added, &Document::saved, this, [this, added] { keepTab(added); });
+    for (const auto change : {&Document::modifiedChanged, &Document::recoveryChanged,
+                              &Document::languageChanged, &Document::viewerChanged}) {
+        connect(added, change, this, &Workspace::sessionChanged);
+    }
 }
 
 void Workspace::insert(std::unique_ptr<Document> document, int place) {
@@ -625,7 +630,8 @@ void Workspace::cancelClosing() {
 void Workspace::continueClosing() {
     while (closing_ && closing_->next < closing_->all.size()) {
         Document* document = closing_->all[closing_->next];
-        if (document == nullptr || (!document->modified() && !document->saving())) {
+        if (document == nullptr || document->leaves() ||
+            (!document->modified() && !document->saving())) {
             ++closing_->next;
             continue;
         }
@@ -668,7 +674,9 @@ void Workspace::continueClosing() {
     if (done.window || done.all.size() == tabs_.size()) { // the last tab closes its window
         rememberPlaces();
         for (const auto& tab : tabs_) {
-            tab->discardRecovery();
+            if (!tab->leaves()) {
+                tab->discardRecovery();
+            }
         }
         may_close_ = true;
         Q_EMIT closeWindow();
@@ -711,6 +719,128 @@ void Workspace::answer(int button, const QString& input) {
     Q_EMIT questionChanged();
     if (then) {
         then(button, input);
+    }
+}
+
+void Workspace::showProgress(const QString& title, const QString& text,
+                             const std::function<void()>& cancel) {
+    shows_progress_ = true;
+    questions_.push_front({.title = title,
+                           .text = text,
+                           .buttons = {tr("Cancel")},
+                           .then = [this, cancel](int, const QString&) {
+                               shows_progress_ = false;
+                               cancel();
+                           }});
+    Q_EMIT questionChanged();
+}
+
+void Workspace::endProgress() {
+    if (std::exchange(shows_progress_, false)) {
+        questions_.pop_front();
+        Q_EMIT questionChanged();
+    }
+}
+
+// ---------------------------------------------------------------- session
+
+Session::Window Workspace::sessionWindow() const {
+    Session::Window window;
+    window.folder = folder_ != nullptr ? folder_->root() : std::filesystem::path();
+    window.beside_is_left = beside_left_;
+    window.split = split_part_;
+    for (const auto& tab : tabs_) {
+        const std::string copy = tab->modified() ? tab->recoveryId() : std::string();
+        if (tab->isPassing() || (tab->file().empty() && copy.empty())) {
+            continue;
+        }
+        if (tab.get() == document()) {
+            window.current = window.tabs.size();
+        } else if (tab.get() == beside_) {
+            window.beside = window.tabs.size();
+        }
+        window.tabs.push_back(
+            {.file = tab->file(),
+             .copy = copy,
+             .language = tab->languageChosen() ? std::string(tab->language().id) : std::string(),
+             .read_only = tab->viewer() != nullptr});
+    }
+    if (window.beside == window.current) { // the tab in front is not a part of the session
+        window.beside.reset();
+    }
+    return window;
+}
+
+void Workspace::restore(const Session::Window& window, std::unique_ptr<Document> front) {
+    beginResetModel();
+    int current = -1;
+    QPointer<Document> beside;
+    for (std::size_t i = 0; i < window.tabs.size(); ++i) {
+        const Session::Tab& tab = window.tabs[i];
+        const bool same = front != nullptr && !tab.file.empty() && tab.file == front->file();
+        std::unique_ptr<Document> document =
+            same ? std::move(front) : std::make_unique<Document>(&services_.storage);
+        if (const Language* language = language_by_id(tab.language)) {
+            document->setLanguage(*language);
+        }
+        if (same) {
+            current = static_cast<int>(tabs_.size());
+        } else if (!tab.file.empty()) {
+            document->openLater(tab.file, tab.read_only);
+        }
+        if (!tab.copy.empty()) {
+            restored_[tab.copy] = document.get();
+        }
+        if (window.beside == i) {
+            beside = document.get();
+        }
+        prepare(document.get());
+        tabs_.push_back(std::move(document));
+    }
+    const int last = static_cast<int>(window.current);
+    if (front != nullptr) {
+        prepare(front.get());
+        current = window.tabs.empty() ? 0 : last + 1;
+        tabs_.insert(tabs_.begin() + current, std::move(front));
+    } else if (tabs_.empty()) {
+        auto document = std::make_unique<Document>(&services_.storage);
+        document->create();
+        prepare(document.get());
+        tabs_.push_back(std::move(document));
+        current = 0;
+    } else if (current < 0) {
+        current = last;
+    }
+    endResetModel();
+    if (beside != documentAt(current)) {
+        beside_ = beside;
+        beside_left_ = window.beside_is_left;
+    }
+    split_part_ = std::clamp(window.split, 0.05, 0.95);
+    show(current);
+    Q_EMIT countChanged();
+    namesChanged();
+}
+
+bool Workspace::recoverTab(const std::string& copy, const std::string& own_id,
+                           const RecoveryCopy& text) {
+    const auto entry = restored_.extract(copy);
+    if (entry.empty() || entry.mapped() == nullptr || entry.mapped()->modified()) {
+        return false;
+    }
+    entry.mapped()->recover(own_id, text);
+    return true;
+}
+
+void Workspace::endRestore() {
+    for (const auto& [copy, document] : std::exchange(restored_, {})) {
+        if (document != nullptr && document->file().empty() && !document->loaded()) {
+            if (count() == 1) {
+                document->create();
+            } else {
+                remove(indexOf(document));
+            }
+        }
     }
 }
 

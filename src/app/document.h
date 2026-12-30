@@ -71,6 +71,9 @@ public:
     void open(const std::filesystem::path& file, std::future<LoadedFile> content);
     // The file has a tab, but it is not read before one of the functions around this one.
     void expect(const std::filesystem::path& file) { setFile(file); }
+    // The same, and openNow() reads it when somebody looks at it for the first time.
+    void openLater(const std::filesystem::path& file, bool read_only);
+    void openNow();
     // Shows a large file, or a growing file with the output of a program, without reading it.
     void openReadOnly(const std::filesystem::path& file);
     void follow(const std::filesystem::path& stream);
@@ -148,7 +151,16 @@ public:
     // The user gives up the unsaved changes, or there are none.
     void discardRecovery();
     // Writes the recovery copy now.
-    void keepRecovery();
+    void keepRecovery() { keepRecovery({}); }
+    void keepRecovery(const std::function<void(bool kept)>& then);
+    // At a quit. If this works, nothing asks about this text until stay().
+    void keepForNextLaunch(const std::function<void(bool kept)>& then);
+    void stay() { leaves_ = false; }
+    bool leaves() const { return leaves_; }
+    // The name of the copy, or empty
+    const std::string& recoveryId() const { return recovery_id_; }
+    // It has no place in the next launch: a command waits for it, or it is live output.
+    bool isPassing() const { return !kept_.empty() || (viewer_ != nullptr && file_.empty()); }
 
     // Shows this place when the file is loaded, in place of the one from the last time.
     void showPlace(std::size_t line, std::size_t column);
@@ -164,6 +176,7 @@ public:
 Q_SIGNALS:
     void loadedChanged();
     void viewerChanged();
+    void recoveryChanged();
     void fileChanged();
     void errorChanged();
     void modifiedChanged();
@@ -215,6 +228,9 @@ private:
     Text saved_text_;
     TextFormat saved_format_;
     bool loaded_ = false;
+    bool waits_ = false;           // for openNow()
+    bool waits_read_only_ = false; // with the viewer then
+    bool leaves_ = false;
     bool modified_ = false;
     bool used_ = false;
     bool recovered_ = false; // the text comes from a copy, so the file has another one

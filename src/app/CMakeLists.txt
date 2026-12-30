@@ -24,7 +24,7 @@ endforeach()
 target_include_directories(ord_wayland_protocols SYSTEM PUBLIC ${CMAKE_CURRENT_BINARY_DIR}/protocols)
 target_link_libraries(ord_wayland_protocols PUBLIC PkgConfig::WaylandClient)
 
-qt_add_executable(ord main.cpp application.cpp application.h commands.cpp commands.h
+qt_add_executable(ord main.cpp application.cpp application_session.cpp application.h commands.cpp commands.h
     desktop_actions.cpp desktop_actions.h     file_chooser.cpp file_chooser.h file_watch.cpp file_watch.h instance.cpp instance.h startup_trace.cpp startup_trace.h storage.h worker.cpp worker.h
     fuzzy.cpp fuzzy.h scene.cpp scene.h text_layouts.cpp text_layouts.h warm_up.cpp warm_up.h)
 qt_add_qml_module(ord

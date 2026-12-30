@@ -8,6 +8,7 @@
 #include "theme.h"
 #include "workspace.h"
 
+#include <QBasicTimer>
 #include <QObject>
 #include <QPointer>
 #include <QQmlComponent>
@@ -39,6 +40,16 @@ public:
     // A window with this first document. Null if the QML has an error.
     QQuickWindow* openWindow(std::unique_ptr<Document> first,
                              const std::filesystem::path& folder = {});
+    // The same with the tabs of the last time. Without a document the tab that was in front shows.
+    QQuickWindow* openWindow(const Session::Window& window, std::unique_ptr<Document> front);
+
+    // If this program reads and writes the session. Only one of all that run can do so.
+    void keepSession(bool keeps) { keeps_session_ = keeps; }
+    // The windows that a launch with this request opens. The last one is in front, and is there
+    // also without a session.
+    Session startSession(const OpenRequest& request);
+    // The other windows, and all unsaved texts, after the first frame.
+    void restoreRest(const Session& session, QQuickWindow* front);
     // Opens what a command asks for, in the front window or a new one. The caller waits until
     // the tabs are closed.
     void open(const OpenRequest& request, const std::shared_ptr<const void>& until_closed);
@@ -50,12 +61,15 @@ public:
     static EditorView* editorOf(const QQuickWindow* window);
 
     Storage& storage() { return storage_; }
-    // Opens the documents whose unsaved text is left from a crash, in this window.
-    void recover(const QQuickWindow* window);
     void quit();
+    // The system ends the program, so there is no time for questions.
+    void quitAtOnce();
     void updateTheme();
 
     bool eventFilter(QObject* object, QEvent* event) override;
+
+protected:
+    void timerEvent(QTimerEvent* event) override;
 
 private:
     struct Window {
@@ -70,6 +84,16 @@ private:
     void mergeWindows(Workspace* into);
     Workspace* workspaceOf(const QObject* window) const;
     void closed(QQuickWindow* window);
+    // Opens the documents whose unsaved text is left from a crash, in this window, and gives the
+    // tabs of the session their text.
+    void recover(const QQuickWindow* window);
+    bool recoverTab(const std::string& id);
+    Session sessionNow() const;
+    void noteSession(); // writes it soon
+    void writeSession();
+    void keepTexts(const std::function<void(bool all)>& then);
+    void closeNextWindow();
+    void cancelQuit();
 
     DesktopSettings& desktop_;
     Storage storage_;
@@ -80,7 +104,10 @@ private:
     std::unique_ptr<QQmlComponent> component_;
     std::vector<Window> windows_;
     QPointer<QQuickWindow> front_; // the last one that had the keyboard
-    bool quitting_ = false;
+    bool leaving_ = false;
+    bool keeps_session_ = false;
+    bool records_session_ = false; // after all of the last one is here
+    QBasicTimer session_timer_;
 };
 
 } // namespace ord

@@ -50,8 +50,12 @@ public:
     Caller& operator=(const Caller&) = delete;
     // The files are open.
     void opened() const;
+    // The system ends the program. The user did not close the files, so the commands that wait
+    // must not go on as if they did.
+    static void stopAnswers() { stopped_ = true; }
 
 private:
+    static inline bool stopped_ = false;
     Descriptor connection_;
 };
 

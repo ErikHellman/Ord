@@ -21,11 +21,13 @@
 #include <QGuiApplication>
 #include <QQmlEngine>
 #include <QQuickWindow>
+#include <QSocketNotifier>
 #include <QTimer>
 
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <csignal>
 #include <cstdio>
 #include <fcntl.h>
 #include <filesystem>
@@ -142,6 +144,28 @@ Start start(const ord::CommandLine& line) {
     return result;
 }
 
+// The logout or the shutdown of the computer
+class EndSignals {
+public:
+    explicit EndSignals(const std::function<void()>& ended) {
+        if (::pipe2(ends_.data(), O_CLOEXEC | O_NONBLOCK) != 0) {
+            return;
+        }
+        notifier_ = std::make_unique<QSocketNotifier>(ends_[0], QSocketNotifier::Read);
+        QObject::connect(notifier_.get(), &QSocketNotifier::activated, notifier_.get(), ended);
+        struct sigaction action{};
+        action.sa_handler = [](int) { std::ignore = ::write(ends_[1], "x", 1); };
+        action.sa_flags = static_cast<int>(SA_RESETHAND); // the second one ends the program at once
+        for (const int signal : {SIGTERM, SIGINT, SIGHUP}) {
+            ::sigaction(signal, &action, nullptr);
+        }
+    }
+
+private:
+    static inline std::array<int, 2> ends_{-1, -1};
+    std::unique_ptr<QSocketNotifier> notifier_;
+};
+
 // The terminal can close now, and a program that reads our output does not wait for us.
 void leave_terminal() {
     const ord::Descriptor nothing(::open("/dev/null", O_RDWR | O_CLOEXEC)); // NOLINT(*-vararg)
@@ -183,15 +207,11 @@ int main(int argc, char** argv) {
         return *process.exit_code;
     }
     std::vector<ord::Target>& targets = options.request.targets;
-    // The first window has the first folder, and the files.
+    // The files come first, and a folder has a window of its own.
     const auto is_folder = [&error](const ord::Target& target) {
         return std::filesystem::is_directory(target.file, error);
     };
-    std::filesystem::path folder;
-    if (const auto first = std::ranges::find_if(targets, is_folder); first != targets.end()) {
-        folder = first->file;
-        std::ranges::stable_partition(targets, std::not_fn(is_folder));
-    }
+    std::ranges::stable_partition(targets, std::not_fn(is_folder));
     // The window asks how a large one opens.
     const bool is_large = !targets.empty() && ord::is_large_file(targets.front().file);
     const bool has_file = !targets.empty() && !is_folder(targets.front()) && !is_large;
@@ -223,6 +243,10 @@ int main(int argc, char** argv) {
         settings.forceDark(*options.dark);
     }
     ord::Application ord_application(settings);
+    ord_application.keepSession(process.instance != nullptr ||
+                                qEnvironmentVariableIsSet("ORD_SESSION"));
+    const ord::Session session = ord_application.startSession(options.request);
+    const ord::Session::Window& front = session.windows.back();
 
     // The first item with a role connects to the accessibility bus, which takes some milliseconds.
     // It is not necessary for the first frame: a screen reader asks for the items later.
@@ -255,17 +279,15 @@ int main(int argc, char** argv) {
     settings.waitFor(std::chrono::milliseconds(40));
 
     std::unique_ptr<ord::Document> document;
-    if (!has_file) {
-        document = ord_application.documentOf({});
-    } else {
+    if (has_file) {
         document = std::make_unique<ord::Document>(&ord_application.storage());
         document->showPlace(targets.front().line, targets.front().column);
         document->open(targets.front().file, std::move(file));
+        if (options.request.wait) {
+            document->keep(process.caller);
+        }
     }
-    if (process.caller != nullptr) {
-        document->keep(process.caller);
-    }
-    QQuickWindow* window = ord_application.openWindow(std::move(document), folder);
+    QQuickWindow* window = ord_application.openWindow(front, std::move(document));
     if (window == nullptr) {
         return 1;
     }
@@ -293,14 +315,16 @@ int main(int argc, char** argv) {
 #endif
 
     if (targets.size() > 1 || is_large || options.request.text || !options.request.stream.empty()) {
-        ord_application.openRest(window, options.request, process.caller);
+        ord_application.openRest(window, options.request,
+                                 options.request.wait ? process.caller : nullptr);
     }
-    window->show();
+    front.maximized ? window->showMaximized() : window->show();
     ord::trace::mark("shown");
     wait_for_first_frame(window);
     QAccessible::installUpdateHandler(nullptr);
     settings.watch();
-    ord_application.recover(window);
+    ord_application.restoreRest(session, window);
+    const EndSignals end_signals([&ord_application] { ord_application.quitAtOnce(); });
     if (process.caller != nullptr) {
         process.caller->opened();
         process.caller.reset();

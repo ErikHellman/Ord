@@ -74,12 +74,24 @@ void Application::updateTheme() {
 
 QQuickWindow* Application::openWindow(std::unique_ptr<Document> first,
                                       const std::filesystem::path& folder) {
+    return openWindow(Session::Window{.folder = folder}, std::move(first));
+}
+
+QQuickWindow* Application::openWindow(const Session::Window& wanted,
+                                      std::unique_ptr<Document> front) {
     updateTheme();
     auto workspace = std::make_unique<Workspace>(
         Services{.storage = storage_, .settings = settings_, .chooser = chooser_, .git = git_});
-    workspace->add(std::move(first));
-    if (!folder.empty()) {
-        workspace->setFolder(folder);
+    const bool given = front != nullptr;
+    workspace->restore(wanted, std::move(front));
+    if (!given && !wanted.tabs.empty() && !wanted.tabs[wanted.current].copy.empty()) {
+        windows_.push_back({.workspace = std::move(workspace), .window = nullptr});
+        recoverTab(wanted.tabs[wanted.current].copy); // before the first frame
+        workspace = std::move(windows_.back().workspace);
+        windows_.pop_back();
+    }
+    if (!wanted.folder.empty()) {
+        workspace->setFolder(wanted.folder);
     }
 
     std::unique_ptr<QObject> root(component_->createWithInitialProperties(
@@ -97,11 +109,19 @@ QQuickWindow* Application::openWindow(std::unique_ptr<Document> first,
     format.setSwapInterval(0);
     window->setFormat(format);
 
+    if (wanted.width > 0 && wanted.height > 0) {
+        window->resize(wanted.width, wanted.height);
+    }
     window->installEventFilter(this);
     workspace->setWindow(window);
     workspace->setEditor(editorOf(window));
     connect(workspace.get(), &Workspace::closeWindow, window, &QWindow::close);
-    connect(workspace.get(), &Workspace::closeCancelled, this, [this] { quitting_ = false; });
+    connect(workspace.get(), &Workspace::closeCancelled, this, [this] {
+        if (leaving_) {
+            cancelQuit();
+        }
+    });
+    connect(workspace.get(), &Workspace::sessionChanged, this, &Application::noteSession);
     connect(workspace.get(), &Workspace::quitWanted, this, &Application::quit);
     connect(workspace.get(), &Workspace::newWindowWanted, this,
             [this] { newWindow(documentOf({})); });
@@ -276,6 +296,17 @@ Workspace* Application::workspaceOf(const QObject* window) const {
     return found != windows_.end() ? found->workspace.get() : nullptr;
 }
 
+bool Application::recoverTab(const std::string& id) {
+    for (const Window& window : windows_) {
+        if (window.workspace->waitsFor(id)) {
+            const auto copy = storage_.recovery().read(id);
+            const auto own_id = copy ? storage_.recovery().adopt(id) : std::nullopt;
+            return own_id && window.workspace->recoverTab(id, *own_id, *copy);
+        }
+    }
+    return false;
+}
+
 void Application::recover(const QQuickWindow* window) {
     Workspace* workspace = workspaceOf(window);
     const std::vector<std::string> ids = storage_.recovery().abandoned();
@@ -283,6 +314,9 @@ void Application::recover(const QQuickWindow* window) {
     const bool has_file =
         workspace->document() != nullptr && !workspace->document()->file().empty();
     for (const std::string& id : ids) {
+        if (recoverTab(id)) {
+            continue;
+        }
         const auto copy = storage_.recovery().read(id);
         const auto own_id = copy ? storage_.recovery().adopt(id) : std::nullopt;
         const int same = copy && !copy->file.empty() ? workspace->find(copy->file) : -1;
@@ -299,18 +333,6 @@ void Application::recover(const QQuickWindow* window) {
     }
 }
 
-// Asks in each window that has unsaved changes. Stops where the user cancels.
-void Application::quit() {
-    quitting_ = true;
-    for (std::size_t i = windows_.size(); i-- > 0;) {
-        QQuickWindow* window = windows_[i].window.get();
-        if (window->isVisible() && !window->close()) {
-            window->requestActivate();
-            return;
-        }
-    }
-}
-
 void Application::closed(QQuickWindow* window) {
     // Later, because the window is in the middle of an event.
     QMetaObject::invokeMethod(
@@ -319,9 +341,14 @@ void Application::closed(QQuickWindow* window) {
             std::erase_if(windows_,
                           [window](const Window& entry) { return entry.window.get() == window; });
             if (windows_.empty()) {
+                if (!leaving_) { // the user closed the last tab
+                    writeSession();
+                }
                 QCoreApplication::quit();
-            } else if (quitting_) {
-                quit();
+            } else if (leaving_) {
+                closeNextWindow();
+            } else {
+                noteSession();
             }
         },
         Qt::QueuedConnection);
@@ -340,7 +367,15 @@ bool Application::eventFilter(QObject* object, QEvent* event) {
         workspace->checkDisk();
         git_.refresh();
         break;
+    case QEvent::Resize:
+        noteSession();
+        break;
     case QEvent::Close:
+        if (windows_.size() == 1 && !leaving_ && !workspace->mayClose()) {
+            event->ignore();
+            quit(); // comes back here
+            return true;
+        }
         if (!workspace->requestClose()) {
             event->ignore();
             return true;

@@ -17,7 +17,8 @@ public:
     explicit Storage(std::filesystem::path recovery_folder = RecoveryStore::default_folder())
         : recovery_(std::move(recovery_folder)),
           places_(recovery_.folder().parent_path() / "places"),
-          folders_(recovery_.folder().parent_path() / "folders") {}
+          folders_(recovery_.folder().parent_path() / "folders"),
+          session_file_(recovery_.folder().parent_path() / "session") {}
 
     void run(std::function<void()> task) { worker_.run(std::move(task)); }
     const RecoveryStore& recovery() const { return recovery_; }
@@ -36,11 +37,28 @@ public:
             folders_.save();
         });
     }
+    // The windows and tabs of the last time
+    std::optional<Session> readSession() const {
+        const auto content = load_bytes(session_file_);
+        return content ? Session::decode(content->str()) : std::nullopt;
+    }
+    void rememberSession(Session session) {
+        if (session != session_) {
+            session_ = std::move(session);
+            run([file = session_file_, bytes = session_->encode()] {
+                std::error_code error;
+                std::filesystem::create_directories(file.parent_path(), error);
+                std::ignore = save_file(file, Text(bytes), {});
+            });
+        }
+    }
 
 private:
     RecoveryStore recovery_;
     Places places_;
     OpenFolders folders_;
+    std::filesystem::path session_file_;
+    std::optional<Session> session_; // that the file has
     FileWatch watch_;
     Worker worker_; // the last member, because its tasks use the others
 };

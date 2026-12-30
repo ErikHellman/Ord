@@ -9,22 +9,27 @@
 using namespace ord;
 
 TEST(Session, ComesBackAsItWas) {
-    const Session session{.windows = {{.folder = "/home/a", .files = {}},
-                                      {.folder = {},
-                                       .files = {"/a b", "/c\n1:", "/d"},
-                                       .current = 2,
-                                       .beside = 0,
-                                       .beside_is_left = true,
-                                       .split = 0.25,
-                                       .width = 960,
-                                       .height = 680,
-                                       .maximized = true}}};
+    const Session session{
+        .windows = {{.folder = "/home/a", .tabs = {}},
+                    {.folder = {},
+                     .tabs = {{.file = "/a b"},
+                              {.file = "/c\n1:", .copy = "x-1", .language = "json"},
+                              {.copy = "x-2"},
+                              {.file = "/d", .read_only = true}},
+                     .current = 2,
+                     .beside = 0,
+                     .beside_is_left = true,
+                     .split = 0.25,
+                     .width = 960,
+                     .height = 680,
+                     .maximized = true}}};
     EXPECT_EQ(Session::decode(session.encode()), session);
     EXPECT_EQ(Session::decode(Session().encode()), Session());
 }
 
 TEST(Session, RefusesADamagedFile) {
-    const Session session{.windows = {{.folder = "/x", .files = {"/a", "/b"}, .current = 1}}};
+    const Session session{
+        .windows = {{.folder = "/x", .tabs = {{.file = "/a"}, {.file = "/b"}}, .current = 1}}};
     const std::string bytes = session.encode();
     for (std::size_t size = 0; size < bytes.size(); ++size) {
         EXPECT_FALSE(Session::decode(bytes.substr(0, size)));
@@ -36,8 +41,21 @@ TEST(Session, RefusesADamagedFile) {
     wrong.windows[0].beside = 1; // the same as the current one
     EXPECT_FALSE(Session::decode(wrong.encode()));
     wrong = session;
-    wrong.windows[0].files[0] = "relative";
+    wrong.windows[0].tabs[0].file = "relative";
     EXPECT_FALSE(Session::decode(wrong.encode()));
+}
+
+TEST(Session, ForgetsATab) {
+    Session::Window window{
+        .tabs = {{.file = "/a"}, {.file = "/b"}, {.file = "/c"}}, .current = 1, .beside = 2};
+    window.remove(0);
+    EXPECT_EQ(window.current, 0U);
+    EXPECT_EQ(window.beside, 1U);
+    window.remove(0);
+    EXPECT_EQ(window.tabs[window.current].file, "/c");
+    EXPECT_FALSE(window.beside.has_value());
+    window.remove(0);
+    EXPECT_EQ(window.current, 0U);
 }
 
 TEST(OpenFolders, KeepsTheLastFifty) {

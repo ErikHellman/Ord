@@ -65,7 +65,9 @@ void answer(int connection, char what) {
 } // namespace
 
 Caller::~Caller() {
-    answer(connection_.get(), closed_answer);
+    if (!stopped_) {
+        answer(connection_.get(), closed_answer);
+    }
 }
 
 void Caller::opened() const {

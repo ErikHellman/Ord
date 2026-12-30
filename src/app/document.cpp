@@ -43,7 +43,7 @@ Document::Document(Storage* storage, QObject* parent)
     connect(this, &Document::loadedChanged, highlighter_, color_all);
     connect(this, &Document::languageChanged, highlighter_, color_all);
     recovery_timer_.setSingleShot(true);
-    connect(&recovery_timer_, &QTimer::timeout, this, &Document::keepRecovery);
+    connect(&recovery_timer_, &QTimer::timeout, this, [this] { keepRecovery(); });
     disk_timer_.setSingleShot(true);
     disk_timer_.setInterval(disk_delay);
     connect(&disk_timer_, &QTimer::timeout, this, &Document::checkDisk);
@@ -110,6 +110,25 @@ void Document::open(const std::filesystem::path& file, std::future<LoadedFile> c
         content_.wait();
         QMetaObject::invokeMethod(this, [this] { show(content_.get()); }, Qt::QueuedConnection);
     });
+}
+
+void Document::openLater(const std::filesystem::path& file, bool read_only) {
+    waits_ = true;
+    waits_read_only_ = read_only;
+    setFile(file);
+}
+
+void Document::openNow() {
+    if (!std::exchange(waits_, false)) {
+        return;
+    }
+    std::error_code error;
+    if (waits_read_only_ || (is_large_file(file_) &&
+                             std::filesystem::file_size(file_, error) > largest_file_to_edit())) {
+        openReadOnly(file_);
+    } else {
+        open(file_, std::async(std::launch::async, [file = file_] { return load_file(file); }));
+    }
 }
 
 void Document::openReadOnly(const std::filesystem::path& file) {
@@ -235,6 +254,7 @@ void Document::rememberPlace() {
 }
 
 void Document::recover(const std::string& id, const RecoveryCopy& copy) {
+    waits_ = false;
     setFile(copy.file);
     format_ = copy.format;
     saved_format_ = copy.format;
@@ -555,25 +575,40 @@ void Document::replaceBy(const FileContent& content, CommonParts same) {
 
 // ---------------------------------------------------------------- recovery
 
-void Document::keepRecovery() {
+void Document::keepRecovery(const std::function<void(bool kept)>& then) {
     recovery_timer_.stop();
     if (storage_ == nullptr || !modified_) {
+        if (then) {
+            then(true);
+        }
         return;
     }
     if (recovery_id_.empty()) {
         recovery_id_ = storage_->recovery().new_id();
+        Q_EMIT recoveryChanged();
     }
     buffer_.seal_undo_step();
     const Selections& selections = view.selections;
-    storage_->run([store = storage_->recovery(), id = recovery_id_,
-                   copy = RecoveryCopy{.file = file_,
-                                       .title = {},
-                                       .format = format_,
-                                       .stamp = stamp_,
-                                       .caret = selections.empty() ? 0 : selections.front().caret,
-                                       .text = text()}] {
-        // There is no better place for the text, so a failure has no other effect.
-        std::ignore = store.write(id, copy);
+    inBackground(
+        [store = storage_->recovery(), id = recovery_id_,
+         copy = RecoveryCopy{.file = file_,
+                             .title = {},
+                             .format = format_,
+                             .stamp = stamp_,
+                             .caret = selections.empty() ? 0 : selections.front().caret,
+                             .text = text()}] { return store.write(id, copy).has_value(); },
+        [then](bool kept) {
+            // There is no better place for the text, so a failure only matters at a quit.
+            if (then) {
+                then(kept);
+            }
+        });
+}
+
+void Document::keepForNextLaunch(const std::function<void(bool kept)>& then) {
+    keepRecovery([this, then](bool kept) {
+        leaves_ = kept;
+        then(kept);
     });
 }
 
