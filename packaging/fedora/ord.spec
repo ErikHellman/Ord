@@ -52,4 +52,5 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/ord.desktop
 %{_libdir}/ord/
 %{_datadir}/applications/ord.desktop
 %{_datadir}/icons/hicolor/scalable/apps/ord.svg
+%{_datadir}/icons/hicolor/symbolic/apps/ord-symbolic.svg
 %{_datadir}/metainfo/ord.metainfo.xml
