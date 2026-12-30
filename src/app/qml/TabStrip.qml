@@ -9,6 +9,23 @@ Rectangle {
 
     required property Workspace workspace
     readonly property real wantedWidth: list.contentWidth + 6
+    // The space that the strip can have
+    required property real space
+    readonly property bool overflows: wantedWidth > space
+    // Where a tab that comes from another window goes, or -1 without one
+    property int gap: -1
+    signal listWanted(Item item)
+
+    // The place between the tabs that is nearest to this point of the strip
+    function placeAt(x: real): int {
+        const inside = mapToItem(list.contentItem, x, 0).x;
+        for (let i = 0; i < list.count; ++i) {
+            const tab = list.itemAtIndex(i);
+            if (tab && inside < tab.x + tab.width / 2)
+                return i;
+        }
+        return list.count;
+    }
 
     implicitWidth: wantedWidth
     height: 34
@@ -17,7 +34,7 @@ Rectangle {
 
     ListView {
         id: list
-        anchors { fill: parent; margins: 3 }
+        anchors { fill: parent; margins: 3; rightMargin: strip.overflows ? 31 : 3 }
         orientation: ListView.Horizontal
         clip: contentWidth > width + 1
         boundsBehavior: Flickable.StopAtBounds
@@ -120,11 +137,16 @@ Rectangle {
                 id: drag
                 target: null
                 xAxis.enabled: true
-                yAxis.enabled: false
+                yAxis.enabled: true
                 // The tab changes places as soon as the pointer is over another one.
                 onCentroidChanged: {
                     if (!active)
                         return;
+                    // Far out of the strip, it is on its way to another window.
+                    if (Math.abs(centroid.position.y - tab.height / 2) > 44) {
+                        strip.workspace.dragTab(tab.index, strip);
+                        return;
+                    }
                     const x = tab.mapToItem(list.contentItem, centroid.position.x, 0).x;
                     const over = list.indexAt(x, 14);
                     const other = over >= 0 ? list.itemAtIndex(over) : null;
@@ -146,6 +168,24 @@ Rectangle {
             Accessible.description: tab.modified ? qsTr("Unsaved changes") : ""
             Accessible.onPressAction: strip.workspace.select(tab.index)
         }
+    }
+    Rectangle {
+        visible: strip.gap >= 0
+        readonly property Item before: strip.gap > 0 ? list.itemAtIndex(strip.gap - 1) : null
+        x: 2 + (before ? before.x + before.width - list.contentX : 0)
+        y: 6
+        width: 3
+        height: strip.height - 12
+        radius: 1.5
+        color: Theme.accent
+    }
+    IconButton {
+        id: all
+        visible: strip.overflows
+        anchors { right: parent.right; rightMargin: 3; verticalCenter: parent.verticalCenter }
+        icon: "chevron-down"
+        label: qsTr("All tabs")
+        onClicked: strip.listWanted(all)
     }
     WheelHandler { // a mouse wheel moves the strip sideways
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad

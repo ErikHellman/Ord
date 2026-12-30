@@ -86,7 +86,9 @@ int ScriptDriver::run(const QString& step) {
     if (name == "wait"_L1) {
         return words.value(0).toInt();
     }
-    if (name == "key"_L1) {
+    if (name == "exit"_L1) {
+        QCoreApplication::exit(); // without the question about unsaved text
+    } else if (name == "key"_L1) {
         const QKeySequence sequence(rest, QKeySequence::PortableText);
         const QKeyCombination key = sequence[0];
         press(window, key.key(), key.keyboardModifiers(), {});

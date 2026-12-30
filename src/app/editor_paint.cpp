@@ -306,6 +306,11 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
     });
     layouts_.keepNear(top_, last);
 
+    if (drop_place_) {
+        if (const auto rect = caretRect(Caret{{.anchor = *drop_place_, .caret = *drop_place_}})) {
+            add_rectangle(window(), &root->carets, *rect, caret_color_);
+        }
+    }
     if (hasActiveFocus()) {
         double strength = 1;
         if (blink_.state() == QAbstractAnimation::Running) {

@@ -128,6 +128,11 @@ public:
 
     QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
 
+    // Text of another program that is dragged over the view
+    Q_INVOKABLE void showDrop(QPointF point);
+    Q_INVOKABLE void hideDrop();
+    Q_INVOKABLE void drop(QPointF point, const QString& text);
+
 Q_SIGNALS:
     void documentChanged();
     void fontChanged();
@@ -294,6 +299,7 @@ private:
     QVariantAnimation line_pulse_; // after a jump to a line
     std::size_t pulse_line_ = 0;   // an offset in it
     std::vector<QRectF> drawn_carets_;
+    std::optional<std::size_t> drop_place_;
     QVariantAnimation caret_fade_; // of the carets that are gone
     std::vector<QRectF> gone_carets_;
     QVariantAnimation new_caret_glide_; // from the caret that it was made from

@@ -32,7 +32,7 @@ qt_add_qml_module(ord
     NO_PLUGIN
     QML_FILES qml/Field.qml qml/FindBar.qml qml/IconButton.qml qml/KeyCap.qml qml/Main.qml
         qml/PickerPanel.qml qml/PopupMenu.qml qml/QuestionSheet.qml qml/SaveButton.qml
-        qml/ScrollMark.qml qml/ScrollThumb.qml qml/Shadow.qml qml/StatusBar.qml qml/StatusItem.qml
+        qml/ScrollMark.qml qml/ScrollThumb.qml qml/Shadow.qml qml/StartHint.qml qml/StatusBar.qml qml/StatusItem.qml
         qml/TabStrip.qml qml/Tip.qml qml/WindowButton.qml
     SOURCES desktop_settings.cpp desktop_settings.h document.cpp document.h
         editor_input.cpp editor_paint.cpp editor_view.cpp editor_view.h

@@ -59,6 +59,8 @@ private:
         std::unique_ptr<QQuickWindow> window;
     };
     QQuickWindow* newWindow(std::unique_ptr<Document> first);
+    void moveToNewWindow(Workspace* from, int index);
+    void mergeWindows(Workspace* into);
     Workspace* workspaceOf(const QObject* window) const;
     void closed(QQuickWindow* window);
 

@@ -39,6 +39,9 @@ class Document : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged FINAL)
     Q_PROPERTY(bool loaded READ loaded NOTIFY loadedChanged FINAL)
     Q_PROPERTY(bool modified READ modified NOTIFY modifiedChanged FINAL)
+    Q_PROPERTY(bool saving READ saving NOTIFY savingChanged FINAL)
+    // An untitled document that never had any text
+    Q_PROPERTY(bool unused READ unused NOTIFY unusedChanged FINAL)
     // For the status bar
     Q_PROPERTY(QString languageName READ languageName NOTIFY languageChanged FINAL)
     Q_PROPERTY(QString indentationName READ indentationName NOTIFY indentationChanged FINAL)
@@ -67,6 +70,7 @@ public:
     TextFormat format() const { return format_; }
     bool modified() const { return modified_; }
     bool saving() const { return saves_ > 0; }
+    bool unused() const { return loaded_ && !used_ && file_.empty() && text().empty(); }
 
     QString name() const;
     QString path() const;
@@ -132,6 +136,8 @@ Q_SIGNALS:
     void fileChanged();
     void errorChanged();
     void modifiedChanged();
+    void savingChanged();
+    void unusedChanged();
     void formatChanged();
     void languageChanged();
     void indentationChanged();
@@ -170,6 +176,7 @@ private:
     TextFormat saved_format_;
     bool loaded_ = false;
     bool modified_ = false;
+    bool used_ = false;
     bool recovered_ = false; // the text comes from a copy, so the file has another one
     int saves_ = 0;
     const Language* language_ = &plain_text();

@@ -9,8 +9,13 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QDrag>
 #include <QFileInfo>
 #include <QKeyEvent>
+#include <QMimeData>
+#include <QPainter>
+#include <QPixmap>
+#include <QQuickWindow>
 #include <QWindow>
 
 #include <algorithm>
@@ -119,29 +124,115 @@ void Workspace::namesChanged() {
 
 // ---------------------------------------------------------------- tabs
 
-Document* Workspace::add(std::unique_ptr<Document> document) {
+namespace {
+
+// A tab under the pointer while the user drags it
+QPixmap pictureOf(const Document& document, double ratio) {
+    const Theme& theme = *Theme::instance();
+    QFont font(theme.font());
+    font.setPixelSize(13);
+    font.setBold(true);
+    constexpr int widest = 240;
+    constexpr int margin = 14;
+    const QFontMetrics metrics(font);
+    const QString name = metrics.elidedText(document.name(), Qt::ElideMiddle, widest);
+    const QSize size(metrics.horizontalAdvance(name) + (2 * margin), 2 * margin);
+    QPixmap picture(size * ratio);
+    picture.setDevicePixelRatio(ratio);
+    picture.fill(Qt::transparent);
+    QPainter painter(&picture);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(theme.accent());
+    painter.setBrush(theme.surface2());
+    painter.drawRoundedRect(QRectF({}, size).adjusted(0.5, 0.5, -0.5, -0.5), margin - 0.5,
+                            margin - 0.5);
+    painter.setPen(theme.accentInk());
+    painter.setFont(font);
+    painter.drawText(QRect({}, size), Qt::AlignCenter, name);
+    return picture;
+}
+
+} // namespace
+
+void Workspace::insert(std::unique_ptr<Document> document, int place) {
     Document* added = document.get();
     connect(added, &Document::fileChanged, this, &Workspace::namesChanged);
-    const auto indentation = [this, added] {
-        added->setDefaultIndentation(services_.settings.indentation());
+    Settings& settings = services_.settings;
+    const auto indentation = [&settings, added] {
+        added->setDefaultIndentation(settings.indentation());
     };
-    connect(&services_.settings, &Settings::changed, added, indentation);
+    settings.disconnect(added); // from the window that it was in
+    connect(&settings, &Settings::changed, added, indentation);
     indentation();
-
-    const Document* now = this->document();
-    const bool unused = now != nullptr && now->loaded() && now->file().empty() &&
-                        now->text().empty() && !now->modified() && !added->file().empty();
-    const int place = current_ + 1;
     beginInsertRows({}, place, place);
     tabs_.insert(tabs_.begin() + place, std::move(document));
     endInsertRows();
     show(place);
+}
+
+Document* Workspace::add(std::unique_ptr<Document> document) {
+    Document* added = document.get();
+    const Document* now = this->document();
+    const bool unused = now != nullptr && now->loaded() && now->file().empty() &&
+                        now->text().empty() && !now->modified() && !added->file().empty();
+    const int place = current_ + 1;
+    insert(std::move(document), place);
     if (unused) {
         remove(place - 1);
+    }
+    if (added->loaded()) {
+        Q_EMIT arrived();
+    } else {
+        connect(
+            added, &Document::loadedChanged, this,
+            [this, added] {
+                if (added == this->document()) {
+                    Q_EMIT arrived();
+                }
+            },
+            Qt::SingleShotConnection);
     }
     Q_EMIT countChanged();
     namesChanged();
     return added;
+}
+
+Workspace::Tab Workspace::take(int index) {
+    Document* document = documentAt(index);
+    rememberPlace(document); // the view leaves it
+    const ViewState view = document->view;
+    Tab tab;
+    tab.search = nullptr;
+    if (const auto search = searches_.find(document); search != searches_.end()) {
+        tab.search = std::move(search->second);
+        searches_.erase(search);
+        if (document == this->document()) {
+            Q_EMIT searchChanged();
+        }
+    }
+    tab.document = extract(index);
+    tab.document->disconnect(this);
+    tab.document->view = view;
+    if (tabs_.empty()) {
+        may_close_ = true;
+        Q_EMIT emptied();
+    }
+    return tab;
+}
+
+void Workspace::add(Tab tab, int before) {
+    Document* document = tab.document.get();
+    const Document* now = this->document();
+    const bool unused = count() == 1 && now->unused();
+    if (tab.search != nullptr) {
+        searches_[document] = std::move(tab.search);
+    }
+    insert(std::move(tab.document), before < 0 || before > count() ? count() : before);
+    if (unused) {
+        remove(indexOf(now));
+    }
+    Q_EMIT countChanged();
+    namesChanged();
 }
 
 Document* Workspace::newTab() {
@@ -239,17 +330,14 @@ void Workspace::move(int from, int to) {
     }
 }
 
-void Workspace::remove(int index) {
-    rememberPlace(documentAt(index));
+// Takes a tab out of the window, without a question.
+std::unique_ptr<Document> Workspace::extract(int index) {
     // The views leave the document before it goes.
     const int next = index < current_ || current_ == count() - 1 ? current_ - 1 : current_;
     beginRemoveRows({}, index, index);
-    const std::unique_ptr<Document> removed = std::move(tabs_[static_cast<std::size_t>(index)]);
+    std::unique_ptr<Document> removed = std::move(tabs_[static_cast<std::size_t>(index)]);
     tabs_.erase(tabs_.begin() + index);
     endRemoveRows();
-    removed->discardRecovery();
-    // The views leave the search with the signal below.
-    const auto search = searches_.extract(removed.get());
     if (tabs_.empty()) {
         current_ = -1;
         Q_EMIT currentChanged();
@@ -259,11 +347,92 @@ void Workspace::remove(int index) {
     }
     Q_EMIT countChanged();
     namesChanged();
+    return removed;
+}
+
+void Workspace::remove(int index) {
+    rememberPlace(documentAt(index));
+    documentAt(index)->discardRecovery();
+    // The views leave the search with the signals in extract().
+    const auto search = searches_.extract(documentAt(index));
+    const std::unique_ptr<Document> removed = extract(index);
 }
 
 void Workspace::checkDisk() const {
     for (const auto& tab : tabs_) {
         tab->checkDisk();
+    }
+}
+
+// ---------------------------------------------------------------- drag and drop
+
+namespace {
+
+constexpr auto tab_format = "application/x-ord-tab"_L1;
+
+struct Dragged {
+    QPointer<Workspace> from;
+    QPointer<Document> document;
+    bool dropped = false;
+};
+Dragged dragged; // there is only one pointer
+
+} // namespace
+
+void Workspace::openUrls(const QList<QUrl>& urls) {
+    std::vector<Target> targets;
+    for (const QUrl& url : urls) {
+        if (url.isLocalFile()) {
+            targets.push_back({.file = to_path(url.toLocalFile())});
+        }
+    }
+    open(targets);
+}
+
+bool Workspace::isTab(const QStringList& formats) {
+    return formats.contains(tab_format) && dragged.document != nullptr;
+}
+
+void Workspace::dragTab(int index, QQuickItem* strip) {
+    if (index < 0 || index >= count() || dragged.document != nullptr) {
+        return;
+    }
+    dragged = {.from = this, .document = documentAt(index)};
+    auto* drag = new QDrag(strip);
+    auto* data = new QMimeData;
+    data->setData(tab_format, QByteArray::number(QCoreApplication::applicationPid()));
+    drag->setMimeData(data);
+    drag->setPixmap(pictureOf(*dragged.document, strip->window()->effectiveDevicePixelRatio()));
+    drag->setHotSpot({20, 14});
+    const QPointer<Workspace> self = this;
+    drag->exec(Qt::MoveAction);
+    // Dropped on nothing: it gets a window of its own.
+    const Dragged done = std::exchange(dragged, {});
+    if (self != nullptr && !done.dropped && done.document != nullptr) {
+        if (const int now = indexOf(done.document); now >= 0) {
+            Q_EMIT moveToNewWindow(now);
+        }
+    }
+}
+
+void Workspace::dropTab(int before) {
+    if (dragged.document == nullptr || dragged.from == nullptr) {
+        return;
+    }
+    dragged.dropped = true;
+    const int from = dragged.from->indexOf(dragged.document);
+    if (from < 0) {
+        return;
+    }
+    if (dragged.from == this) {
+        if (before >= 0) {
+            move(from, before > from ? before - 1 : before);
+        }
+        return;
+    }
+    add(dragged.from->take(from), before);
+    if (window_ != nullptr) {
+        window_->requestActivate();
     }
 }
 
@@ -554,7 +723,14 @@ QVariantList Workspace::choices(const QString& menu) const {
     const auto add = [&all](const QString& label, bool checked) {
         all.push_back(QVariantMap{{u"label"_s, label}, {u"checked"_s, checked}});
     };
-    if (menu == "indentation"_L1) {
+    if (menu == "tabs"_L1) {
+        for (int i = 0; i < count(); ++i) {
+            const QString folder = folderHint(i);
+            add(folder.isEmpty() ? documentAt(i)->name()
+                                 : documentAt(i)->name() + u" · "_s + folder,
+                i == current_);
+        }
+    } else if (menu == "indentation"_L1) {
         for (const Indentation indentation : indentation_choices) {
             add(Document::nameOf(indentation), indentation == document->indentation());
         }
@@ -581,7 +757,9 @@ void Workspace::choose(const QString& menu, int index) {
         return;
     }
     TextFormat format = document->format();
-    if (menu == "indentation"_L1 && chosen < indentation_choices.size()) {
+    if (menu == "tabs"_L1) {
+        select(index);
+    } else if (menu == "indentation"_L1 && chosen < indentation_choices.size()) {
         document->setIndentation(indentation_choices.at(chosen));
     } else if (menu == "encoding"_L1 && chosen < encoding_choices.size()) {
         format.encoding = encoding_choices.at(chosen).encoding;
@@ -847,6 +1025,12 @@ void Workspace::run(CommandId command) {
     case CommandId::PreviousTab:
         select((current_ + count() - 1) % std::max(1, count()));
         break;
+    case CommandId::MoveTabToNewWindow:
+        Q_EMIT moveToNewWindow(current_);
+        break;
+    case CommandId::MergeWindows:
+        Q_EMIT mergeWanted();
+        break;
     case CommandId::Find:
     case CommandId::Replace:
         if (Search* search = makeSearch()) {
@@ -919,6 +1103,29 @@ void Workspace::run(CommandId command) {
         settings.setZoom(1);
         break;
     }
+}
+
+void Workspace::runCommand(const QString& name) {
+    const auto found = std::ranges::find(
+        commands(), name, [](const Command& c) { return QLatin1StringView(c.name); });
+    if (found != commands().end()) {
+        run(found->id);
+    }
+}
+
+QStringList Workspace::keysOf(const QString& name) {
+    const auto found = std::ranges::find(
+        commands(), name, [](const Command& c) { return QLatin1StringView(c.name); });
+    return found != commands().end() && !found->keys.empty() ? key_caps(found->keys.front())
+                                                             : QStringList();
+}
+
+QStringList Workspace::recentFiles() const {
+    return services_.settings.recentFiles();
+}
+
+void Workspace::openRecent(const QString& path) {
+    openFile(to_path(path));
 }
 
 bool Workspace::handleKey(const QKeyEvent& event) {

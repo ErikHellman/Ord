@@ -3,7 +3,7 @@
 import QtQuick
 import Ord
 
-// A short list of choices above the item that opened it. A click beside it closes it.
+// A list of choices above the item that opened it, or below it if there is no space. A click beside it closes it.
 Item {
     id: menu
 
@@ -43,28 +43,36 @@ Item {
         id: card
         readonly property point place: menu.item.mapToItem(menu, 0, 0)
         x: Math.max(8, Math.min(place.x, menu.width - width - 8))
-        y: Math.max(8, place.y - height - 8)
+        readonly property bool below: place.y < menu.height / 2
+        readonly property real space: (below ? menu.height - place.y - menu.item.height : place.y) - 16
+        y: below ? place.y + menu.item.height + 8 : place.y - height - 8
         width: column.width + 12
-        height: column.height + 12
+        height: Math.min(space, column.height + 12)
         radius: 12
         color: Theme.surface
         border.color: Theme.line
-        transformOrigin: Item.Bottom
+        transformOrigin: below ? Item.Top : Item.Bottom
         NumberAnimation on opacity { from: 0; to: 1; duration: Theme.quick }
         NumberAnimation on scale { from: 0.96; to: 1; duration: Theme.quickMove; easing.type: Easing.OutCubic }
 
         MouseArea { anchors.fill: parent } // a click between the rows does nothing
+        Flickable {
+            id: scroller
+            anchors { fill: parent; margins: 6 }
+            contentHeight: column.height
+            clip: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+            readonly property real wanted: menu.marked * 28
+            onWantedChanged: contentY = Math.max(wanted + 28 - height, Math.min(contentY, wanted))
         Column {
             id: column
-            x: 6
-            y: 6
             Repeater {
                 id: rows
                 Item {
                     id: row
                     required property var modelData
                     required property int index
-                    width: Math.max(150, widths.widest)
+                    width: Math.min(Math.max(150, widths.widest), menu.width - 28)
                     height: 28
                     Rectangle {
                         anchors.fill: parent
@@ -76,6 +84,8 @@ Item {
                         id: label
                         x: 28
                         anchors.verticalCenter: parent.verticalCenter
+                        width: parent.width - 36
+                        elide: Text.ElideMiddle
                         text: row.modelData.label
                         color: menu.marked === row.index ? Theme.accentInk : Theme.fg
                         font { family: Theme.font; pixelSize: 13; weight: Font.DemiBold }
@@ -99,6 +109,7 @@ Item {
                     Accessible.onPressAction: menu.chosen(row.index)
                 }
             }
+        }
         }
         QtObject { id: widths; property real widest: 0 }
     }

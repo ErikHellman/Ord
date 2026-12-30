@@ -648,6 +648,33 @@ QVariant EditorView::inputMethodQuery(Qt::InputMethodQuery query) const {
 
 // ---------------------------------------------------------------- mouse
 
+void EditorView::showDrop(QPointF point) {
+    if (revision_ != 0) {
+        drop_place_ = placeAt(point).offset;
+        update();
+    }
+}
+
+void EditorView::hideDrop() {
+    drop_place_.reset();
+    update();
+}
+
+void EditorView::drop(QPointF point, const QString& text) {
+    if (revision_ == 0 || text.isEmpty()) {
+        return;
+    }
+    commitComposition();
+    const std::size_t begin = placeAt(point).offset;
+    setCaret(begin);
+    QString plain = text;
+    plain.replace(QStringLiteral("\r\n"), QStringLiteral("\n")).replace(u'\r', u'\n');
+    replaceSelections(plain.toStdString());
+    document_->sealUndoStep();
+    setSelections({{.anchor = begin, .caret = caret()}}, 0); // like other editors
+    forceActiveFocus(Qt::MouseFocusReason);
+}
+
 void EditorView::mousePressEvent(QMouseEvent* event) {
     forceActiveFocus(Qt::MouseFocusReason);
     if (revision_ == 0) {

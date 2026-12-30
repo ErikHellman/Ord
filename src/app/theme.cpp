@@ -54,6 +54,10 @@ Theme* Theme::create(QQmlEngine* /*engine*/, QJSEngine* /*script*/) {
     return the_theme;
 }
 
+const Theme* Theme::instance() {
+    return the_theme;
+}
+
 std::span<const char* const> Theme::names() {
     return names_of_themes;
 }

@@ -11,6 +11,8 @@
 
 #include <QAbstractListModel>
 #include <QPointer>
+#include <QQuickItem>
+#include <QUrl>
 #include <QVariantMap>
 #include <QWindow>
 #include <QtQmlIntegration/qqmlintegration.h>
@@ -85,6 +87,23 @@ public:
     // For the next time that the files open.
     void rememberPlaces();
 
+    // Files that the user drops on the window
+    Q_INVOKABLE void openUrls(const QList<QUrl>& urls);
+    // The user drags a tab out of the strip. Ends when the user drops it.
+    Q_INVOKABLE void dragTab(int index, QQuickItem* strip);
+    // True while a tab of any window is dragged.
+    Q_INVOKABLE static bool isTab(const QStringList& formats);
+    // The user drops this tab here, before the tab with this index, or at the end for -1.
+    Q_INVOKABLE void dropTab(int before);
+
+    // A tab that goes to another window, with its search
+    struct Tab {
+        std::unique_ptr<Document> document;
+        std::unique_ptr<Search> search;
+    };
+    Tab take(int index);
+    void add(Tab tab, int before = -1);
+
     // The tab of this file, or -1
     int find(const std::filesystem::path& file) const;
 
@@ -95,6 +114,10 @@ public:
     // True if the window can close now. If not, it asks, and may emit closeWindow() later.
     Q_INVOKABLE bool requestClose();
     Q_INVOKABLE void save() { run(CommandId::Save); }
+    Q_INVOKABLE void runCommand(const QString& name);
+    Q_INVOKABLE static QStringList keysOf(const QString& name);
+    Q_INVOKABLE QStringList recentFiles() const;
+    Q_INVOKABLE void openRecent(const QString& path);
     Q_INVOKABLE void answer(int button, const QString& input = {});
 
     void run(CommandId command);
@@ -123,6 +146,10 @@ Q_SIGNALS:
     void closeWindow(); // ends in requestClose() again
     void closeCancelled();
     void newWindowWanted();
+    void moveToNewWindow(int index);
+    void mergeWanted();
+    void emptied(); // the last tab went to another window
+    void arrived(); // a file is loaded in a new tab, and shows
     void quitWanted();
 
 private:
@@ -140,6 +167,8 @@ private:
     int indexOf(const Document* document) const;
     void rememberPlace(Document* document);
     void show(int index);
+    std::unique_ptr<Document> extract(int index);
+    void insert(std::unique_ptr<Document> document, int place);
     void remove(int index);
     void ask(Question question);
     void saveDocument(Document* document, const Saved& then);

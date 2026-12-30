@@ -8,7 +8,9 @@ Rectangle {
     id: button
 
     required property Document document
-    readonly property bool unsaved: document ? document.modified : false
+    readonly property bool unsaved: document ? document.modified && !busy : false
+    // Only for a save that takes some time
+    property bool busy: false
     property bool justSaved: false
     signal clicked
 
@@ -28,7 +30,12 @@ Rectangle {
         id: icon
         x: button.unsaved || button.justSaved ? 12 : 7
         anchors.verticalCenter: parent.verticalCenter
-        name: button.justSaved ? "check" : "save"
+        name: button.busy ? "spinner" : button.justSaved ? "check" : "save"
+        RotationAnimator on rotation {
+            running: button.busy && Theme.moves
+            from: 0; to: 360; duration: 900; loops: Animation.Infinite
+            onStopped: icon.rotation = 0
+        }
         color: button.ink
         Behavior on x { NumberAnimation { duration: Theme.quickMove } }
     }
@@ -56,6 +63,12 @@ Rectangle {
         }
     }
     onDocumentChanged: justSaved = false
+    Timer {
+        interval: 200
+        running: button.document ? button.document.saving : false
+        onTriggered: button.busy = true
+        onRunningChanged: if (!button.document || !button.document.saving) button.busy = false
+    }
     Timer { id: rest; interval: 1500; onTriggered: button.justSaved = false }
 
     HoverHandler { id: hover }
@@ -66,6 +79,6 @@ Rectangle {
     }
     Accessible.role: Accessible.Button
     Accessible.name: qsTr("Save")
-    Accessible.description: justSaved ? qsTr("Saved") : unsaved ? qsTr("Unsaved changes") : qsTr("No unsaved changes")
+    Accessible.description: busy ? qsTr("Saving") : justSaved ? qsTr("Saved") : unsaved ? qsTr("Unsaved changes") : qsTr("No unsaved changes")
     Accessible.onPressAction: clicked()
 }

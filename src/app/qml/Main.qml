@@ -20,6 +20,10 @@ Window {
     color: frame.floating ? "transparent" : Theme.canvas
     flags: Qt.Window | Qt.FramelessWindowHint
 
+    // The first frame has only what is necessary.
+    property bool shown: false
+    onFrameSwapped: shown = true
+
     WindowFrame {
         id: frame
         anchors.fill: parent
@@ -91,9 +95,15 @@ Window {
                         leftMargin: leftButtons.width > 0 ? 12 : 0
                         verticalCenter: parent.verticalCenter
                     }
-                    width: Math.min(wantedWidth, saveButton.x - x - 40)
+                    space: saveButton.x - x - 40
+                    width: Math.min(wantedWidth, space)
                     workspace: root.workspace
                     opacity: root.active ? 1 : 0.75
+                    onListWanted: item => {
+                        menu.kind = "tabs";
+                        menu.opener = item;
+                        menu.active = true;
+                    }
                 }
                 IconButton {
                     anchors { left: tabs.right; leftMargin: 6; verticalCenter: parent.verticalCenter }
@@ -150,11 +160,33 @@ Window {
                     gutterColor: Theme.gutter
                     caretLineColor: Theme.accentInk
                     motion: Settings.typingAnimations ? Theme.motion : 0
+                    transform: Translate { id: rise }
+                    ParallelAnimation {
+                        id: arrival
+                        NumberAnimation { target: editor; property: "opacity"; from: 0; to: 1; duration: Theme.moves ? Theme.medium : Theme.quick }
+                        NumberAnimation { target: rise; property: "y"; from: Theme.moves ? 4 : 0; to: 0; duration: Theme.mediumMove; easing.type: Easing.OutCubic }
+                    }
+                    Connections {
+                        target: root.workspace
+                        function onArrived(): void {
+                            if (root.shown && Theme.quick > 0)
+                                arrival.restart();
+                        }
+                    }
                     Keys.priority: Keys.AfterItem // Escape first goes back to one caret
                     Keys.onEscapePressed: {
                         if (root.workspace.search)
                             root.workspace.search.close();
                     }
+                }
+                Loader {
+                    readonly property bool wanted: root.workspace.document !== null && root.workspace.document.unused
+                        && root.workspace.picker === null
+                    active: root.shown && (wanted || opacity > 0)
+                    anchors { fill: parent; topMargin: findBar.active ? 70 : 12; bottomMargin: 56 }
+                    opacity: wanted && root.shown ? 1 : 0
+                    Behavior on opacity { NumberAnimation { duration: Theme.quick } }
+                    sourceComponent: StartHint { workspace: root.workspace }
                 }
                 Loader {
                     id: findBar
@@ -214,6 +246,42 @@ Window {
                 }
             }
 
+            DropArea {
+                id: drops
+                anchors.fill: parent
+                property bool tab: false
+                function over(drag: var): void {
+                    const place = mapToItem(tabs, drag.x, drag.y);
+                    const inStrip = place.y > -10 && place.y < tabs.height + 8;
+                    tabs.gap = tab && inStrip ? tabs.placeAt(place.x) : -1;
+                    const text = !tab && !drag.hasUrls && drag.hasText;
+                    if (text)
+                        editor.showDrop(mapToItem(editor, drag.x, drag.y));
+                }
+                onEntered: drag => {
+                    tab = root.workspace.isTab(drag.formats);
+                    drag.accepted = tab || drag.hasUrls || drag.hasText;
+                    if (drag.accepted)
+                        over(drag);
+                }
+                onPositionChanged: drag => over(drag)
+                onExited: {
+                    tabs.gap = -1;
+                    editor.hideDrop();
+                }
+                onDropped: drop => {
+                    if (tab)
+                        root.workspace.dropTab(tabs.gap);
+                    else if (drop.hasUrls)
+                        root.workspace.openUrls(drop.urls);
+                    else if (drop.hasText)
+                        editor.drop(mapToItem(editor, drop.x, drop.y), drop.text);
+                    drop.accept(tab ? Qt.MoveAction : Qt.CopyAction);
+                    tabs.gap = -1;
+                    editor.hideDrop();
+                    root.requestActivate();
+                }
+            }
             Loader {
                 id: menu
                 property string kind

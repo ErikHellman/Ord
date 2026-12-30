@@ -120,6 +120,8 @@ public:
     int revision() const { return revision_; }
 
     static QString font() { return QStringLiteral("Nunito"); }
+    // The one of the program. Null in some tests.
+    static const Theme* instance();
     void setMotion(Motion motion);
     int motionLevel() const { return static_cast<int>(motion_); }
     bool moves() const { return motion_ == Motion::Full; }

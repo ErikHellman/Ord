@@ -74,6 +74,11 @@ QQuickWindow* Application::openWindow(std::unique_ptr<Document> first) {
     connect(workspace.get(), &Workspace::quitWanted, this, &Application::quit);
     connect(workspace.get(), &Workspace::newWindowWanted, this,
             [this] { newWindow(documentOf({})); });
+    connect(workspace.get(), &Workspace::moveToNewWindow, this,
+            [this, from = workspace.get()](int index) { moveToNewWindow(from, index); });
+    connect(workspace.get(), &Workspace::mergeWanted, this,
+            [this, into = workspace.get()] { mergeWindows(into); });
+    connect(workspace.get(), &Workspace::emptied, window, &QWindow::close, Qt::QueuedConnection);
     windows_.push_back(
         {.workspace = std::move(workspace), .window = std::unique_ptr<QQuickWindow>(window)});
     return window;
@@ -86,6 +91,23 @@ QQuickWindow* Application::newWindow(std::unique_ptr<Document> first) {
         front_ = window;
     }
     return window;
+}
+
+void Application::moveToNewWindow(Workspace* from, int index) {
+    if (from->count() < 2) {
+        return; // it has a window of its own
+    }
+    if (const QQuickWindow* window = newWindow(documentOf({}))) {
+        workspaceOf(window)->add(from->take(index));
+    }
+}
+
+void Application::mergeWindows(Workspace* into) {
+    for (const Window& other : windows_) {
+        while (other.workspace.get() != into && other.workspace->count() > 0) {
+            into->add(other.workspace->take(0));
+        }
+    }
 }
 
 std::unique_ptr<Document> Application::documentOf(const std::string& bytes) {

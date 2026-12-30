@@ -26,6 +26,8 @@ enum class CommandId : std::uint8_t {
     Quit,
     NextTab,
     PreviousTab,
+    MoveTabToNewWindow,
+    MergeWindows,
     WrapLines,
     LineNumbers,
     ZoomIn,

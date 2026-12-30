@@ -328,5 +328,55 @@ TEST_F(Tabs, ChangesTheFormatWithTheMenus) {
     EXPECT_TRUE(document->format().bom);
 }
 
+TEST_F(Tabs, GoToAnotherWindow) {
+    Document* a = open(put("a", "1"));
+    Document* b = open(put("b", "2"));
+    type(b, "unsaved ");
+    b->keepRecovery();
+    workspace->run(CommandId::Find);
+    Search* search = workspace->search();
+    ASSERT_NE(search, nullptr);
+
+    Workspace other(Services{.storage = *storage, .settings = *settings, .chooser = chooser});
+    other.newTab();
+    bool emptied = false;
+    QObject::connect(workspace.get(), &Workspace::emptied, [&] { emptied = true; });
+    other.add(workspace->take(1));
+    EXPECT_EQ(names(), QStringLiteral("a"));
+    EXPECT_EQ(other.count(), 1); // the unused tab is gone
+    EXPECT_EQ(other.document(), b);
+    EXPECT_EQ(other.search(), search);
+    EXPECT_TRUE(b->modified());
+    EXPECT_TRUE(wait([&] { return storage->recovery().ids().size() == 1; }));
+    EXPECT_FALSE(emptied);
+
+    other.add(workspace->take(0), 0);
+    EXPECT_TRUE(emptied);
+    EXPECT_EQ(other.documentAt(0), a);
+    EXPECT_TRUE(workspace->requestClose()); // nothing to ask about
+    workspace.reset();
+    settings->setIndentation({.tabs = true, .width = 8}); // does not reach the old window
+    EXPECT_TRUE(a->indentation().tabs);
+    b->undo();
+}
+
+TEST_F(Tabs, OpensDroppedFilesInOrder) {
+    workspace->newTab();
+    workspace->openUrls({QUrl::fromLocalFile(QString::fromStdString(put("x", "1").string())),
+                         QUrl(QStringLiteral("https://example.org/y")),
+                         QUrl::fromLocalFile(QString::fromStdString(put("z", "2").string()))});
+    EXPECT_EQ(names(), QStringLiteral("x z"));
+    EXPECT_EQ(workspace->current(), 0);
+}
+
+TEST_F(Tabs, KnowsAnUnusedDocument) {
+    Document* document = workspace->newTab();
+    EXPECT_TRUE(document->unused());
+    type(document, "a");
+    document->undo();
+    EXPECT_TRUE(document->text().empty());
+    EXPECT_FALSE(document->unused());
+}
+
 } // namespace
 } // namespace ord

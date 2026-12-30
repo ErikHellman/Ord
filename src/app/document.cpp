@@ -88,6 +88,7 @@ void Document::create(Text text) {
     detectLanguage();
     updateModified();
     Q_EMIT loadedChanged();
+    Q_EMIT unusedChanged();
 }
 
 void Document::open(const std::filesystem::path& file) {
@@ -131,6 +132,7 @@ void Document::show(const LoadedFile& content) {
     findPlace();
     Q_EMIT formatChanged();
     Q_EMIT loadedChanged();
+    Q_EMIT unusedChanged();
 }
 
 void Document::findPlace() {
@@ -184,6 +186,7 @@ void Document::recover(const std::string& id, const RecoveryCopy& copy) {
     updateModified();
     Q_EMIT formatChanged();
     Q_EMIT loadedChanged();
+    Q_EMIT unusedChanged();
 }
 
 void Document::setFile(const std::filesystem::path& file) {
@@ -195,6 +198,7 @@ void Document::setFile(const std::filesystem::path& file) {
             storage_->watch().add(file);
         }
         file_ = file;
+        Q_EMIT unusedChanged();
         readEditorConfig();
         if (loaded_) {
             detectLanguage();
@@ -238,6 +242,9 @@ void Document::redo() {
 }
 
 void Document::textChanged(const Text& old, const Change& change) {
+    if (!std::exchange(used_, true)) {
+        Q_EMIT unusedChanged();
+    }
     updateModified();
     // The first indented lines of a new text decide.
     if (!detected_indentation_ && text().line_count() != old.line_count()) {
@@ -390,13 +397,17 @@ void Document::saveAs(const std::filesystem::path& file) {
 
 void Document::write(const std::filesystem::path& file, std::optional<FileStamp> expected) {
     buffer_.seal_undo_step();
-    ++saves_;
+    if (++saves_ == 1) {
+        Q_EMIT savingChanged();
+    }
     // This text gets saved, also if the user goes on typing.
     inBackground([file, expected, text = text(),
                   format = format_] { return save_file(file, text, format, expected); },
                  [this, file, text = text(),
                   format = format_](const std::expected<FileStamp, SaveError>& stamp) {
-                     --saves_;
+                     if (--saves_ == 0) {
+                         Q_EMIT savingChanged();
+                     }
                      if (!stamp) {
                          Q_EMIT saveFailed(stamp.error());
                          return;
