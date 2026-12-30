@@ -18,7 +18,7 @@ arch)
     ;;
 fedora)
     image=registry.fedoraproject.org/fedora:45
-    install='dnf -y install --setopt=install_weak_deps=False $(ls /work/ord-*.rpm | grep -v debug) weston mesa-dri-drivers google-noto-sans-mono-fonts'
+    install='dnf -y install --setopt=install_weak_deps=False $(ls /work/ord-*.rpm | grep -v debug) util-linux weston mesa-dri-drivers google-noto-sans-mono-fonts'
     remove='dnf -y remove ord'
     ;;
 ubuntu)
