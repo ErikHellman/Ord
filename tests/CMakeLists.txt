@@ -29,6 +29,19 @@ target_link_libraries(ord_view_tests PRIVATE ord_core ord_options GTest::gtest Q
 gtest_discover_tests(ord_view_tests DISCOVERY_MODE PRE_TEST PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;${private_folders}")
 
+# The file dialogs, against a portal of our own on a private bus.
+find_program(DBUS_RUN_SESSION dbus-run-session)
+if(DBUS_RUN_SESSION)
+    qt_add_executable(ord_portal_tests portal_test.cpp
+        ${PROJECT_SOURCE_DIR}/src/app/file_chooser.cpp ${PROJECT_SOURCE_DIR}/src/app/file_chooser.h)
+    target_include_directories(ord_portal_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
+    target_link_libraries(ord_portal_tests PRIVATE ord_options GTest::gtest Qt6::DBus Qt6::GuiPrivate)
+    add_test(NAME Portal COMMAND ${DBUS_RUN_SESSION}
+        --config-file=${CMAKE_CURRENT_SOURCE_DIR}/private-bus.conf -- $<TARGET_FILE:ord_portal_tests>)
+    set_tests_properties(Portal PROPERTIES TIMEOUT 30 ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;WAYLAND_DISPLAY=;DISPLAY=;${private_folders}")
+endif()
+
 # The whole program: these keys must end it.
 if(ORD_BENCH_HOOKS)
     foreach(keys ctrl+q ctrl+w)

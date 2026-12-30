@@ -67,8 +67,11 @@ private:
         for (const QString& uri : results.value(u"uris"_s).toStringList()) {
             paths.append(QUrl(uri).toLocalFile());
         }
-        const bool chosen = code == 0 && !paths.isEmpty();
-        finish(chosen ? FileChooser::Answer::Chosen : FileChooser::Answer::Cancelled, paths);
+        if (code == 0 && !paths.isEmpty()) {
+            finish(FileChooser::Answer::Chosen, paths);
+        } else { // 1: the user cancelled. 2: the portal could not show a dialog
+            finish(code == 2 ? FileChooser::Answer::NoDialog : FileChooser::Answer::Cancelled, {});
+        }
     }
 
     void listen(const QString& path) {
