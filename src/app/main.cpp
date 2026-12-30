@@ -8,6 +8,9 @@
 #include "remotes.h"
 #include "spoken.h"
 #include "startup_trace.h"
+#ifdef ORD_VAKA_KEY
+#include "vaka_sender.h"
+#endif
 #include "warm_up.h"
 #include "window_frame.h"
 
@@ -74,6 +77,9 @@ void find_modules() {
                  .profile = std::filesystem::path(cache.toStdString()) / "ord" / "libreoffice"});
             ord::Remotes::setTools(
                 {.ssh = {"ssh"}, .askpass = program / folder / "../ord-askpass", .runtime = {}});
+#ifdef ORD_VAKA_KEY
+            ord::VakaSender::setProgram(program / folder / "../ord-send");
+#endif
             return;
         }
     }
@@ -183,20 +189,6 @@ private:
     std::unique_ptr<QSocketNotifier> notifier_;
 };
 
-// The end of the program without the destructors of Qt
-struct LeaveAtOnce {
-    mutable std::optional<int> code;
-    LeaveAtOnce() = default;
-    ~LeaveAtOnce() {
-        if (code) {
-            std::fflush(nullptr);
-            ::_exit(*code);
-        }
-    }
-    LeaveAtOnce(const LeaveAtOnce&) = delete;
-    LeaveAtOnce& operator=(const LeaveAtOnce&) = delete;
-};
-
 // The terminal can close now, and a program that reads our output does not wait for us.
 void leave_terminal() {
     const ord::Descriptor nothing(::open("/dev/null", O_RDWR | O_CLOEXEC)); // NOLINT(*-vararg)
@@ -270,7 +262,6 @@ int main(int argc, char** argv) {
     QGuiApplication::setDesktopFileName(QStringLiteral("ord"));
     const QGuiApplication application(argc, argv);
     ord::trace::mark("application");
-    const LeaveAtOnce leave; // after all of Ord, and before the end of Qt
     warm_up.applicationCreated();
     ord::DesktopSettings settings;
     if (options.dark.has_value()) {
@@ -379,9 +370,6 @@ int main(int argc, char** argv) {
         });
     }
     const int code = QGuiApplication::exec();
-    if (!ord_application.telemetry().finish()) {
-        // The rest waits on the disk. Qt would wait here until the network answers.
-        leave.code = code;
-    }
+    ord_application.telemetry().finish();
     return code;
 }

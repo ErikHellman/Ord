@@ -333,12 +333,22 @@ TEST_F(TelemetryTest, ANewNumberHasNothingInCommonWithTheOldOne) {
 
 // ---------------------------------------------------------------- the request
 
-TEST(VakaSender, FollowsTheContract) {
+class SenderTest : public testing::Test {
+protected:
+    void SetUp() override {
+        if (!QFile::exists(QStringLiteral(ORD_SEND))) {
+            GTEST_SKIP() << "This build has no key, so it has no program for sending";
+        }
+        ord::VakaSender::setProgram(ORD_SEND);
+    }
+};
+
+TEST_F(SenderTest, FollowsTheContract) {
     VakaServer server;
     server.status = 202;
     int answer = -1;
     {
-        VakaSender sender(server.url(), "vk_test", "0.6.0");
+        ord::VakaSender sender(server.url(), "vk_test", "0.6.0");
         sender.send(R"({"items":[]})", [&](int status) { answer = status; });
         wait_until([&] { return answer >= 0; });
     }
@@ -354,13 +364,12 @@ TEST(VakaSender, FollowsTheContract) {
     EXPECT_TRUE(request.endsWith(R"({"items":[]})"));
 }
 
-TEST(VakaSender, SaysThatThereIsNoServer) {
+TEST_F(SenderTest, SaysThatThereIsNoServer) {
     int answer = -1;
     // Without encryption it goes to nobody else.
-    // Both live to the end: the thread sanitizer stops when a new thread gets the number of an old
-    // one.
-    VakaSender open(QUrl(u"http://192.0.2.1"_s), "vk_test", "0.6.0");
+    ord::VakaSender open(QUrl(u"http://192.0.2.1"_s), "vk_test", "0.6.0");
     open.send("{}", [&](int status) { answer = status; });
+    wait_until([&] { return answer >= 0; });
     EXPECT_EQ(answer, 0);
     answer = -1;
     QUrl closed;
@@ -368,7 +377,31 @@ TEST(VakaSender, SaysThatThereIsNoServer) {
         const VakaServer server;
         closed = server.url();
     }
-    VakaSender sender(closed, "vk_test", "0.6.0");
+    ord::VakaSender sender(closed, "vk_test", "0.6.0");
+    sender.send("{}", [&](int status) { answer = status; });
+    wait_until([&] { return answer >= 0; });
+    EXPECT_EQ(answer, 0);
+}
+
+TEST_F(SenderTest, StopsAtOnceWithoutAnAnswer) {
+    QTcpServer silent;
+    ASSERT_TRUE(silent.listen(QHostAddress::LocalHost));
+    const QUrl url(u"http://127.0.0.1:%1"_s.arg(silent.serverPort()));
+    bool answered = false;
+    const auto begin = std::chrono::steady_clock::now();
+    {
+        ord::VakaSender sender(url, "vk_test", "0.6.0");
+        sender.send("{}", [&](int /*status*/) { answered = true; });
+        EXPECT_TRUE(wait_until([&] { return silent.hasPendingConnections(); }));
+    }
+    EXPECT_FALSE(answered);
+    EXPECT_LT(std::chrono::steady_clock::now() - begin, 3s);
+}
+
+TEST_F(SenderTest, SaysThatItsProgramIsMissing) {
+    ord::VakaSender::setProgram("/nowhere/ord-send");
+    int answer = -1;
+    ord::VakaSender sender(QUrl(u"http://127.0.0.1:9"_s), "vk_test", "0.6.0");
     sender.send("{}", [&](int status) { answer = status; });
     wait_until([&] { return answer >= 0; });
     EXPECT_EQ(answer, 0);

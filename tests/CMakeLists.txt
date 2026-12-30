@@ -33,7 +33,7 @@ file(GLOB help_files CONFIGURE_DEPENDS ${PROJECT_SOURCE_DIR}/docs/help/*.md ${PR
 set_source_files_properties(${PROJECT_SOURCE_DIR}/docs/privacy.md PROPERTIES QT_RESOURCE_ALIAS 30-privacy.md)
 qt_add_resources(ord_view_tests privacy PREFIX /help FILES ${PROJECT_SOURCE_DIR}/docs/privacy.md)
 qt_add_resources(ord_view_tests help PREFIX /help BASE ${PROJECT_SOURCE_DIR}/docs/help FILES ${help_files})
-target_compile_definitions(ord_view_tests PRIVATE ORD_PDFIUM="${ORD_PDFIUM}" ORD_OFFICE="$<TARGET_FILE:ord-office>" ORD_ASKPASS="$<TARGET_FILE:ord-askpass>" ORD_SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}" ORD_GRAMMAR_FOLDER="${ORD_GRAMMAR_FOLDER}")
+target_compile_definitions(ord_view_tests PRIVATE ORD_PDFIUM="${ORD_PDFIUM}" ORD_OFFICE="$<TARGET_FILE:ord-office>" ORD_ASKPASS="$<TARGET_FILE:ord-askpass>" ORD_SEND="${PROJECT_BINARY_DIR}/lib/ord/ord-send" ORD_SAMPLES="${CMAKE_CURRENT_SOURCE_DIR}" ORD_GRAMMAR_FOLDER="${ORD_GRAMMAR_FOLDER}")
 target_include_directories(ord_view_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
 target_link_libraries(ord_view_tests PRIVATE ord_core ord_options GTest::gtest Qt6::DBus Qt6::GuiPrivate Qt6::Network Qt6::Quick Qt6::QuickPrivate)
 gtest_discover_tests(ord_view_tests DISCOVERY_MODE PRE_TEST PROPERTIES
@@ -90,7 +90,7 @@ else()
     set(sends no)
 endif()
 add_test(NAME Program.CanSendOnlyWithAKey
-    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/key_test.sh $<TARGET_FILE:ord> ${sends})
+    COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/key_test.sh $<TARGET_FILE:ord> ${PROJECT_BINARY_DIR}/lib/ord/ord-send ${sends})
 add_test(NAME Program.IsOneForAllCommands
     COMMAND ${CMAKE_CURRENT_SOURCE_DIR}/one_program_test.sh $<TARGET_FILE:ord>)
 set_tests_properties(Program.IsOneForAllCommands PROPERTIES TIMEOUT 40)

@@ -643,6 +643,7 @@ bool Telemetry::finish(std::chrono::milliseconds most) {
     }
     stopped_ = true;
     timer_.stop();
+    send_ = {}; // What has no answer stops, and the next launch sends it.
     return !sending_;
 }
 

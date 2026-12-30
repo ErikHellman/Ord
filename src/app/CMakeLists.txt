@@ -64,6 +64,7 @@ target_link_libraries(ord PRIVATE
 
 if(ORD_VAKA_KEY)
     target_sources(ord PRIVATE vaka_sender.cpp vaka_sender.h)
+    add_dependencies(ord ord-send)
     target_compile_definitions(ord PRIVATE ORD_VAKA_KEY="${ORD_VAKA_KEY}" ORD_PACKAGE="${ORD_PACKAGE}"
         ORD_VAKA_ENDPOINT="${ORD_VAKA_ENDPOINT}" ORD_VAKA_ENVIRONMENT="${ORD_VAKA_ENVIRONMENT}")
 endif()

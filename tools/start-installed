@@ -51,7 +51,7 @@ sleep 2
 kill -SEGV $crashed
 wait $crashed 2>/dev/null
 reports=$HOME/.local/state/ord/vaka
-if grep -a -q X-Vaka-Key "$(command -v ord)"; then
+if grep -a -q VakaSender "$(command -v ord)"; then
     grep -q '^image .* ord$' "$reports"/crash-* || fail 'No report of a crash'
     cp "$reports"/crash-* /work/pictures/crash-report.txt
     [ ! -e "$reports/sent" ] || fail 'It sent something before the notice was read'
