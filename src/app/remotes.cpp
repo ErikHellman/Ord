@@ -26,7 +26,7 @@ SecretStore& secrets() {
     return store;
 }
 
-std::string kind_of(const SshQuestion& question) {
+const char* kind_of(const SshQuestion& question) {
     return question.kind == SshQuestion::Kind::Passphrase ? "passphrase" : "password";
 }
 
@@ -124,9 +124,7 @@ std::optional<RemoteHost::Reply> RemoteQuestion::wait(const std::function<bool()
 
 // ---------------------------------------------------------------- hosts
 
-Remotes::Remotes() {
-    qRegisterMetaType<std::shared_ptr<ord::RemoteQuestion>>();
-}
+Remotes::Remotes() = default;
 
 Remotes::~Remotes() {
     for (const auto& [name, entry] : hosts_) {
@@ -163,7 +161,8 @@ Remotes::Entry& Remotes::entryOf(const std::string& name) {
                             new RemoteQuestion(question, host),
                             [](RemoteQuestion* done) { done->deleteLater(); });
                         asked->moveToThread(thread());
-                        Q_EMIT this->asked(asked);
+                        QMetaObject::invokeMethod(this,
+                                                  [this, asked] { Q_EMIT this->asked(asked); });
                         return asked->wait(gone);
                     },
                 .find =
@@ -210,7 +209,10 @@ void Remotes::learnHome(const std::string& host, const std::string& wanted,
 
 std::filesystem::path Remotes::resolve(const std::filesystem::path& file) const {
     auto place = remote_place(file);
-    const auto entry = place ? hosts_.find(place->host) : hosts_.end();
+    if (!place) {
+        return file;
+    }
+    const auto entry = hosts_.find(place->host);
     if (entry == hosts_.end() || entry->second.home.empty() || !place->path.starts_with('~')) {
         return file;
     }

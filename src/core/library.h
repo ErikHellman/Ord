@@ -13,7 +13,8 @@ class Library {
 public:
     // The first name that loads. A name without '/' is searched by the system.
     explicit Library(std::initializer_list<std::string> names);
-    ~Library();
+    // Libraries that started threads or registered something must not go away, so none does.
+    ~Library() = default;
     Library(const Library&) = delete;
     Library& operator=(const Library&) = delete;
 

@@ -13,7 +13,9 @@
 #include <QCoreApplication>
 #include <QDeadlineTimer>
 
+#include <chrono>
 #include <fstream>
+#include <thread>
 
 namespace ord {
 namespace {
@@ -66,8 +68,8 @@ protected:
         settings.reset();
     }
     template <typename Condition>
-    static bool wait(Condition condition) {
-        const QDeadlineTimer limit(10000);
+    static bool wait(Condition condition, int milliseconds = 10000) {
+        const QDeadlineTimer limit(milliseconds);
         while (!condition() && !limit.hasExpired()) {
             QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
         }
@@ -447,6 +449,24 @@ TEST_F(RemoteTabs, FindAFileInThePanel) {
     workspace->picker()->setText(QStringLiteral("box:~/site"));
     workspace->picker()->choose(0);
     EXPECT_TRUE(wait([&] { return wanted == at("site"); }));
+}
+
+// What still comes for a closed panel finds none, or a new one.
+TEST_F(RemoteTabs, CloseThePanelWhileItConnects) {
+    workspace->newTab();
+    for (const bool again : {false, true}) {
+        workspace->run(CommandId::OpenRemote);
+        workspace->picker()->choose(0);
+        std::this_thread::sleep_for(std::chrono::milliseconds(700)); // all that waits is due now
+        workspace->picker()->cancel();
+        if (again) {
+            workspace->run(CommandId::OpenRemote);
+        }
+        EXPECT_FALSE(wait([&] { return again && workspace->picker()->count() != 1; }, 1000));
+        EXPECT_EQ(workspace->picker() != nullptr, again);
+    }
+    EXPECT_FALSE(workspace->picker()->waits());
+    EXPECT_TRUE(workspace->picker()->message().isEmpty());
 }
 
 TEST_F(RemoteTabs, SayWhyThePanelCannotConnect) {

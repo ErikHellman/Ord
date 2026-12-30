@@ -499,7 +499,7 @@ void FolderModel::refreshIfConnected() {
 void FolderModel::readRemote(const std::string& path) {
     remotes_->run(
         this, host().toStdString(),
-        [folder = remote_place(root_ / path)->path](RemoteHost& each) { return each.list(folder); },
+        [folder = place_on_host(root_ / path).path](RemoteHost& each) { return each.list(folder); },
         [this, path](const RemoteResult<std::vector<FolderEntry>>& entries) {
             if (!entries) {
                 remoteFailed(path, entries.error());
@@ -565,7 +565,7 @@ std::shared_ptr<const FolderIndex> FolderModel::files() {
             }
             remotes_->run(
                 this, host().toStdString(),
-                [path = remote_place(root_)->path, stop = stop_.get_token()](RemoteHost& each) {
+                [path = place_on_host(root_).path, stop = stop_.get_token()](RemoteHost& each) {
                     return std::make_shared<const FolderIndex>(
                         each.index(path, most_files, stop).value_or(FolderIndex()));
                 },

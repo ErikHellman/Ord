@@ -15,9 +15,6 @@ Library::Library(std::initializer_list<std::string> names) {
     }
 }
 
-// Libraries that started threads or registered something must not go away, so none does.
-Library::~Library() = default;
-
 void* Library::address(const char* name) {
     void* const found = handle_ != nullptr ? dlsym(handle_, name) : nullptr;
     complete_ = complete_ && found != nullptr;

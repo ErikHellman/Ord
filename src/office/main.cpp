@@ -32,6 +32,10 @@
 
 #include "core/office.h"
 
+#ifndef __has_feature // GCC 13 and older
+#define __has_feature(name) 0
+#endif
+
 namespace {
 
 // The start of the C interface LibreOfficeKit, which only grows at its end
@@ -146,8 +150,10 @@ int main(int count, char** arguments) {
         leave(OfficeResult::Damaged);
     }
     prctl(PR_SET_PDEATHSIG, SIGKILL);
+#if !__has_feature(address_sanitizer) && !__has_feature(thread_sanitizer) // They reserve terabytes.
     const rlimit memory{.rlim_cur = 4ULL << 30U, .rlim_max = 4ULL << 30U};
     setrlimit(RLIMIT_DATA, &memory);
+#endif
     setenv("SAL_DISABLE_OPENCL", "1", 1); // it looks for a graphics card, and needs much memory
     const std::string folder = arguments[1];
     const std::filesystem::path profile = arguments[4];

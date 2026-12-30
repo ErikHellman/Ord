@@ -227,18 +227,20 @@ void Workspace::prepareRemotePicker() {
 void Workspace::browse(const RemotePlace& place) {
     Remotes& remotes = services_.storage.remotes();
     browsed_ = place.host;
-    picker_->wait(true);
-    QTimer::singleShot(quiet_wait, picker_.get(), [this, place] {
-        if (picker_->waits() && browsed_ == place.host) {
+    // A panel that closed lives for a moment longer, and then this still comes.
+    Picker* const picker = picker_.get();
+    picker->wait(true);
+    QTimer::singleShot(quiet_wait, picker, [this, picker, place] {
+        if (picker_.get() == picker && picker->waits() && browsed_ == place.host) {
             const bool there = services_.storage.remotes().connected(place.host);
-            picker_->setMessage((there ? tr("Reading the folder on %1…") : tr("Connecting to %1…"))
-                                    .arg(QString::fromStdString(place.host)),
-                                false);
+            picker->setMessage((there ? tr("Reading the folder on %1…") : tr("Connecting to %1…"))
+                                   .arg(QString::fromStdString(place.host)),
+                               false);
         }
     });
     using Listed = std::pair<std::string, std::vector<FolderEntry>>;
     remotes.run(
-        picker_.get(), place.host,
+        picker, place.host,
         [path = place.path](RemoteHost& host) -> RemoteResult<Listed> {
             const auto real =
                 path.starts_with('~') ? host.real_path(path) : RemoteResult<std::string>(path);
@@ -248,9 +250,12 @@ void Workspace::browse(const RemotePlace& place) {
             return host.list(*real).transform(
                 [&](std::vector<FolderEntry> all) { return Listed(*real, std::move(all)); });
         },
-        [this, host = place.host](const RemoteResult<Listed>& listed) {
+        [this, picker, host = place.host](const RemoteResult<Listed>& listed) {
+            if (picker_.get() != picker) {
+                return;
+            }
             browsed_.clear();
-            picker_->wait(false);
+            picker->wait(false);
             if (listed) {
                 showRemoteFolder({.host = host, .path = listed->first}, listed->second);
                 return;

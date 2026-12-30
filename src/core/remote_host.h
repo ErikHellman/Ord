@@ -158,7 +158,7 @@ private:
     RemoteError why(const SshProcess& process) const;
     RemoteError map(const SftpError& error, const Channel& channel) const;
     void drop(Channel& channel);
-    void track(std::shared_ptr<SshProcess> process);
+    void track(const std::shared_ptr<SshProcess>& process);
     bool run_script(const std::string& script);
     SftpResult<FileStamp> write(Sftp& sftp, const std::string& path, std::string_view bytes,
                                 const std::optional<FileStamp>& expected, bool& changed);

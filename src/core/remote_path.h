@@ -31,6 +31,10 @@ inline bool is_anywhere(const std::filesystem::path& file) {
     return file.is_absolute() || is_remote(file);
 }
 std::optional<RemotePlace> remote_place(const std::filesystem::path& file);
+// For a file that is on a host, as is_remote() says
+inline RemotePlace place_on_host(const std::filesystem::path& file) {
+    return remote_place(file).value_or(RemotePlace());
+}
 
 // "host:/path", "user@host:~/path" or "host:". Nothing for the name of a file.
 std::optional<RemotePlace> parse_remote(std::string_view text);

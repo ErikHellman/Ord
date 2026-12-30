@@ -49,7 +49,7 @@ run() {
         echo "ok      $name"
     else
         echo "FAILED  $name"
-        grep -E 'error|FAILED|Failed|SUMMARY|warning|No license|cannot use|Failure' "$logs/$name" | sort -u | head -40
+        grep -E 'error|FAILED|Failed|SUMMARY|warning|No license|cannot use|Failure' "$logs/$name" | sort -u | head -150
         touch "$logs/failed"
     fi
 }

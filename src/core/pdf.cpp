@@ -44,6 +44,7 @@ std::mutex& one_at_a_time() {
 
 struct Functions {
     Library library{library_file().string(), "libpdfium.so"};
+// NOLINTNEXTLINE(bugprone-macro-parentheses): a name has none
 #define ORD_PDF(name) decltype(::name)* name = nullptr
     ORD_PDF(FPDF_InitLibraryWithConfig);
     ORD_PDF(FPDF_LoadCustomDocument);
@@ -280,7 +281,7 @@ std::expected<std::shared_ptr<Pdf>, Pdf::Error> Pdf::open(const std::filesystem:
 
 Pdf::Image Pdf::render(int page, double scale, int x, int y, int width, int height,
                        const std::stop_token& stop) {
-    if (page < 0 || page >= static_cast<int>(pages_.size()) || width <= 0 || height <= 0 ||
+    if (page < 0 || std::cmp_greater_equal(page, pages_.size()) || width <= 0 || height <= 0 ||
         width > 8192 || height > 8192) {
         return {};
     }
@@ -334,7 +335,7 @@ Pdf::Image Pdf::render(int page, double scale, int x, int y, int width, int heig
 
 std::shared_ptr<const Pdf::Text> Pdf::text(int page) {
     auto result = std::make_shared<Text>();
-    if (page < 0 || page >= static_cast<int>(pages_.size())) {
+    if (page < 0 || std::cmp_greater_equal(page, pages_.size())) {
         return result;
     }
     const std::scoped_lock lock(one_at_a_time());
@@ -422,7 +423,7 @@ std::shared_ptr<const Pdf::Text> Pdf::text(int page) {
             FS_FLOAT x = 0;
             FS_FLOAT y = 0;
             FS_FLOAT zoom = 0;
-            if (found.page >= 0 && found.page < static_cast<int>(pages_.size()) &&
+            if (found.page >= 0 && std::cmp_less(found.page, pages_.size()) &&
                 with.FPDFDest_GetLocationInPage(destination, &has_x, &has_y, &has_zoom, &x, &y,
                                                 &zoom) != 0 &&
                 has_y != 0) {
@@ -430,7 +431,7 @@ std::shared_ptr<const Pdf::Text> Pdf::text(int page) {
                 found.top = std::clamp(height - y, 0.0F, height);
             }
         }
-        if (found.page >= static_cast<int>(pages_.size())) {
+        if (std::cmp_greater_equal(found.page, pages_.size())) {
             found.page = -1;
         }
         if (found.page >= 0 || (!found.target.empty() && is_utf8(found.target))) {

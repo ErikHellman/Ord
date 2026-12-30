@@ -39,11 +39,11 @@ void Document::setSudo(bool sudo) {
         return;
     }
     if (sudo_ && storage_ != nullptr && isRemote()) {
-        storage_->remotes().useSudo(remote_place(file_)->host, false);
+        storage_->remotes().useSudo(place_on_host(file_).host, false);
     }
     sudo_ = sudo;
     if (sudo_) {
-        storage_->remotes().useSudo(remote_place(file_)->host, true);
+        storage_->remotes().useSudo(place_on_host(file_).host, true);
         discardRecovery();
     }
     Q_EMIT remoteChanged();
@@ -78,7 +78,7 @@ void Document::openRemote(bool sudo) {
 
 void Document::cancelConnection() {
     if (remote_state_ == Connecting) {
-        storage_->remotes().cancel(remote_place(file_)->host);
+        storage_->remotes().cancel(place_on_host(file_).host);
     }
 }
 
@@ -89,7 +89,7 @@ void Document::failRemote(const QString& problem, bool may_sudo) {
 }
 
 void Document::showRemote(const RemoteFile& file) {
-    RemotePlace place = remote_place(file_).value();
+    RemotePlace place = place_on_host(file_);
     storage_->remotes().learnHome(place.host, place.path, file.path);
     place.path = file.path;
     setFile(place.file()); // "~" has a name now
@@ -153,7 +153,7 @@ void Document::followRemote() {
     if (log_ != nullptr) {
         log_->deleteLater();
     }
-    log_ = new RemoteLog(storage_->remotes(), *remote_place(file_), sudo_, this);
+    log_ = new RemoteLog(storage_->remotes(), place_on_host(file_), sudo_, this);
     connect(log_, &RemoteLog::told, this,
             [this](const QString& message) { setProblem(message, {}); });
     connect(log_, &RemoteLog::failed, this, [this](const QString& reason) {
@@ -214,7 +214,7 @@ void Document::saveWithSudo() {
 }
 
 void Document::writeRemote(const std::filesystem::path& file, std::optional<FileStamp> expected) {
-    const RemotePlace place = remote_place(file).value();
+    const RemotePlace place = place_on_host(file);
     remote_error_.reset();
     const bool sudo = sudo_ || tries_sudo_;
     storage_->remotes().run(
@@ -243,7 +243,7 @@ void Document::writeRemote(const std::filesystem::path& file, std::optional<File
 }
 
 void Document::reloadRemote(bool only_if_changed) {
-    const RemotePlace place = remote_place(file_).value();
+    const RemotePlace place = place_on_host(file_);
     // Nobody asked for a connection only because the window has the keyboard again.
     if (only_if_changed &&
         (!storage_->hasRemotes() || !storage_->remotes().connected(place.host))) {

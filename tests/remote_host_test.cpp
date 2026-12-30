@@ -7,6 +7,7 @@
 #include <atomic>
 #include <fcntl.h>
 #include <gtest/gtest.h>
+#include <mutex>
 #include <sys/mman.h>
 #include <sys/stat.h>
 
@@ -24,20 +25,22 @@ protected:
             GTEST_SKIP() << "no sshd on this computer";
         }
         user.ask = [this](const SshQuestion& question, const std::function<bool()>&) {
-            questions.push_back(question);
-            if (answers.empty()) {
+            const std::scoped_lock lock(mutex_);
+            questions_.push_back(question);
+            if (answers_.empty()) {
                 return std::optional<RemoteHost::Reply>();
             }
-            RemoteHost::Reply reply = answers.front();
-            answers.erase(answers.begin());
+            RemoteHost::Reply reply = answers_.front();
+            answers_.erase(answers_.begin());
             return std::optional(reply);
         };
         user.find = [this](const SshQuestion& question) {
-            const auto found = kept.find(question.subject);
-            return found != kept.end() ? std::optional(found->second) : std::nullopt;
+            const std::scoped_lock lock(mutex_);
+            const auto found = kept_.find(question.subject);
+            return found != kept_.end() ? std::optional(found->second) : std::nullopt;
         };
         user.keep = [this](const SshQuestion& question, const std::string& secret) {
-            kept[question.subject] = secret;
+            keep(question.subject, secret);
         };
         make();
     }
@@ -60,9 +63,35 @@ protected:
 
     SshServer server;
     RemoteHost::User user;
-    std::vector<SshQuestion> questions;
-    std::vector<RemoteHost::Reply> answers;
-    std::map<std::string, std::string> kept;
+    // ssh asks on another thread.
+    std::vector<SshQuestion> questions() {
+        const std::scoped_lock lock(mutex_);
+        return questions_;
+    }
+    void forget_questions() {
+        const std::scoped_lock lock(mutex_);
+        questions_.clear();
+    }
+    void will_answer(std::vector<RemoteHost::Reply> answers) {
+        const std::scoped_lock lock(mutex_);
+        answers_ = std::move(answers);
+    }
+    std::map<std::string, std::string> kept() {
+        const std::scoped_lock lock(mutex_);
+        return kept_;
+    }
+    void keep(const std::string& subject, const std::string& secret) {
+        const std::scoped_lock lock(mutex_);
+        kept_[subject] = secret;
+    }
+
+private:
+    std::mutex mutex_;
+    std::vector<SshQuestion> questions_;
+    std::vector<RemoteHost::Reply> answers_;
+    std::map<std::string, std::string> kept_;
+
+protected:
     std::unique_ptr<RemoteHost> host;
 };
 
@@ -85,7 +114,7 @@ TEST_F(RemoteHostTest, LoadsAndSaves) {
     EXPECT_EQ(host->stamp(at("a.txt")), *stamp);
     // Nothing else stays in the folder.
     EXPECT_EQ(std::distance(std::filesystem::directory_iterator(server.home()), {}), 1);
-    EXPECT_TRUE(questions.empty());
+    EXPECT_TRUE(questions().empty());
 }
 
 TEST_F(RemoteHostTest, StartsInTheHomeFolder) {
@@ -235,68 +264,68 @@ TEST_F(RemoteHostTest, AsksAboutANewHost) {
     const auto refused = host->connect();
     ASSERT_FALSE(refused);
     EXPECT_EQ(refused.error().kind, Kind::Cancelled);
-    ASSERT_EQ(questions.size(), 1U);
-    EXPECT_EQ(questions[0].kind, SshQuestion::Kind::NewHost);
-    EXPECT_TRUE(questions[0].fingerprint.starts_with("SHA256:"));
+    ASSERT_EQ(questions().size(), 1U);
+    EXPECT_EQ(questions()[0].kind, SshQuestion::Kind::NewHost);
+    EXPECT_TRUE(questions()[0].fingerprint.starts_with("SHA256:"));
     EXPECT_FALSE(std::filesystem::exists(server.folder / "known"));
 
-    answers = {{.text = "yes"}};
+    will_answer({{.text = "yes"}});
     const auto accepted = host->connect();
     EXPECT_TRUE(accepted) << accepted.error().detail;
     make();
-    questions.clear();
+    forget_questions();
     EXPECT_TRUE(host->connect());
-    EXPECT_TRUE(questions.empty());
+    EXPECT_TRUE(questions().empty());
 }
 
 TEST_F(RemoteHostTest, NeverConnectsIfTheKeyOfAHostChanged) {
     server.configure("StrictHostKeyChecking ask");
     make();
-    answers = {{.text = "yes"}};
+    will_answer({{.text = "yes"}});
     ASSERT_TRUE(host->connect());
     const std::string known = SshServer::read(server.folder / "known");
     const std::string other = SshServer::read(server.folder / "key.pub");
     SshServer::write(server.folder / "known", known.substr(0, known.find(" ") + 1) + other);
     make();
-    questions.clear();
-    answers = {{.text = "yes"}};
+    forget_questions();
+    will_answer({{.text = "yes"}});
     const auto refused = host->connect();
     ASSERT_FALSE(refused);
     EXPECT_EQ(refused.error().kind, Kind::HostKeyChanged);
-    EXPECT_TRUE(questions.empty());
+    EXPECT_TRUE(questions().empty());
 }
 
 TEST_F(RemoteHostTest, AsksForAPassphraseAndKeepsOnlyARightOne) {
     server.configure("StrictHostKeyChecking no", "locked_key");
     make();
-    answers = {{.text = "wrong", .keep = true}, {.text = "sesame", .keep = true}};
+    will_answer({{.text = "wrong", .keep = true}, {.text = "sesame", .keep = true}});
     const auto open = host->connect();
     ASSERT_TRUE(open) << open.error().detail;
-    ASSERT_EQ(questions.size(), 2U);
-    EXPECT_EQ(questions[1].kind, SshQuestion::Kind::Passphrase);
+    ASSERT_EQ(questions().size(), 2U);
+    EXPECT_EQ(questions()[1].kind, SshQuestion::Kind::Passphrase);
     const std::string key = (server.folder / "locked_key").string();
-    EXPECT_EQ(kept, (std::map<std::string, std::string>{{key, "sesame"}}));
+    EXPECT_EQ(kept(), (std::map<std::string, std::string>{{key, "sesame"}}));
     // The next time, nobody has to answer.
     make();
-    questions.clear();
+    forget_questions();
     EXPECT_TRUE(host->connect());
-    EXPECT_TRUE(questions.empty());
+    EXPECT_TRUE(questions().empty());
     // One that is wrong by now leads to the question.
-    kept[key] = "old";
+    keep(key, "old");
     make();
-    answers = {{.text = "sesame"}};
+    will_answer({{.text = "sesame"}});
     EXPECT_TRUE(host->connect());
-    EXPECT_EQ(questions.size(), 1U);
-    EXPECT_EQ(kept[key], "old");
+    EXPECT_EQ(questions().size(), 1U);
+    EXPECT_EQ(kept()[key], "old");
 }
 
 TEST_F(RemoteHostTest, KeepsNothingAfterTheLastTry) {
     const std::string ask = "answer=$(\"$SSH_ASKPASS\" \"me@box's password: \") || exit 255\n";
     replace_ssh(ask + ask + ask + serve);
-    answers = {
-        {.text = "a", .keep = true}, {.text = "b", .keep = true}, {.text = "c", .keep = true}};
+    will_answer(
+        {{.text = "a", .keep = true}, {.text = "b", .keep = true}, {.text = "c", .keep = true}});
     EXPECT_TRUE(host->connect());
-    EXPECT_TRUE(kept.empty());
+    EXPECT_TRUE(kept().empty());
 }
 
 TEST_F(RemoteHostTest, RemembersAPasswordUntilOrdQuits) {
@@ -304,15 +333,15 @@ TEST_F(RemoteHostTest, RemembersAPasswordUntilOrdQuits) {
                 "code=$(\"$SSH_ASKPASS\" \"(me@box) Verification code: \") || exit 255\n"
                 "[ $answer$code = secret123 ] || exit 255\n" +
                 std::string(serve));
-    answers = {{.text = "secret"}, {.text = "123", .keep = true}};
+    will_answer({{.text = "secret"}, {.text = "123", .keep = true}});
     ASSERT_TRUE(host->connect());
-    EXPECT_TRUE(kept.empty());
+    EXPECT_TRUE(kept().empty());
     host->cancel(); // The connection ends.
-    questions.clear();
-    answers = {{.text = "123"}};
+    forget_questions();
+    will_answer({{.text = "123"}});
     EXPECT_TRUE(host->connect());
-    ASSERT_EQ(questions.size(), 1U); // a new code, but no password
-    EXPECT_EQ(questions[0].kind, SshQuestion::Kind::Code);
+    ASSERT_EQ(questions().size(), 1U); // a new code, but no password
+    EXPECT_EQ(questions()[0].kind, SshQuestion::Kind::Code);
 }
 
 TEST_F(RemoteHostTest, CancelEndsAConnectionThatHangs) {
@@ -350,23 +379,23 @@ TEST_F(RemoteHostTest, ConnectsAgainAfterTheConnectionWasLost) {
 TEST_F(RemoteHostTest, SudoOpensAndSavesWhatIsClosed) {
     SshServer::write(at("a.txt"), "secret");
     std::filesystem::permissions(at("a.txt"), std::filesystem::perms(0));
-    answers = {{.text = "wrong"}, {.text = "admin", .keep = true}};
+    will_answer({{.text = "wrong"}, {.text = "admin", .keep = true}});
     const auto file = host->load(at("a.txt"), true);
     if (!file && file.error().detail.contains("unshare")) {
         GTEST_SKIP() << "no user namespaces";
     }
     ASSERT_TRUE(file) << file.error().detail;
     EXPECT_EQ(text_of(file), "secret");
-    ASSERT_EQ(questions.size(), 2U);
-    EXPECT_EQ(questions[0].kind, SshQuestion::Kind::Sudo);
-    EXPECT_EQ(questions[0].text, "");
-    EXPECT_EQ(questions[1].text, "again");
-    EXPECT_TRUE(kept.empty());
+    ASSERT_EQ(questions().size(), 2U);
+    EXPECT_EQ(questions()[0].kind, SshQuestion::Kind::Sudo);
+    EXPECT_EQ(questions()[0].text, "");
+    EXPECT_EQ(questions()[1].text, "again");
+    EXPECT_TRUE(kept().empty());
     EXPECT_TRUE(host->save(at("a.txt"), Text("new"), {}, file->content.stamp, true));
     EXPECT_EQ(std::filesystem::status(at("a.txt")).permissions(), std::filesystem::perms(0));
     std::filesystem::permissions(at("a.txt"), std::filesystem::perms(0600));
     EXPECT_EQ(SshServer::read(at("a.txt")), "new");
-    EXPECT_EQ(questions.size(), 2U); // once for all files
+    EXPECT_EQ(questions().size(), 2U); // once for all files
 }
 
 TEST_F(RemoteHostTest, SaysThatSudoIsNotAllowed) {

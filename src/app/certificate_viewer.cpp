@@ -152,7 +152,7 @@ QVariant read_value(QXmlStreamReader& xml, int depth) {
         xml.skipCurrentElement();
         return kind == u"true";
     }
-    const QString text = xml.readElementText(QXmlStreamReader::SkipChildElements);
+    QString text = xml.readElementText(QXmlStreamReader::SkipChildElements);
     if (kind == u"data") {
         return QByteArray::fromBase64(text.toLatin1());
     }

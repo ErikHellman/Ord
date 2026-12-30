@@ -155,7 +155,10 @@ struct Font::Parts {
     }
     // Of a font with variations: its named styles, such as Light and Bold
     int instances() const {
-        return face->num_faces == 1 ? static_cast<int>((face->style_flags >> 16U) & 0x7FFF) : 0;
+        return face->num_faces == 1
+                   ? static_cast<int>((static_cast<unsigned long>(face->style_flags) >> 16U) &
+                                      0x7FFFU)
+                   : 0;
     }
     bool open(std::string_view from, int index) {
         const FreeType& with = free_type();
@@ -171,7 +174,7 @@ struct Font::Parts {
             return true;
         }
         with.done_face(std::exchange(face, nullptr));
-        return load(styles > 0 ? FT_Long{index + 1} << 16U : FT_Long{index});
+        return load(styles > 0 ? FT_Long{index + 1} * 0x10000 : FT_Long{index});
     }
 };
 

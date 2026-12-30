@@ -277,7 +277,7 @@ void Workspace::renameRow(int row, const QString& name) {
     if (const auto place = remote_place(from)) {
         services_.storage.remotes().run(
             this, place->host,
-            [old = place->path, now = remote_place(to)->path](RemoteHost& host) {
+            [old = place->path, now = place_on_host(to).path](RemoteHost& host) {
                 return host.rename(old, now);
             },
             [this, from, to, host = folder_->host()](const RemoteResult<void>& done) {

@@ -91,7 +91,8 @@ public:
     bool works() const { return server_ > 0; }
 
     void start() {
-        server_ = spawn({program_, "-D", "-e", "-f", (folder / "sshd_config").string()});
+        server_ = spawn({"setpriv", "--pdeathsig", "TERM", program_, "-D", "-e", "-f",
+                         (folder / "sshd_config").string()});
         for (int i = 0; i < 100 && !answers(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }

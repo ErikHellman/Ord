@@ -97,7 +97,8 @@ const Functions& functions() {
 
 std::string name_of(const Functions& with, struct archive* reader) {
     std::string name;
-    switch (with.format(reader) & ARCHIVE_FORMAT_BASE_MASK) {
+    switch (static_cast<int>(static_cast<unsigned>(with.format(reader)) &
+                             static_cast<unsigned>(ARCHIVE_FORMAT_BASE_MASK))) {
     case ARCHIVE_FORMAT_ZIP:
         name = "ZIP";
         break;

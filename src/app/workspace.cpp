@@ -1349,7 +1349,7 @@ void Workspace::openPicker(Picker::Mode mode) {
     if (mode == Picker::Mode::Everything && folder_ != nullptr) {
         // The list of files is from the last time. A new one takes its place.
         connect(folder_.get(), &FolderModel::indexChanged, picker_.get(),
-                [this] { picker_->setFound(folderEntries()); });
+                [this, picker = picker_.get()] { picker->setFound(folderEntries()); });
     }
     connect(picker_.get(), &Picker::closed, this, [this] {
         picker_.reset();
@@ -1831,7 +1831,7 @@ QStringList Workspace::recentFiles() const {
 QString Workspace::nameOfRecent(const QString& path) {
     const std::filesystem::path file = to_path(path.endsWith(u'/') ? path.chopped(1) : path);
     const auto place = remote_place(file);
-    const QString name = QString::fromStdString(file.filename().string());
+    QString name = QString::fromStdString(file.filename().string());
     if (!place) {
         return name;
     }

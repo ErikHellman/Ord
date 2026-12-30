@@ -71,7 +71,7 @@ Document::~Document() {
         storage_->watch().remove(file_);
     }
     if (sudo_ && storage_ != nullptr) {
-        storage_->remotes().useSudo(remote_place(file_)->host, false);
+        storage_->remotes().useSudo(place_on_host(file_).host, false);
     }
 }
 
@@ -139,7 +139,7 @@ void Document::openNow() {
         return;
     }
     if (isRemote()) {
-        if (storage_->hasRemotes() && storage_->remotes().connected(remote_place(file_)->host)) {
+        if (storage_->hasRemotes() && storage_->remotes().connected(place_on_host(file_).host)) {
             openRemote(false);
         } else if (remote_state_ == Here) {
             setRemoteState(NotConnected);

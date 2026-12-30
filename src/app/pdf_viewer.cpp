@@ -112,7 +112,7 @@ void PdfFind::search() {
         if (!regex_) { // the text as it is
             for (std::size_t at = pattern.find("\\E"); at != std::string::npos;
                  at = pattern.find("\\E", at + 7)) {
-                pattern.replace(at, 2, "\\E\\\\E\\Q");
+                pattern.replace(at, 2, R"(\E\\E\Q)");
             }
             pattern = "\\Q" + pattern + "\\E";
         }

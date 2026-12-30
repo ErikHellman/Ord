@@ -135,6 +135,7 @@ SshProcess::SshProcess(std::vector<std::string> words, const std::vector<std::st
     posix_spawnattr_setflags(&attributes,
                              POSIX_SPAWN_SETSID | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
     std::vector<char*> arguments;
+    arguments.reserve(words.size() + 1);
     for (std::string& word : words) {
         arguments.push_back(word.data());
     }
@@ -309,13 +310,13 @@ void RemoteHost::cancel() {
     }
 }
 
-void RemoteHost::track(std::shared_ptr<SshProcess> process) {
+void RemoteHost::track(const std::shared_ptr<SshProcess>& process) {
     const std::scoped_lock lock(running_mutex_);
     std::erase_if(running_, [](const auto& each) { return each.expired(); });
     if (cancelled_) {
         process->stop();
     }
-    running_.push_back(std::move(process));
+    running_.push_back(process);
 }
 
 std::shared_ptr<SshProcess> RemoteHost::start(const std::vector<std::string>& options,
@@ -513,7 +514,7 @@ RemoteResult<RemoteHost::Channel*> RemoteHost::channel(bool sudo) {
              "/run/current-system/sw/libexec/sftp-server; do if [ -x \"$s\" ]; then "
              "exec sudo -S -p ask-" +
              mark + " sh -c \"echo go-" + mark + "; exec $s\"; fi; done; echo no-" + mark + "'"});
-        const auto started = [&]() -> RemoteResult<void> {
+        const auto started = [&] -> RemoteResult<void> {
             std::string output;
             std::size_t asked = 0;
             int attempt = 0;
@@ -1020,6 +1021,7 @@ RemoteResult<FolderIndex> RemoteHost::index(const std::string& folder, std::size
         // Each step lets other work on this host go on in between.
         const auto done = with(false, [&](Sftp& sftp, std::uint64_t) -> SftpResult<void> {
             std::vector<std::string> paths;
+            paths.reserve(now.size());
             for (const std::string& each : now) {
                 paths.push_back(each.empty() ? folder : joined(folder, each));
             }
@@ -1194,7 +1196,7 @@ RemoteResult<RemoteTail::State> RemoteTail::step(RemoteHost& host, std::chrono::
                     const auto own_again = sftp.stat_handle(handle_);
                     if (again && own_again && own_again->size == own->size &&
                         own_again->times == own->times && shorter(*again)) {
-                        static_cast<void>(sftp.close(handle_));
+                        std::ignore = sftp.close(handle_);
                         handle_.clear(); // Another file has the name now.
                         offset_ = 0;
                         last_.clear();

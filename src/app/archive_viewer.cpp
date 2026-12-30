@@ -136,9 +136,11 @@ int ArchiveModel::parentOf(int row) const {
         return -1;
     }
     const int level = rows_[static_cast<std::size_t>(row)].level;
-    while (--row >= 0 && rows_[static_cast<std::size_t>(row)].level >= level) {
+    int parent = row - 1;
+    while (parent >= 0 && rows_[static_cast<std::size_t>(parent)].level >= level) {
+        --parent;
     }
-    return row;
+    return parent;
 }
 
 void ArchiveModel::setOpen(int row, bool open, bool all) {

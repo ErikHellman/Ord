@@ -64,8 +64,9 @@ std::vector<std::uint32_t> rows_for(const Program& program, const Query& query,
         // Without a value they are at the end in both directions.
         const auto by = [&](std::uint64_t left, std::uint64_t right) {
             if (left == Program::none || right == Program::none) {
-                const auto last = (left == Program::none) <=> (right == Program::none);
-                return query.descending ? 0 <=> last : last;
+                const bool left_last = left == Program::none;
+                const bool right_last = right == Program::none;
+                return query.descending ? right_last <=> left_last : left_last <=> right_last;
             }
             return left <=> right;
         };
