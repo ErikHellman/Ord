@@ -87,12 +87,19 @@ QString Picker::marked(const Entry& entry, bool detail) const {
 void Picker::find() {
     beginResetModel();
     rows_.clear();
-    const QString query = text_.trimmed();
+    QString query = text_.trimmed();
+    const bool commands = mode_ == Mode::Everything && query.startsWith(u'>');
+    if (commands) {
+        query = query.sliced(1).trimmed();
+    }
     found_ = query;
     const FuzzyQuery fuzzy(query);
     QString words;
     for (std::size_t i = 0; i < entries_.size() && message_.isEmpty(); ++i) {
         const Entry& entry = entries_[i];
+        if (commands && entry.document) {
+            continue;
+        }
         if (query.isEmpty()) {
             if (!entry.only_found) {
                 rows_.push_back({.entry = i});

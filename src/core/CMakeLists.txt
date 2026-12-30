@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(PCRE2 REQUIRED IMPORTED_TARGET libpcre2-8>=10.40)
-pkg_check_modules(TreeSitter REQUIRED IMPORTED_TARGET tree-sitter>=0.26)
+pkg_check_modules(TreeSitter REQUIRED IMPORTED_TARGET tree-sitter>=0.25)
 
 # The editor core. Must not depend on Qt.
 add_library(ord_core STATIC

@@ -7,7 +7,7 @@
 #   tools/package arch|fedora|ubuntu
 #
 # The results are in build/packages. The Ubuntu package brings its own Qt, because Ubuntu has an
-# older one. It needs the archives of Qt 6.12.1 in the folder ORD_QT.
+# older one. It needs the archives of Qt 6.12.1 and its ICU in the folder ORD_QT.
 set -e
 cd "$(dirname "$0")/.."
 version=$(sed -n 's/^project(ord VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)

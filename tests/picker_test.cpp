@@ -142,5 +142,19 @@ TEST(CommandTable, HasEachKeyAndNameOnce) {
         (QStringList{u"Ctrl"_s, u"Shift"_s, u"S"_s}));
 }
 
+TEST(PickerList, ShowsOnlyCommandsAfterAnAngle) {
+    std::vector<Picker::Entry> entries;
+    entries.push_back({.title = u"save.txt"_s, .document = true});
+    entries.push_back({.title = u"Save"_s});
+    entries.push_back({.title = u"Undo"_s});
+    entries.push_back({.title = u"saver.cpp"_s, .document = true, .only_found = true});
+    Picker picker(Picker::Mode::Everything, {}, std::move(entries));
+    picker.setText(u">"_s);
+    EXPECT_EQ(names(picker), (QStringList{u"Save"_s, u"Undo"_s}));
+    picker.setText(u"> sav"_s);
+    EXPECT_EQ(names(picker), QStringList{u"Save"_s});
+    EXPECT_EQ(picker.data(picker.index(0), Picker::TitleRole).toString(), u"<b>Sav</b>e"_s);
+}
+
 } // namespace
 } // namespace ord

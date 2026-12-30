@@ -1,12 +1,12 @@
 # Ord - A beautiful and fast text editor for Linux desktop
 
 Ord is a text editor for source code and text. It has tabs, saves files safely, keeps unsaved text
-after a crash, and has find and replace, syntax colors, several carets and six themes. Previews,
-folders and Git follow. [docs/progress.md](docs/progress.md) lists what is there and what is not.
+and tabs for the next launch, and has find and replace, syntax colors, several carets, folders, Git,
+read-only view of very large files, and six themes. Previews follow. [docs/progress.md](docs/progress.md) lists what is there and what is not.
 
 ## Build
 
-You need GCC 16, CMake 4.4, Ninja, mold, ccache, Qt 6.12 (Base, Declarative, Wayland, with
+You need GCC 16, CMake 4.2, Ninja, mold, ccache, Qt 6.12 (Base, Declarative, Wayland, with
 private headers), wayland-protocols and GoogleTest. The `asan` and `tsan` presets use Clang.
 
 ```sh
@@ -24,6 +24,17 @@ Ord is light or dark like the desktop. `--light` and `--dark` override that.
 Presets: `release` (GCC, hardened), `debug` (GCC), `asan` (address and undefined behavior
 sanitizers), `tsan` (thread sanitizer) and `fuzz`.
 
+## Packages
+
+```sh
+tools/package arch        # or fedora, ubuntu
+tools/test-package arch
+```
+
+They need podman, and build in containers. The results are in `build/packages`. Ubuntu has an older
+Qt, so its package brings one: put the archives of Qt 6.12.1 from download.qt.io in a folder, and
+its path in `ORD_QT`.
+
 ## Layout
 
 | Folder | Content |
@@ -32,6 +43,7 @@ sanitizers), `tsan` (thread sanitizer) and `fuzz`.
 | `src/app` | The `ord` program: Qt Quick scene, editor view, window frame. |
 | `tests` | GoogleTest tests of both. |
 | `bench` | `bench.py` measures launch, memory, typing and scrolling. |
+| `packaging` | Files for the packages of Arch, Fedora and Ubuntu. |
 | `docs` | Findings and decisions. |
 
 ## Settings for development
