@@ -20,6 +20,7 @@ namespace {
 
 constexpr int shadow_margin = 32;
 constexpr int resize_margin = 10; // part of the shadow that reacts to the pointer
+constexpr int radius = 14;        // of the visible part, as in Main.qml
 constexpr int corner = 18;        // distance from a corner that resizes both edges
 
 } // namespace
@@ -86,12 +87,43 @@ void WindowFrame::updateTiled() {
     }
 }
 
+void WindowFrame::setWantsGlass(bool wants) {
+    if (wants == wants_glass_) {
+        return;
+    }
+    wants_glass_ = wants;
+    if (wants && blur_ == nullptr && window() != nullptr) {
+        blur_ = new WindowBlur(window(), this);
+        connect(blur_, &WindowBlur::possibleChanged, this, &WindowFrame::glassChanged);
+    }
+    updateGlass();
+    Q_EMIT glassChanged();
+}
+
+void WindowFrame::updateGlass() {
+    if (blur_ == nullptr || window() == nullptr) {
+        return;
+    }
+    const int size = margin();
+    QRect area = QRect(QPoint(), window()->size()).adjusted(size, size, -size, -size);
+    // The protocol wants the coordinates of the surface, but KWin (seen in 6.8.4) counts from the
+    // window geometry, so it would add the margin again.
+    static const bool kwin = qgetenv("XDG_CURRENT_DESKTOP").toLower().contains("kde");
+    if (kwin) {
+        area.moveTopLeft({});
+    }
+    blur_->setRegion(wants_glass_ ? WindowBlur::rounded(area, shadowed_ && !tiled_ ? radius : 0)
+                                  : QRegion());
+}
+
 void WindowFrame::geometryChange(const QRectF& now, const QRectF& before) {
     QQuickItem::geometryChange(now, before);
     if (!floating_ || window() == nullptr) {
+        updateGlass();
         return;
     }
     updateTiled();
+    updateGlass();
     // Clicks on the outer part of the shadow go to the window below.
     const int inset = margin() - (shadowed_ ? resize_margin : 0);
     const QRect whole(QPoint(), window()->size());

@@ -80,6 +80,8 @@ class Theme : public QObject {
     Q_PROPERTY(int outline READ outline NOTIFY contrastChanged FINAL)
     Q_PROPERTY(int motion READ motionLevel NOTIFY motionChanged FINAL)
     Q_PROPERTY(QColor canvas READ canvas NOTIFY changed FINAL)
+    // The canvas of a window that shows a blurred desktop
+    Q_PROPERTY(QColor glass READ glass NOTIFY changed FINAL)
     Q_PROPERTY(QColor surface READ surface NOTIFY changed FINAL)
     Q_PROPERTY(QColor surface2 READ surface2 NOTIFY changed FINAL)
     Q_PROPERTY(QColor surface3 READ surface3 NOTIFY changed FINAL)
@@ -135,6 +137,15 @@ public:
     int mediumMove() const { return moves() ? medium() : 0; }
 
     QColor canvas() const { return color(Token::Canvas); }
+    // So clear that text is still easy to read, and symbols are easy to see, over a black and
+    // over a white desktop
+    static constexpr double glass_light = 0.82;
+    static constexpr double glass_dark = 0.75;
+    QColor glass() const {
+        QColor glass = canvas();
+        glass.setAlphaF(static_cast<float>(dark_ ? glass_dark : glass_light));
+        return glass;
+    }
     QColor surface() const { return color(Token::Surface); }
     QColor surface2() const { return color(Token::Surface2); }
     QColor surface3() const { return color(Token::Surface3); }

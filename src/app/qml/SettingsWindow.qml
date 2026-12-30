@@ -31,10 +31,9 @@ Window {
         id: frame
         anchors.fill: parent
 
-        Loader {
-            active: frame.shadowed
+        WindowShadow {
             anchors.fill: canvas
-            source: active ? "Shadow.qml" : ""
+            visible: frame.shadowed
             opacity: root.active ? 1 : 0.6
         }
         Rectangle {

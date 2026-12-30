@@ -87,6 +87,11 @@ Flickable {
             }
         }
         SettingRow {
+            title: qsTr("Translucent window")
+            note: qsTr("If your desktop can blur what is behind it. High contrast turns this off.")
+            SwitchButton { label: qsTr("Translucent window"); on: Settings.translucent; onToggled: on => Settings.translucent = on }
+        }
+        SettingRow {
             title: qsTr("Title bar")
             note: qsTr("For windows that you open from now on. Some desktops have no title bar of their own.")
             Segments {

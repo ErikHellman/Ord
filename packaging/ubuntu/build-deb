@@ -35,7 +35,7 @@ for plugin in platforms/libqwayland.so platforms/libqxcb.so platforms/libqoffscr
     cp -r "$qt/plugins/$plugin" "$own/plugins/$plugin"
 done
 rm -f $own/plugins/platforminputcontexts/*virtualkeyboard* $own/plugins/platformthemes/libqgtk3.so
-for module in QtQml QtQuick/Effects QtQuick/Window QtMultimedia; do
+for module in QtQml QtQuick/Window QtMultimedia; do
     mkdir -p "$own/qml/$(dirname $module)"
     cp -r "$qt/qml/$module" "$own/qml/$module"
 done

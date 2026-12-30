@@ -43,6 +43,7 @@ class Settings : public QObject {
     Q_PROPERTY(ord::Settings::Reopen reopen READ reopen WRITE setReopen NOTIFY changed FINAL)
     Q_PROPERTY(
         bool reopenSubfolders READ reopenSubfolders WRITE setReopenSubfolders NOTIFY changed FINAL)
+    Q_PROPERTY(bool translucent READ translucent WRITE setTranslucent NOTIFY changed FINAL)
     Q_PROPERTY(bool systemTitleBar READ systemTitleBar WRITE setSystemTitleBar NOTIFY changed FINAL)
     // 0 for tabs, or the number of spaces
     Q_PROPERTY(int spaces READ spaces WRITE setSpaces NOTIFY changed FINAL)
@@ -120,6 +121,8 @@ public:
     int spaces() const { return indentation_.tabs ? 0 : indentation_.width; }
     void setSpaces(int spaces);
     // The title bar of the desktop instead of the one of Ord, for windows that open later
+    bool translucent() const { return translucent_; }
+    void setTranslucent(bool on);
     bool systemTitleBar() const { return system_title_bar_; }
     void setSystemTitleBar(bool on);
 
@@ -182,6 +185,7 @@ private:
     double font_size_ = 14;
     QString font_family_ = QStringLiteral("monospace");
     double sidebar_width_ = default_sidebar;
+    bool translucent_ = true;
     int mark_color_ = 0;
     double mark_text_size_ = 14;
     double pen_width_ = 3;

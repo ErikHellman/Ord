@@ -21,7 +21,7 @@ Window {
     minimumWidth: (sidebarShown ? 480 : 360) + (workspace.isSplit ? 230 : 0) + (besides ? 230 : 0) + 2 * frame.margin
     minimumHeight: 220
     title: (workspace.document && workspace.document.modified ? "• " : "") + documentName + (workspace.folder ? " – " + workspace.folder.name : "") + " – Ord"
-    color: frame.floating ? "transparent" : Theme.canvas
+    color: "transparent" // The canvas below can be translucent.
     flags: frame.system ? Qt.Window : Qt.Window | Qt.FramelessWindowHint
 
     // The first frame has only what is necessary. Parts that are not in it have a loader with a
@@ -82,12 +82,11 @@ Window {
     WindowFrame {
         id: frame
         anchors.fill: parent
+        wantsGlass: root.shown && Settings.translucent && !Theme.highContrast
 
-        Loader {
-            active: frame.shadowed
+        WindowShadow {
             anchors.fill: canvas
-            source: active ? "Shadow.qml" : ""
-            visible: !frame.tiled
+            visible: frame.shadowed && !frame.tiled
             opacity: root.active ? 1 : 0.6
         }
 
@@ -95,7 +94,7 @@ Window {
             id: canvas
             anchors.fill: parent
             anchors.margins: frame.margin
-            color: Theme.canvas
+            color: frame.glass ? Theme.glass : Theme.canvas
             radius: frame.shadowed && !frame.tiled ? 14 : 0
 
             Item {

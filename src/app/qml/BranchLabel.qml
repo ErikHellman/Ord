@@ -22,14 +22,14 @@ Item {
         Icon {
             anchors.verticalCenter: parent.verticalCenter
             name: "branch"
-            color: Theme.fgMuted
+            color: Theme.fg
         }
         Text {
             visible: !label.narrow
             anchors.verticalCenter: parent.verticalCenter
             // A long name loses its middle.
             text: label.name.length > 28 ? label.name.slice(0, 14) + "…" + label.name.slice(-13) : label.name
-            color: Theme.fgMuted
+            color: Theme.fg
             font { family: Theme.font; pixelSize: 13; weight: Font.DemiBold }
             textFormat: Text.PlainText
         }

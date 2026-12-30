@@ -41,6 +41,23 @@ protected:
     }
 };
 
+TEST_P(Contrast, IsEnoughOverAnyDesktop) {
+    if (high) {
+        return; // has no glass
+    }
+    const double part = std::get<1>(GetParam()) == 1 ? Theme::glass_dark : Theme::glass_light;
+    const auto of = [&](Token token) { return palette.colors.at(static_cast<std::size_t>(token)); };
+    const QRgb canvas = of(Token::Canvas);
+    for (const int behind : {0, 255}) {
+        const auto mix = [&](int own) {
+            return static_cast<int>(std::lround((own * part) + (behind * (1 - part))));
+        };
+        const QRgb seen = qRgb(mix(qRed(canvas)), mix(qGreen(canvas)), mix(qBlue(canvas)));
+        EXPECT_GE(contrast(of(Token::Fg), seen), 4.5);
+        EXPECT_GE(contrast(of(Token::FgMuted), seen), 3); // symbols
+    }
+}
+
 TEST_P(Contrast, IsEnoughToRead) {
     using enum Token;
     const double text = high ? 7 : 4.5;

@@ -84,6 +84,7 @@ void Settings::load() {
     reopen_ = reopen == "last"_L1      ? Reopen::LastFile
               : reopen == "nothing"_L1 ? Reopen::Nothing
                                        : Reopen::AllTabs;
+    translucent_ = file_.value("translucent"_L1, translucent_).toBool();
     system_title_bar_ = file_.value("system-title-bar"_L1, system_title_bar_).toBool();
     // The names of types have a slash, which is a level of the settings.
     for (const QString& entry : file_.value("apps-before"_L1).toStringList()) {
@@ -268,6 +269,11 @@ QString Settings::titleOfFont(const QString& family) {
 
 void Settings::setSpaces(int spaces) {
     setIndentation({.tabs = spaces == 0, .width = spaces == 0 ? indentation_.width : spaces});
+}
+
+void Settings::setTranslucent(bool on) {
+    translucent_ = on;
+    store(u"translucent"_s, on);
 }
 
 void Settings::setSystemTitleBar(bool on) {
