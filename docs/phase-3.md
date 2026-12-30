@@ -43,6 +43,12 @@ No value is worse by more than 10%. With a preview open:
 
 The processor time has steps of 10 ms and includes the animation of the switch.
 
+## Packages
+
+They build and pass the tests in a container without a network, and install, start, show an RTF page
+and go away again in a new one: Ubuntu 26.04 (29 MB, with its own Qt), Arch (6 MB) and Fedora 45
+(5 MB).
+
 ## Random input
 
 Nineteen fuzz tests, nine of them new, ran for 90 seconds each on the final readers. They found one
