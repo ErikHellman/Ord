@@ -5,28 +5,35 @@ include(GoogleTest)
 
 add_executable(ord_core_tests encoding_test.cpp file_test.cpp recovery_test.cpp text_test.cpp text_buffer_test.cpp utf8_test.cpp)
 target_link_libraries(ord_core_tests PRIVATE ord_core ord_options GTest::gtest_main)
-gtest_discover_tests(ord_core_tests)
+# Each build has a folder of its own, so that the tests of several builds can run at a time.
+# The tests never see the settings or the unsaved text of the user.
+set(test_folder ${CMAKE_CURRENT_BINARY_DIR}/files)
+file(MAKE_DIRECTORY ${test_folder})
+set(private_folders "TEST_TMPDIR=${test_folder};XDG_STATE_HOME=${test_folder}/state;XDG_CONFIG_HOME=${test_folder}/config")
+gtest_discover_tests(ord_core_tests PROPERTIES ENVIRONMENT "${private_folders}")
 
 # The parts of the window without QML, on the offscreen platform.
-set(app_sources desktop_settings document editor_view storage text_layouts)
+set(app_sources commands desktop_settings document editor_view file_chooser settings storage
+    text_layouts workspace)
 list(TRANSFORM app_sources PREPEND ${PROJECT_SOURCE_DIR}/src/app/)
 set(app_headers ${app_sources})
 list(TRANSFORM app_sources APPEND .cpp)
 list(TRANSFORM app_headers APPEND .h)
 qt_add_executable(ord_view_tests desktop_settings_test.cpp document_test.cpp editor_view_test.cpp
+    workspace_test.cpp
     ${app_sources} ${app_headers}
     ${PROJECT_SOURCE_DIR}/src/app/editor_input.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_paint.cpp
     ${PROJECT_SOURCE_DIR}/src/app/startup_trace.cpp)
 target_include_directories(ord_view_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
-target_link_libraries(ord_view_tests PRIVATE ord_core ord_options GTest::gtest Qt6::DBus Qt6::Quick)
+target_link_libraries(ord_view_tests PRIVATE ord_core ord_options GTest::gtest Qt6::DBus Qt6::GuiPrivate Qt6::Quick)
 gtest_discover_tests(ord_view_tests DISCOVERY_MODE PRE_TEST PROPERTIES
-    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;${private_folders}")
 
 # The whole program: these keys must end it.
 if(ORD_BENCH_HOOKS)
     foreach(keys ctrl+q ctrl+w)
         add_test(NAME Program.EndsWith_${keys} COMMAND ord ${PROJECT_SOURCE_DIR}/README.md)
         set_tests_properties(Program.EndsWith_${keys} PROPERTIES TIMEOUT 20 ENVIRONMENT
-            "ORD_BENCH=${keys};QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
+            "ORD_BENCH=${keys};QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software;${private_folders}")
     endforeach()
 endif()

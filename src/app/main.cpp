@@ -1,26 +1,26 @@
 // SPDX-FileCopyrightText: 2026 The Ord authors
 // SPDX-License-Identifier: Apache-2.0
+#include "application.h"
 #include "desktop_settings.h"
 #include "editor_view.h"
 #include "startup_trace.h"
-#include "storage.h"
 #include "warm_up.h"
 #include "window_frame.h"
 
 #ifdef ORD_BENCH_HOOKS
 #include "bench_driver.h"
+#include "script_driver.h"
 #endif
 
 #include <QEventLoop>
-#include <QFileInfo>
+#include <QFontDatabase>
 #include <QGuiApplication>
-#include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
-#include <QSurfaceFormat>
 #include <QTimer>
 
 #include <cstdio>
+#include <filesystem>
 #include <future>
 #include <optional>
 #include <string_view>
@@ -101,11 +101,11 @@ int main(int argc, char** argv) {
     const QGuiApplication application(argc, argv);
     ord::trace::mark("application");
     warm_up.applicationCreated();
-    ord::Storage storage;
     ord::DesktopSettings settings;
     if (options.dark.has_value()) {
         settings.forceDark(*options.dark);
     }
+    ord::Application ord_application(settings);
 
     choose_text_rendering();
     // The threaded loop of Qt keeps a queue of frames while something moves, which shows a key
@@ -122,38 +122,27 @@ int main(int argc, char** argv) {
 
     QQmlEngine engine;
     ord::trace::mark("qml_engine");
-    QQmlComponent component(&engine, QStringLiteral("Ord"), QStringLiteral("Main"));
+    ord_application.load(engine);
     ord::trace::mark("qml_loaded");
     warm_up.chooseGraphicsApi();
     settings.waitFor(std::chrono::milliseconds(40));
-    const QString name = options.file != nullptr
-                             ? QFileInfo(QString::fromLocal8Bit(options.file)).fileName()
-                             : QStringLiteral("Untitled");
-    const std::unique_ptr<QObject> root(component.createWithInitialProperties(
-        {{QStringLiteral("settings"), QVariant::fromValue(&settings)},
-         {QStringLiteral("fileName"), name}}));
-    auto* window = qobject_cast<QQuickWindow*>(root.get());
+    QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Nunito.ttf"));
+    ord::trace::mark("interface_font");
+
+    auto document = std::make_unique<ord::Document>(&ord_application.storage());
+    if (options.file == nullptr) {
+        document->create();
+    } else {
+        std::error_code error;
+        const auto path = std::filesystem::absolute(options.file, error).lexically_normal();
+        document->open(error ? options.file : path, std::move(file));
+    }
+    QQuickWindow* window = ord_application.openWindow(std::move(document));
     if (window == nullptr) {
-        qCritical("%s", qPrintable(component.errorString()));
         return 1;
     }
+    ord::EditorView* editor = ord::Application::editorOf(window);
     ord::trace::mark("window_created");
-    {
-        // Frames are paced by the frame callbacks of the compositor. A queue in the driver on
-        // top of that only adds latency, and stalls in some compositors.
-        QSurfaceFormat format = window->requestedFormat();
-        format.setSwapInterval(0);
-        window->setFormat(format);
-    }
-
-    auto* editor = window->property("editor").value<ord::EditorView*>();
-    ord::Document document(&storage);
-    if (options.file == nullptr) {
-        document.create();
-    } else {
-        document.open(options.file, std::move(file));
-    }
-    editor->setDocument(&document);
 
     if (ord::trace::enabled()) {
         // On the render thread, directly after the frame is given to the compositor.
@@ -172,11 +161,13 @@ int main(int argc, char** argv) {
     }
 #ifdef ORD_BENCH_HOOKS
     const auto bench = ord::BenchDriver::create(window, editor);
+    ord::ScriptDriver::create(&ord_application);
 #endif
 
     window->show();
     ord::trace::mark("shown");
     wait_for_first_frame(window);
     settings.watch();
+    ord_application.recover(window);
     return QGuiApplication::exec();
 }

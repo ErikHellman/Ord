@@ -1,0 +1,65 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# All checks of Ord. There is no server for them, so run this before a commit.
+#
+#   tools/check            everything
+#   tools/check --quick    only files that differ from the last commit get the lint check
+cd "$(dirname "$0")/.." || exit 1
+logs=$(mktemp -d)
+trap 'rm -rf "$logs"' EXIT
+
+sources() { git ls-files -co --exclude-standard "$@" | grep -v '^third_party/'; }
+
+format() { sources '*.cpp' '*.h' | xargs clang-format --dry-run -Werror; }
+
+licenses() {
+    missing=$(sources '*.cpp' '*.h' '*.qml' '*.py' '*.sh' '*CMakeLists.txt' '*.cmake' |
+        xargs grep -L 'SPDX-License-Identifier: Apache-2.0')
+    [ -z "$missing" ] || { echo "No license line: $missing"; return 1; }
+    # Qt modules that have no LGPL license, and libraries under the GPL
+    if grep -rnE 'Qt6?::?(CanvasPainter|Graphs|Quick3D|QuickTimeline|Lottie|VirtualKeyboard|NetworkAuth|HttpServer)|[Pp]oppler|mupdf' \
+        --include=CMakeLists.txt --include='*.cmake' . --exclude-dir=build; then
+        echo "A library with a license that Ord cannot use"
+        return 1
+    fi
+}
+
+# Builds a preset and runs its tests. Two at a time use most of the machine.
+preset() {
+    cmake --preset "$1" >/dev/null && nice cmake --build --preset "$1" -j "$jobs" && ctest --preset "$1"
+}
+
+lint() {
+    if [ "$quick" ]; then
+        files=$({ git diff --name-only HEAD; git ls-files -o --exclude-standard; } | grep '^src/.*\.cpp$')
+    else
+        files=$(sources 'src/*.cpp')
+    fi
+    [ -z "$files" ] || echo "$files" | nice xargs -P "$jobs" -n 2 clang-tidy -p build/asan --quiet
+}
+
+run() {
+    name=$1
+    shift
+    if "$@" >"$logs/$name" 2>&1; then
+        echo "ok      $name"
+    else
+        echo "FAILED  $name"
+        grep -E 'error|FAILED|Failed|SUMMARY|warning|No license|cannot use|Failure' "$logs/$name" | sort -u | head -40
+        touch "$logs/failed"
+    fi
+}
+
+[ "$1" = --quick ] && quick=1
+jobs=$(($(nproc) / 2))
+run format format
+run licenses licenses
+run debug preset debug &
+run asan preset asan &
+wait
+run tsan preset tsan &
+run lint lint &
+wait
+[ ! -e "$logs/failed" ]

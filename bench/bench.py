@@ -96,9 +96,12 @@ class Runner:
     def __init__(self, binary, environment):
         self.binary = binary
         self.environment = environment
+        self.private = tempfile.TemporaryDirectory(prefix="ord-bench-")
 
     def start(self, file, **extra):
-        environment = {**os.environ, **self.environment, **extra}
+        # Never the settings or the unsaved text of the user.
+        private = {"XDG_STATE_HOME": f"{self.private.name}/state", "XDG_CONFIG_HOME": f"{self.private.name}/config"}
+        environment = {**os.environ, **private, **self.environment, **extra}
         environment["ORD_TRACE_STARTUP"] = str(time.clock_gettime_ns(time.CLOCK_MONOTONIC))
         return subprocess.Popen([self.binary, file], env=environment, stderr=subprocess.PIPE, text=True)
 

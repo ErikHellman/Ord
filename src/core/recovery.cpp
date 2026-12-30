@@ -8,7 +8,9 @@
 #include <array>
 #include <charconv>
 #include <cstdlib>
+#include <fcntl.h>
 #include <string_view>
+#include <sys/file.h>
 #include <unistd.h>
 
 namespace ord {
@@ -17,6 +19,7 @@ namespace {
 // The format: this line, then "name value" lines, an empty line and the text as UTF-8.
 constexpr std::string_view signature = "Ord recovery copy 1\n";
 constexpr std::string_view extension = ".copy";
+constexpr std::string_view lock_extension = ".lock";
 constexpr std::size_t longest_header = std::size_t{64} * 1024;
 
 // A path can have any byte but zero, also a line break.
@@ -47,6 +50,36 @@ std::string unescape(std::string_view value) {
     return out;
 }
 
+std::string random_name() {
+    std::array<unsigned char, 12> random{};
+    if (::getentropy(random.data(), random.size()) != 0) {
+        std::abort(); // cannot fail for so few bytes
+    }
+    std::string name;
+    for (const unsigned char byte : random) {
+        name.push_back(static_cast<char>('a' + (byte % 26)));
+    }
+    return name;
+}
+
+std::error_code make_folder(const std::filesystem::path& folder) {
+    std::error_code error;
+    if (std::filesystem::create_directories(folder, error)) {
+        std::filesystem::permissions(folder, std::filesystem::perms::owner_all, error);
+    }
+    return error;
+}
+
+bool is_locked(const std::filesystem::path& lock) {
+    const int fd = ::open(lock.c_str(), O_RDWR | O_CLOEXEC);
+    if (fd < 0) {
+        return false;
+    }
+    const bool locked = ::flock(fd, LOCK_EX | LOCK_NB) != 0;
+    ::close(fd);
+    return locked;
+}
+
 template <typename Number>
 Number number(std::string_view value) {
     Number result{};
@@ -64,23 +97,47 @@ Enum choice(std::string_view value, Enum last) {
 
 std::filesystem::path RecoveryStore::default_folder() {
     // Relative paths in this variable are not valid, says the XDG specification.
+    // NOLINTBEGIN(concurrency-mt-unsafe): nothing in Ord changes the environment
     if (const char* state = std::getenv("XDG_STATE_HOME"); state != nullptr && *state == '/') {
         return std::filesystem::path(state) / "ord" / "recovery";
     }
     const char* home = std::getenv("HOME");
+    // NOLINTEND(concurrency-mt-unsafe)
     return std::filesystem::path(home != nullptr ? home : "/tmp") / ".local/state/ord/recovery";
 }
 
-std::string RecoveryStore::new_id() {
-    std::array<unsigned char, 16> random{};
-    if (::getentropy(random.data(), random.size()) != 0) {
-        std::abort(); // cannot fail for so few bytes
+// The lock ends with the process, also after a crash.
+struct RecoveryStore::Session {
+    std::string name;
+    std::filesystem::path lock;
+    int fd = -1;
+
+    Session() = default;
+    ~Session() {
+        if (fd >= 0) {
+            std::error_code ignored;
+            std::filesystem::remove(lock, ignored);
+            ::close(fd);
+        }
     }
-    std::string id;
-    for (const unsigned char byte : random) {
-        id.push_back(static_cast<char>('a' + (byte % 26)));
+    Session(const Session&) = delete;
+    Session& operator=(const Session&) = delete;
+};
+
+RecoveryStore::RecoveryStore(std::filesystem::path folder)
+    : folder_(std::move(folder)), session_(std::make_shared<Session>()) {}
+
+std::string RecoveryStore::new_id() const {
+    if (session_->name.empty()) {
+        session_->name = random_name();
+        session_->lock = folder_ / (session_->name + std::string(lock_extension));
+        std::ignore = make_folder(folder_);
+        session_->fd = ::open(session_->lock.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+        if (session_->fd >= 0) {
+            ::flock(session_->fd, LOCK_EX | LOCK_NB);
+        }
     }
-    return id;
+    return session_->name + '-' + random_name();
 }
 
 std::filesystem::path RecoveryStore::path_of(const std::string& id) const {
@@ -89,11 +146,7 @@ std::filesystem::path RecoveryStore::path_of(const std::string& id) const {
 
 std::expected<void, std::error_code> RecoveryStore::write(const std::string& id,
                                                           const RecoveryCopy& copy) const {
-    std::error_code error;
-    if (std::filesystem::create_directories(folder_, error)) {
-        std::filesystem::permissions(folder_, std::filesystem::perms::owner_all, error);
-    }
-    if (error) {
+    if (const std::error_code error = make_folder(folder_)) {
         return std::unexpected(error);
     }
     std::string header(signature);
@@ -139,10 +192,37 @@ std::vector<std::string> RecoveryStore::ids() const {
     }
     std::ranges::sort(found);
     std::vector<std::string> ids;
+    ids.reserve(found.size());
     for (auto& [time, id] : found) {
         ids.push_back(std::move(id));
     }
     return ids;
+}
+
+std::vector<std::string> RecoveryStore::abandoned() const {
+    std::vector<std::string> found = ids();
+    std::erase_if(found, [this](const std::string& id) {
+        const std::string session = id.substr(0, id.find('-'));
+        return session == session_->name ||
+               is_locked(folder_ / (session + std::string(lock_extension)));
+    });
+    // What a crash leaves
+    std::error_code error;
+    for (std::filesystem::directory_iterator entry(folder_, error), end; !error && entry != end;
+         entry.increment(error)) {
+        if (entry->path().extension() == lock_extension && !is_locked(entry->path())) {
+            std::error_code ignored;
+            std::filesystem::remove(entry->path(), ignored);
+        }
+    }
+    return found;
+}
+
+std::optional<std::string> RecoveryStore::adopt(const std::string& id) const {
+    std::string own = new_id();
+    std::error_code error;
+    std::filesystem::rename(path_of(id), path_of(own), error);
+    return error ? std::nullopt : std::optional(std::move(own));
 }
 
 std::optional<RecoveryCopy> RecoveryStore::read(const std::string& id) const {

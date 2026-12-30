@@ -27,7 +27,7 @@ std::size_t moved(std::size_t offset, const Change& change);
 struct Edit {
     std::size_t offset = 0;
     std::size_t removed = 0;
-    std::string_view inserted{};
+    std::string_view inserted;
 };
 
 struct Selection {

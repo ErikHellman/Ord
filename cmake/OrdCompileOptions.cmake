@@ -8,6 +8,9 @@ target_compile_options(ord_options INTERFACE
     -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Wold-style-cast
     -Wnon-virtual-dtor -Woverloaded-virtual -Wcast-align
     -Wimplicit-fallthrough -Wformat=2
+    # Members that an initializer with names leaves out have a default.
+    -Wno-missing-field-initializers
+    $<$<CXX_COMPILER_ID:Clang>:-Wno-missing-designated-field-initializers>
     $<$<BOOL:${ORD_WERROR}>:-Werror>
     -fno-omit-frame-pointer -fvisibility=hidden)
 

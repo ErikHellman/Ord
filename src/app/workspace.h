@@ -1,0 +1,139 @@
+// SPDX-FileCopyrightText: 2026 The Ord authors
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+
+#include "commands.h"
+#include "document.h"
+
+#include <QAbstractListModel>
+#include <QPointer>
+#include <QVariantMap>
+#include <QWindow>
+#include <QtQmlIntegration/qqmlintegration.h>
+
+#include <deque>
+#include <functional>
+#include <memory>
+#include <vector>
+
+class QKeyEvent;
+
+namespace ord {
+
+class FileChooser;
+class Settings;
+
+// What all windows share.
+struct Services {
+    Storage& storage;
+    Settings& settings;
+    FileChooser& chooser;
+};
+
+// The tabs of one window, the commands that work on them, and the questions to the user.
+class Workspace : public QAbstractListModel {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Made by the program")
+    Q_PROPERTY(int count READ count NOTIFY countChanged FINAL)
+    Q_PROPERTY(int current READ current NOTIFY currentChanged FINAL)
+    Q_PROPERTY(ord::Document* document READ document NOTIFY currentChanged FINAL)
+    // What the window asks now, or an empty map: title, text, buttons, and for a question that
+    // needs text, input. The first button is the default, and the last one cancels.
+    Q_PROPERTY(QVariantMap question READ question NOTIFY questionChanged FINAL)
+
+public:
+    enum Role : std::uint16_t { DocumentRole = Qt::UserRole, FolderRole };
+
+    explicit Workspace(Services services, QObject* parent = nullptr);
+    ~Workspace() override;
+
+    int rowCount(const QModelIndex& parent = {}) const override;
+    QVariant data(const QModelIndex& index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    int count() const { return static_cast<int>(tabs_.size()); }
+    int current() const { return current_; }
+    Document* document() const;
+    Document* documentAt(int index) const {
+        return tabs_.at(static_cast<std::size_t>(index)).get();
+    }
+
+    // Adds a document after the current one and shows it. It takes the place of an untitled
+    // document that was never used.
+    Document* add(std::unique_ptr<Document> document);
+    Document* newTab();
+    // Shows the file, in the tab that has it already or in a new one.
+    Document* openFile(const std::filesystem::path& file);
+
+    Q_INVOKABLE void select(int index);
+    Q_INVOKABLE void move(int from, int to);
+    // Closes a tab. Asks first if it has unsaved changes.
+    Q_INVOKABLE void close(int index);
+    // True if the window can close now. If not, it asks, and may emit closeWindow() later.
+    Q_INVOKABLE bool requestClose();
+    Q_INVOKABLE void save() { run(CommandId::Save); }
+    Q_INVOKABLE void answer(int button, const QString& input = {});
+
+    void run(CommandId command);
+    // True if a command has this key.
+    bool handleKey(const QKeyEvent& event);
+    void setWindow(QWindow* window) { window_ = window; }
+    void checkDisk() const;
+
+    QVariantMap question() const;
+
+Q_SIGNALS:
+    void countChanged();
+    void currentChanged();
+    void questionChanged();
+    void closeWindow(); // ends in requestClose() again
+    void closeCancelled();
+    void newWindowWanted();
+    void quitWanted();
+
+private:
+    using Answered = std::function<void(int button, const QString& input)>;
+    using Saved = std::function<void(bool saved)>;
+    struct Question {
+        QString title;
+        QString text;
+        QStringList buttons;
+        bool input = false;
+        QString value;
+        Answered then;
+    };
+
+    int indexOf(const Document* document) const;
+    void show(int index);
+    void remove(int index);
+    void ask(Question question);
+    void saveDocument(Document* document, const Saved& then);
+    void saveAs(Document* document, const Saved& then);
+    void write(Document* document, const Saved& then, const std::function<void()>& start);
+    void explain(Document* document, const SaveError& error, const Saved& then);
+    void openWithDialog();
+    void closeAll(const std::vector<Document*>& documents, bool window);
+    void continueClosing();
+    void cancelClosing();
+    QString folderOf(const Document* document) const;
+    QString folderHint(int index) const;
+    void namesChanged();
+
+    Services services_;
+    std::vector<std::unique_ptr<Document>> tabs_;
+    int current_ = -1;
+    QPointer<QWindow> window_;
+    std::deque<Question> questions_;
+
+    // While tabs or the window close: what is still to ask about.
+    struct Closing {
+        std::vector<QPointer<Document>> all;
+        std::size_t next = 0;
+        bool window = false;
+    };
+    std::optional<Closing> closing_;
+    bool may_close_ = false;
+};
+
+} // namespace ord

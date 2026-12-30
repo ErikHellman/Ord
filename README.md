@@ -1,7 +1,7 @@
 # Ord - A beautiful and fast text editor for Linux desktop
 
-Ord is in phase 0: a proof that C++ and Qt Quick reach the goals for launch time, memory
-and input latency. It shows and edits a file, but **it cannot save yet**.
+Ord is in phase 1: the editor. It has tabs, saves files safely, wraps long lines, and keeps
+unsaved text after a crash. Find, syntax colors and more follow.
 
 ## Build
 
@@ -16,7 +16,7 @@ build/release/src/app/ord --dark README.md
 ```
 
 Ord is light or dark like the desktop. `--light` and `--dark` override that.
-Ctrl+Q or Ctrl+W quits. Ord cannot save yet, so changes are lost.
+`tools/check` runs all checks: format, licenses, lint, and the tests with each sanitizer.
 
 Presets: `release` (GCC, hardened), `debug` (GCC), `asan` (address and undefined behavior
 sanitizers) and `tsan` (thread sanitizer).

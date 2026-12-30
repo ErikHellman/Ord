@@ -1,0 +1,67 @@
+// SPDX-FileCopyrightText: 2026 The Ord authors
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+
+#include <QObject>
+#include <QSettings>
+#include <QtQmlIntegration/qqmlintegration.h>
+
+class QQmlEngine;
+class QJSEngine;
+
+namespace ord {
+
+// What the user has chosen. Written to ~/.config/ord/ord.conf.
+class Settings : public QObject {
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    Q_PROPERTY(bool wrap READ wrap WRITE setWrap NOTIFY changed FINAL)
+    Q_PROPERTY(bool lineNumbers READ lineNumbers WRITE setLineNumbers NOTIFY changed FINAL)
+    Q_PROPERTY(double zoom READ zoom NOTIFY changed FINAL)
+    Q_PROPERTY(double fontSize READ fontSize NOTIFY changed FINAL)
+    Q_PROPERTY(QString fontFamily READ fontFamily NOTIFY changed FINAL)
+
+public:
+    static constexpr double smallest_zoom = 0.6;
+    static constexpr double largest_zoom = 3.0;
+
+    // The file of the user. No default constructor, because QML would prefer that to create().
+    static QString userFile();
+    // In another file, for tests.
+    explicit Settings(const QString& file);
+    ~Settings() override;
+
+    static Settings* create(QQmlEngine* engine, QJSEngine* script);
+
+    bool wrap() const { return wrap_; }
+    void setWrap(bool wrap);
+    bool lineNumbers() const { return line_numbers_; }
+    void setLineNumbers(bool shown);
+    // The size of text in all windows. 1 is the size that the user has chosen.
+    double zoom() const { return zoom_; }
+    void setZoom(double zoom);
+    Q_INVOKABLE void zoomBy(double factor) { setZoom(zoom_ * factor); }
+    double fontSize() const { return font_size_ * zoom_; }
+    QString fontFamily() const { return font_family_; }
+
+    QStringList recentFiles() const { return recent_; }
+    void addRecentFile(const QString& path);
+
+Q_SIGNALS:
+    void changed();
+
+private:
+    void load();
+    void store(const QString& key, const QVariant& value);
+
+    QSettings file_;
+    bool wrap_ = false;
+    bool line_numbers_ = true;
+    double zoom_ = 1;
+    double font_size_ = 14;
+    QString font_family_ = QStringLiteral("monospace");
+    QStringList recent_;
+};
+
+} // namespace ord

@@ -1,0 +1,85 @@
+// SPDX-FileCopyrightText: 2026 The Ord authors
+// SPDX-License-Identifier: Apache-2.0
+#include "settings.h"
+
+#include <QQmlEngine>
+#include <QStandardPaths>
+
+#include <algorithm>
+
+namespace ord {
+namespace {
+
+using namespace Qt::StringLiterals;
+
+constexpr qsizetype recent_file_count = 5;
+
+Settings* the_settings = nullptr;
+
+} // namespace
+
+QString Settings::userFile() {
+    return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) +
+           "/ord/ord.conf"_L1;
+}
+
+Settings::Settings(const QString& file) : file_(file, QSettings::IniFormat) {
+    the_settings = this;
+    load();
+}
+
+Settings::~Settings() {
+    if (the_settings == this) {
+        the_settings = nullptr;
+    }
+}
+
+Settings* Settings::create(QQmlEngine* /*engine*/, QJSEngine* /*script*/) {
+    QJSEngine::setObjectOwnership(the_settings, QJSEngine::CppOwnership);
+    return the_settings;
+}
+
+void Settings::load() {
+    wrap_ = file_.value("wrap"_L1, wrap_).toBool();
+    line_numbers_ = file_.value("line-numbers"_L1, line_numbers_).toBool();
+    zoom_ = std::clamp(file_.value("zoom"_L1, zoom_).toDouble(), smallest_zoom, largest_zoom);
+    font_size_ = std::clamp(file_.value("font-size"_L1, font_size_).toDouble(), 6.0, 72.0);
+    font_family_ = file_.value("font"_L1, font_family_).toString();
+    recent_ = file_.value("recent"_L1).toStringList();
+}
+
+void Settings::store(const QString& key, const QVariant& value) {
+    file_.setValue(key, value);
+    Q_EMIT changed();
+}
+
+void Settings::setWrap(bool wrap) {
+    if (wrap != wrap_) {
+        wrap_ = wrap;
+        store(u"wrap"_s, wrap);
+    }
+}
+
+void Settings::setLineNumbers(bool shown) {
+    if (shown != line_numbers_) {
+        line_numbers_ = shown;
+        store(u"line-numbers"_s, shown);
+    }
+}
+
+void Settings::setZoom(double zoom) {
+    zoom = std::clamp(zoom, smallest_zoom, largest_zoom);
+    if (zoom != zoom_) {
+        zoom_ = zoom;
+        store(u"zoom"_s, zoom);
+    }
+}
+
+void Settings::addRecentFile(const QString& path) {
+    recent_.removeAll(path);
+    recent_.prepend(path);
+    recent_ = recent_.first(std::min(recent_.size(), recent_file_count));
+    store(u"recent"_s, recent_);
+}
+
+} // namespace ord

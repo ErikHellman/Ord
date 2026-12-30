@@ -6,32 +6,19 @@ import Ord
 Window {
     id: root
 
-    required property var settings
-    required property string fileName
+    required property var desktop
+    required property Workspace workspace
     property alias editor: editor
 
-    readonly property bool dark: settings.dark
-    readonly property color canvasColor: dark ? "#1d1a17" : "#ece6dc"
-    readonly property color paperColor: dark ? "#262320" : "#fdfbf7"
-    readonly property color edgeColor: dark ? "#38332e" : "#ddd5c8"
-    readonly property color inkColor: dark ? "#e9e3d9" : "#2b2723"
-    readonly property color quietColor: dark ? "#a1978a" : "#7c7266"
-    readonly property color accentColor: dark ? "#e39a63" : "#bf5f24"
-    readonly property color selectColor: dark ? "#544234" : "#f3dcc6"
+    readonly property string documentName: workspace.document ? workspace.document.name : ""
 
     width: 960
     height: 680
-    minimumWidth: 320
-    minimumHeight: 200
-    title: fileName + " – Ord"
-    color: frame.floating ? "transparent" : canvasColor
+    minimumWidth: 360
+    minimumHeight: 220
+    title: (workspace.document && workspace.document.modified ? "• " : "") + documentName + " – Ord"
+    color: frame.floating ? "transparent" : Theme.canvas
     flags: Qt.Window | Qt.FramelessWindowHint
-
-    // Ord has one window, so closing it also quits.
-    Shortcut {
-        sequences: ["Ctrl+W", "Ctrl+Q"]
-        onActivated: root.close()
-    }
 
     WindowFrame {
         id: frame
@@ -49,13 +36,14 @@ Window {
             id: canvas
             anchors.fill: parent
             anchors.margins: frame.margin
-            color: root.canvasColor
+            color: Theme.canvas
             radius: frame.shadowed && !frame.tiled ? 14 : 0
+            Behavior on color { ColorAnimation { duration: Theme.medium } }
 
             Item {
                 id: topRow
                 anchors { left: parent.left; right: parent.right; top: parent.top }
-                height: 40
+                height: 48
 
                 // The title and the buttons are weaker in an inactive window.
                 readonly property real strength: root.active ? 1 : 0.5
@@ -76,17 +64,6 @@ Window {
                     }
                 }
 
-                Text {
-                    anchors.centerIn: parent
-                    width: Math.min(implicitWidth, parent.width - 240)
-                    elide: Text.ElideMiddle
-                    text: root.fileName
-                    color: root.quietColor
-                    opacity: topRow.strength
-                    font.pixelSize: 13
-                    textFormat: Text.PlainText
-                }
-
                 component Buttons: Row {
                     property alias kinds: buttons.model
                     anchors.verticalCenter: parent.verticalCenter
@@ -98,18 +75,47 @@ Window {
                         WindowButton {
                             required property int modelData
                             kind: modelData
-                            ink: root.quietColor
+                            ink: Theme.fgMuted
                             onClicked: root.press(kind)
                         }
                     }
                 }
                 Buttons {
+                    id: leftButtons
                     anchors { left: parent.left; leftMargin: 10 }
-                    kinds: frame.floating ? root.settings.leftButtons : []
+                    kinds: frame.floating ? root.desktop.leftButtons : []
+                }
+                TabStrip {
+                    id: tabs
+                    anchors {
+                        left: leftButtons.right
+                        leftMargin: leftButtons.width > 0 ? 12 : 0
+                        verticalCenter: parent.verticalCenter
+                    }
+                    width: Math.min(wantedWidth, saveButton.x - x - 40)
+                    workspace: root.workspace
+                    opacity: root.active ? 1 : 0.75
+                }
+                IconButton {
+                    anchors { left: tabs.right; leftMargin: 6; verticalCenter: parent.verticalCenter }
+                    icon: "plus"
+                    label: qsTr("New tab")
+                    onClicked: root.workspace.newTab()
+                }
+                SaveButton {
+                    id: saveButton
+                    anchors {
+                        right: rightButtons.left
+                        rightMargin: rightButtons.width > 0 ? 12 : 0
+                        verticalCenter: parent.verticalCenter
+                    }
+                    document: root.workspace.document
+                    onClicked: root.workspace.save()
                 }
                 Buttons {
+                    id: rightButtons
                     anchors { right: parent.right; rightMargin: 10 }
-                    kinds: frame.floating ? root.settings.rightButtons : []
+                    kinds: frame.floating ? root.desktop.rightButtons : []
                 }
             }
 
@@ -119,26 +125,56 @@ Window {
                     left: parent.left; right: parent.right; top: topRow.bottom; bottom: parent.bottom
                     leftMargin: 10; rightMargin: 10; bottomMargin: 10
                 }
-                radius: 10
-                color: root.paperColor
-                border.color: root.edgeColor
+                radius: 20
+                color: Theme.surface
+                border.color: Theme.line
+                Behavior on color { ColorAnimation { duration: Theme.medium } }
 
                 EditorView {
                     id: editor
-                    anchors { fill: parent; leftMargin: 28; rightMargin: 8; topMargin: 14; bottomMargin: 6 }
+                    anchors { fill: parent; leftMargin: 7; rightMargin: 7; topMargin: 12; bottomMargin: 2 }
                     focus: true
-                    textColor: root.inkColor
-                    caretColor: root.accentColor
-                    selectionColor: root.selectColor
+                    document: root.workspace.document
+                    font { family: Settings.fontFamily; pixelSize: Settings.fontSize }
+                    wrap: Settings.wrap
+                    lineNumbers: Settings.lineNumbers
+                    bottomInset: 44
+                    textColor: Theme.fg
+                    caretColor: Theme.focus
+                    selectionColor: Theme.selection
+                    currentLineColor: Theme.currentLine
+                    gutterColor: Theme.gutter
+                }
+                WheelHandler {
+                    acceptedModifiers: Qt.ControlModifier
+                    onWheel: event => Settings.zoomBy(Math.pow(1.1, event.angleDelta.y / 120))
+                }
+                PinchHandler {
+                    target: null
+                    property real begin: 1
+                    onActiveChanged: begin = Settings.zoom
+                    onActiveScaleChanged: Settings.zoomBy(begin * activeScale / Settings.zoom)
+                }
+                ScrollMark {
+                    anchors { right: parent.right; rightMargin: 3; top: parent.top; topMargin: 18; bottom: parent.bottom; bottomMargin: 18 }
+                    editor: editor
                 }
 
                 Text {
                     anchors.centerIn: parent
                     visible: text !== ""
-                    text: editor.document ? editor.document.error : ""
-                    color: root.quietColor
+                    text: root.workspace.document ? root.workspace.document.error : ""
+                    color: Theme.fgMuted
+                    font { family: Theme.font; pixelSize: 15 }
                     textFormat: Text.PlainText
                 }
+            }
+
+            QuestionSheet {
+                anchors.fill: parent
+                workspace: root.workspace
+                radius: canvas.radius
+                onDone: editor.forceActiveFocus()
             }
         }
     }

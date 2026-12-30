@@ -1,0 +1,538 @@
+// SPDX-FileCopyrightText: 2026 The Ord authors
+// SPDX-License-Identifier: Apache-2.0
+#include "workspace.h"
+
+#include "file_chooser.h"
+#include "settings.h"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QKeyEvent>
+#include <QWindow>
+
+#include <algorithm>
+
+namespace ord {
+namespace {
+
+using namespace Qt::StringLiterals;
+
+constexpr double zoom_step = 1.1;
+
+std::filesystem::path to_path(const QString& path) {
+    return {QFile::encodeName(path).toStdString()};
+}
+
+} // namespace
+
+Workspace::Workspace(Services services, QObject* parent)
+    : QAbstractListModel(parent), services_(services) {}
+
+Workspace::~Workspace() = default;
+
+// ---------------------------------------------------------------- model
+
+int Workspace::rowCount(const QModelIndex& parent) const {
+    return parent.isValid() ? 0 : count();
+}
+
+QVariant Workspace::data(const QModelIndex& index, int role) const {
+    if (!index.isValid() || index.row() >= count()) {
+        return {};
+    }
+    if (role == DocumentRole) {
+        return QVariant::fromValue(documentAt(index.row()));
+    }
+    if (role == FolderRole) {
+        return folderHint(index.row());
+    }
+    return {};
+}
+
+QHash<int, QByteArray> Workspace::roleNames() const {
+    return {{DocumentRole, "document"_ba}, {FolderRole, "folder"_ba}};
+}
+
+Document* Workspace::document() const {
+    return current_ >= 0 ? documentAt(current_) : nullptr;
+}
+
+int Workspace::indexOf(const Document* document) const {
+    const auto found = std::ranges::find(tabs_, document, &std::unique_ptr<Document>::get);
+    return found != tabs_.end() ? static_cast<int>(found - tabs_.begin()) : -1;
+}
+
+// The folder, for a tab whose name another tab has too.
+QString Workspace::folderHint(int index) const {
+    const Document* document = documentAt(index);
+    const bool same_name = std::ranges::count_if(tabs_, [&](const auto& tab) {
+                               return tab->name() == document->name() && !tab->file().empty();
+                           }) > 1;
+    if (document->file().empty() || !same_name) {
+        return {};
+    }
+    return QString::fromStdString(document->file().parent_path().filename().string());
+}
+
+void Workspace::namesChanged() {
+    if (count() > 0) {
+        Q_EMIT dataChanged(index(0), index(count() - 1), {FolderRole});
+    }
+}
+
+// ---------------------------------------------------------------- tabs
+
+Document* Workspace::add(std::unique_ptr<Document> document) {
+    Document* added = document.get();
+    connect(added, &Document::fileChanged, this, &Workspace::namesChanged);
+
+    const Document* now = this->document();
+    const bool unused = now != nullptr && now->loaded() && now->file().empty() &&
+                        now->text().empty() && !now->modified() && !added->file().empty();
+    const int place = current_ + 1;
+    beginInsertRows({}, place, place);
+    tabs_.insert(tabs_.begin() + place, std::move(document));
+    endInsertRows();
+    show(place);
+    if (unused) {
+        remove(place - 1);
+    }
+    Q_EMIT countChanged();
+    namesChanged();
+    return added;
+}
+
+Document* Workspace::newTab() {
+    auto document = std::make_unique<Document>(&services_.storage);
+    document->create();
+    return add(std::move(document));
+}
+
+Document* Workspace::openFile(const std::filesystem::path& file) {
+    std::error_code error;
+    std::filesystem::path absolute = std::filesystem::absolute(file, error).lexically_normal();
+    if (error) {
+        absolute = file;
+    }
+    const auto same = std::ranges::find_if(tabs_, [&](const auto& tab) {
+        std::error_code ignored;
+        return tab->file() == absolute ||
+               (!tab->file().empty() &&
+                std::filesystem::equivalent(tab->file(), absolute, ignored));
+    });
+    if (same != tabs_.end()) {
+        select(static_cast<int>(same - tabs_.begin()));
+        return same->get();
+    }
+    auto document = std::make_unique<Document>(&services_.storage);
+    document->open(absolute);
+    services_.settings.addRecentFile(QString::fromStdString(absolute.string()));
+    return add(std::move(document));
+}
+
+void Workspace::show(int index) {
+    current_ = index;
+    Q_EMIT currentChanged();
+}
+
+void Workspace::select(int index) {
+    if (index >= 0 && index < count() && index != current_) {
+        show(index);
+    }
+}
+
+void Workspace::move(int from, int to) {
+    if (from == to || from < 0 || to < 0 || from >= count() || to >= count()) {
+        return;
+    }
+    const Document* shown = document();
+    beginMoveRows({}, from, from, {}, to > from ? to + 1 : to);
+    const auto first = tabs_.begin() + std::min(from, to);
+    const auto last = tabs_.begin() + std::max(from, to) + 1;
+    std::rotate(first, from < to ? first + 1 : last - 1, last);
+    endMoveRows();
+    if (const int index = indexOf(shown); index != current_) {
+        show(index);
+    }
+}
+
+void Workspace::remove(int index) {
+    // The views leave the document before it goes.
+    const int next = index < current_ || current_ == count() - 1 ? current_ - 1 : current_;
+    beginRemoveRows({}, index, index);
+    const std::unique_ptr<Document> removed = std::move(tabs_[static_cast<std::size_t>(index)]);
+    tabs_.erase(tabs_.begin() + index);
+    endRemoveRows();
+    removed->discardRecovery();
+    if (tabs_.empty()) {
+        current_ = -1;
+        Q_EMIT currentChanged();
+    } else if (next != current_ || index == current_) {
+        show(std::max(0, next));
+    }
+    Q_EMIT countChanged();
+    namesChanged();
+}
+
+void Workspace::checkDisk() const {
+    for (const auto& tab : tabs_) {
+        tab->checkDisk();
+    }
+}
+
+// ---------------------------------------------------------------- close
+
+void Workspace::close(int index) {
+    if (index >= 0 && index < count()) {
+        closeAll({documentAt(index)}, false);
+    }
+}
+
+bool Workspace::requestClose() {
+    if (may_close_) {
+        return true;
+    }
+    std::vector<Document*> all;
+    all.reserve(tabs_.size());
+    for (const auto& tab : tabs_) {
+        all.push_back(tab.get());
+    }
+    closeAll(all, true);
+    return may_close_;
+}
+
+void Workspace::closeAll(const std::vector<Document*>& documents, bool window) {
+    if (closing_ && !questions_.empty()) {
+        return; // the question about it still shows
+    }
+    closing_ = Closing{.all = {documents.begin(), documents.end()}, .window = window};
+    continueClosing();
+}
+
+void Workspace::cancelClosing() {
+    closing_.reset();
+    Q_EMIT closeCancelled();
+}
+
+// Asks about one document after another. Closes nothing until all have an answer, so that
+// Cancel leaves the window as it was.
+void Workspace::continueClosing() {
+    while (closing_ && closing_->next < closing_->all.size()) {
+        Document* document = closing_->all[closing_->next];
+        if (document == nullptr || (!document->modified() && !document->saving())) {
+            ++closing_->next;
+            continue;
+        }
+        const auto saved = [this](bool done) {
+            if (done) {
+                continueClosing();
+            } else {
+                cancelClosing();
+            }
+        };
+        if (document->saving()) {
+            write(document, saved, [] {});
+            return;
+        }
+        select(indexOf(document));
+        ask({.title = tr("Save the changes to “%1”?").arg(document->name()),
+             .text = tr("If you don’t save, the changes are lost."),
+             .buttons = {tr("Save"), tr("Don’t Save"), tr("Cancel")},
+             .then = [this, saved, document = QPointer<Document>(document)](int button,
+                                                                            const QString&) {
+                 if (!closing_ || document == nullptr) {
+                     return;
+                 }
+                 if (button == 0) {
+                     saveDocument(document, saved);
+                 } else if (button == 1) {
+                     ++closing_->next;
+                     continueClosing();
+                 } else {
+                     cancelClosing();
+                 }
+             }});
+        return;
+    }
+    if (!closing_) {
+        return;
+    }
+    const Closing done = std::move(*closing_);
+    closing_.reset();
+    if (done.window || done.all.size() == tabs_.size()) { // the last tab closes its window
+        for (const auto& tab : tabs_) {
+            tab->discardRecovery();
+        }
+        may_close_ = true;
+        Q_EMIT closeWindow();
+        return;
+    }
+    for (const auto& document : done.all) {
+        if (const int index = indexOf(document); index >= 0) {
+            remove(index);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- questions
+
+void Workspace::ask(Question question) {
+    questions_.push_back(std::move(question));
+    if (questions_.size() == 1) {
+        Q_EMIT questionChanged();
+    }
+}
+
+QVariantMap Workspace::question() const {
+    if (questions_.empty()) {
+        return {};
+    }
+    const Question& question = questions_.front();
+    return {{u"title"_s, question.title},
+            {u"text"_s, question.text},
+            {u"buttons"_s, question.buttons},
+            {u"input"_s, question.input},
+            {u"value"_s, question.value}};
+}
+
+void Workspace::answer(int button, const QString& input) {
+    if (questions_.empty()) {
+        return;
+    }
+    const Answered then = std::move(questions_.front().then);
+    questions_.pop_front();
+    Q_EMIT questionChanged();
+    if (then) {
+        then(button, input);
+    }
+}
+
+// ---------------------------------------------------------------- open and save
+
+QString Workspace::folderOf(const Document* document) const {
+    if (document != nullptr && !document->file().empty()) {
+        return QString::fromStdString(document->file().parent_path().string());
+    }
+    const QStringList recent = services_.settings.recentFiles();
+    return recent.isEmpty() ? QDir::homePath() : QFileInfo(recent.first()).path();
+}
+
+void Workspace::openWithDialog() {
+    const QString folder = folderOf(document());
+    services_.chooser.open(
+        window_, folder,
+        [self = QPointer(this), folder](FileChooser::Answer answer, const QStringList& paths) {
+            if (self == nullptr) {
+                return;
+            }
+            for (const QString& path : paths) {
+                self->openFile(to_path(path));
+            }
+            if (answer == FileChooser::Answer::NoDialog) {
+                self->ask({.title = tr("Open a file"),
+                           .text = tr("This desktop has no file dialog for Ord."),
+                           .buttons = {tr("Open"), tr("Cancel")},
+                           .input = true,
+                           .value = folder + u'/',
+                           .then = [self](int button, const QString& input) {
+                               if (button == 0 && !input.isEmpty()) {
+                                   self->openFile(to_path(input));
+                               }
+                           }});
+            }
+        });
+}
+
+void Workspace::saveDocument(Document* document, const Saved& then) {
+    if (document->file().empty()) {
+        saveAs(document, then);
+    } else {
+        write(document, then, [document] { document->save(); });
+    }
+}
+
+void Workspace::saveAs(Document* document, const Saved& then) {
+    const QString folder = folderOf(document);
+    const QString name = document->file().empty() ? tr("Untitled.txt") : document->name();
+    const auto save_to = [self = QPointer(this), document = QPointer(document),
+                          then](const QString& path) {
+        if (self != nullptr && document != nullptr) {
+            self->write(document, then, [document, path] { document->saveAs(to_path(path)); });
+            self->services_.settings.addRecentFile(path);
+        }
+    };
+    services_.chooser.save(
+        window_, folder, name,
+        [self = QPointer(this), then, save_to, folder, name](FileChooser::Answer answer,
+                                                             const QStringList& paths) {
+            if (self == nullptr) {
+                return;
+            }
+            if (answer == FileChooser::Answer::Chosen) {
+                save_to(paths.first());
+            } else if (answer == FileChooser::Answer::Cancelled) {
+                then(false);
+            } else {
+                self->ask({.title = tr("Save as"),
+                           .text = tr("This desktop has no file dialog for Ord. A file with this "
+                                      "name is replaced."),
+                           .buttons = {tr("Save"), tr("Cancel")},
+                           .input = true,
+                           .value = folder + u'/' + name,
+                           .then = [then, save_to](int button, const QString& input) {
+                               if (button == 0 && !input.isEmpty()) {
+                                   save_to(input);
+                               } else {
+                                   then(false);
+                               }
+                           }});
+            }
+        });
+}
+
+// Calls `then` after the save that `start` begins, or that runs already.
+void Workspace::write(Document* document, const Saved& then, const std::function<void()>& start) {
+    auto* once = new QObject(document);
+    connect(document, &Document::saved, once, [document, once, then] {
+        document->disconnect(once);
+        once->deleteLater();
+        then(true);
+    });
+    connect(document, &Document::saveFailed, once,
+            [this, once, document, then](const SaveError& error) {
+                document->disconnect(once);
+                once->deleteLater();
+                explain(document, error, then);
+            });
+    start();
+}
+
+void Workspace::explain(Document* document, const SaveError& error, const Saved& then) {
+    const auto overwrite = [this, document = QPointer(document), then] {
+        if (document != nullptr) {
+            write(document, then, [document] { document->save(Document::IfChanged::Overwrite); });
+        }
+    };
+    switch (error.kind) {
+    case SaveError::Kind::ChangedOnDisk:
+        ask({.title = tr("Another program changed “%1”").arg(document->name()),
+             .text = tr("If you save, the changes of the other program are lost."),
+             .buttons = {tr("Save Anyway"), tr("Cancel")},
+             .then = [then, overwrite](int button, const QString&) {
+                 if (button == 0) {
+                     overwrite();
+                 } else {
+                     then(false);
+                 }
+             }});
+        return;
+    case SaveError::Kind::Unencodable: {
+        const std::size_t line =
+            document->text().line_of(std::min(error.offset, document->text().size()));
+        ask({.title = tr("“%1” needs another encoding").arg(document->name()),
+             .text = tr("The encoding of this file has no code for a character in line %1.")
+                         .arg(line + 1),
+             .buttons = {tr("Save as UTF-8"), tr("Cancel")},
+             .then = [this, then, document = QPointer(document)](int button, const QString&) {
+                 if (button != 0 || document == nullptr) {
+                     then(false);
+                     return;
+                 }
+                 TextFormat format = document->format();
+                 format.encoding = Encoding::Utf8;
+                 document->setFormat(format);
+                 saveDocument(document, then);
+             }});
+        return;
+    }
+    case SaveError::Kind::System:
+        break;
+    }
+    ask({.title = tr("“%1” could not be saved").arg(document->name()),
+         .text = QString::fromLocal8Bit(error.code.message()),
+         .buttons = {tr("OK")},
+         .then = {}});
+    then(false);
+}
+
+// ---------------------------------------------------------------- commands
+
+void Workspace::run(CommandId command) {
+    Settings& settings = services_.settings;
+    Document* document = this->document();
+    const auto nothing = [](bool) {};
+    switch (command) {
+    case CommandId::NewTab:
+        newTab();
+        break;
+    case CommandId::NewWindow:
+        Q_EMIT newWindowWanted();
+        break;
+    case CommandId::Open:
+        openWithDialog();
+        break;
+    case CommandId::Save:
+        if (document != nullptr && document->loaded()) {
+            saveDocument(document, nothing);
+        }
+        break;
+    case CommandId::SaveAs:
+        if (document != nullptr && document->loaded()) {
+            saveAs(document, nothing);
+        }
+        break;
+    case CommandId::Revert:
+        if (document != nullptr) {
+            document->revert();
+        }
+        break;
+    case CommandId::CloseTab:
+        close(current_);
+        break;
+    case CommandId::CloseWindow:
+        Q_EMIT closeWindow();
+        break;
+    case CommandId::Quit:
+        Q_EMIT quitWanted();
+        break;
+    case CommandId::NextTab:
+        select((current_ + 1) % std::max(1, count()));
+        break;
+    case CommandId::PreviousTab:
+        select((current_ + count() - 1) % std::max(1, count()));
+        break;
+    case CommandId::WrapLines:
+        settings.setWrap(!settings.wrap());
+        break;
+    case CommandId::LineNumbers:
+        settings.setLineNumbers(!settings.lineNumbers());
+        break;
+    case CommandId::ZoomIn:
+        settings.zoomBy(zoom_step);
+        break;
+    case CommandId::ZoomOut:
+        settings.zoomBy(1 / zoom_step);
+        break;
+    case CommandId::ZoomReset:
+        settings.setZoom(1);
+        break;
+    }
+}
+
+bool Workspace::handleKey(const QKeyEvent& event) {
+    if (!questions_.empty()) {
+        return false;
+    }
+    if (event.modifiers() == Qt::AltModifier && event.key() >= Qt::Key_1 &&
+        event.key() <= Qt::Key_9) {
+        select(std::min(event.key() - Qt::Key_1, count() - 1));
+        return true;
+    }
+    if (const Command* command = command_for(event.keyCombination())) {
+        run(command->id);
+        return true;
+    }
+    return false;
+}
+
+} // namespace ord

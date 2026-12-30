@@ -1,0 +1,280 @@
+// SPDX-FileCopyrightText: 2026 The Ord authors
+// SPDX-License-Identifier: Apache-2.0
+#include "file_chooser.h"
+#include "settings.h"
+#include "storage.h"
+#include "workspace.h"
+
+#include <gtest/gtest.h>
+
+#include <QCoreApplication>
+#include <QDeadlineTimer>
+#include <QEventLoop>
+#include <QKeyEvent>
+
+#include <fstream>
+
+namespace ord {
+namespace {
+
+namespace fs = std::filesystem;
+
+// Gives the answers that a test has prepared.
+class PreparedChooser : public FileChooser {
+public:
+    void open(QWindow*, const QString&, Then then) override { then(answer, paths); }
+    void save(QWindow*, const QString&, const QString& name, Then then) override {
+        offered = name;
+        then(answer, paths);
+    }
+    Answer answer = Answer::Cancelled;
+    QStringList paths;
+    QString offered;
+};
+
+class Tabs : public testing::Test {
+protected:
+    void SetUp() override {
+        const auto* info = testing::UnitTest::GetInstance()->current_test_info();
+        folder = fs::path(testing::TempDir()) / (std::string("ord_tabs_") + info->name());
+        fs::remove_all(folder);
+        fs::create_directories(folder / "sub");
+        storage = std::make_unique<Storage>(folder / "recovery");
+        settings =
+            std::make_unique<Settings>(QString::fromStdString((folder / "ord.conf").string()));
+        workspace = std::make_unique<Workspace>(
+            Services{.storage = *storage, .settings = *settings, .chooser = chooser});
+        QObject::connect(workspace.get(), &Workspace::closeWindow, [this] { closed = true; });
+    }
+    void TearDown() override {
+        workspace.reset();
+        storage.reset();
+        settings.reset();
+        fs::remove_all(folder);
+    }
+
+    template <typename Condition>
+    static bool wait(Condition condition) {
+        const QDeadlineTimer limit(5000);
+        while (!condition() && !limit.hasExpired()) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+        }
+        return condition();
+    }
+    static void type(Document* document, std::string_view what) {
+        const Edit edit{.offset = 0, .removed = 0, .inserted = what};
+        document->edit({&edit, 1}, {});
+    }
+    fs::path put(const fs::path& name, std::string_view content) const {
+        std::ofstream(folder / name) << content;
+        return folder / name;
+    }
+    std::string content(const fs::path& name) const {
+        std::ifstream in(folder / name);
+        return {std::istreambuf_iterator<char>(in), {}};
+    }
+    Document* open(const fs::path& file) const {
+        Document* document = workspace->openFile(file);
+        EXPECT_TRUE(wait([&] { return document->loaded(); }));
+        return document;
+    }
+    QString names() const {
+        QStringList all;
+        for (int i = 0; i < workspace->count(); ++i) {
+            all.append(workspace->documentAt(i)->name());
+        }
+        return all.join(u' ');
+    }
+    bool asks() const { return !workspace->question().isEmpty(); }
+
+    fs::path folder;
+    PreparedChooser chooser;
+    std::unique_ptr<Storage> storage;
+    std::unique_ptr<Settings> settings;
+    std::unique_ptr<Workspace> workspace;
+    bool closed = false;
+};
+
+constexpr int save = 0;
+constexpr int discard = 1;
+constexpr int cancel = 2;
+
+TEST_F(Tabs, OpensSelectsMovesAndCloses) {
+    workspace->newTab();
+    open(put("a", "1")); // takes the place of the unused tab
+    EXPECT_EQ(names(), QStringLiteral("a"));
+    Document* b = open(put("b", "2"));
+    open(put("c", "3"));
+    EXPECT_EQ(names(), QStringLiteral("a b c"));
+    EXPECT_EQ(workspace->current(), 2);
+    EXPECT_EQ(open(folder / "sub" / ".." / "b"), b); // open already
+    EXPECT_EQ(workspace->current(), 1);
+    workspace->move(1, 0);
+    EXPECT_EQ(names(), QStringLiteral("b a c"));
+    EXPECT_EQ(workspace->document(), b);
+    workspace->move(0, 2);
+    EXPECT_EQ(names(), QStringLiteral("a c b"));
+    EXPECT_EQ(workspace->current(), 2);
+    workspace->run(CommandId::NextTab);
+    EXPECT_EQ(workspace->current(), 0);
+    workspace->run(CommandId::PreviousTab);
+    EXPECT_EQ(workspace->current(), 2);
+    workspace->close(2);
+    EXPECT_EQ(names(), QStringLiteral("a c"));
+    EXPECT_EQ(workspace->current(), 1);
+    workspace->close(0);
+    EXPECT_EQ(names(), QStringLiteral("c"));
+    EXPECT_EQ(workspace->current(), 0);
+    EXPECT_FALSE(closed);
+    workspace->close(0); // the last tab closes the window
+    EXPECT_TRUE(closed);
+    EXPECT_TRUE(workspace->requestClose());
+}
+
+TEST_F(Tabs, ShowsTheFolderOfSameNames) {
+    open(put("same", ""));
+    open(put("other", ""));
+    const auto hint = [this](int row) {
+        return workspace->data(workspace->index(row), Workspace::FolderRole).toString();
+    };
+    EXPECT_EQ(hint(0), QString());
+    open(put("sub/same", ""));
+    EXPECT_EQ(hint(2), QStringLiteral("sub"));
+    EXPECT_EQ(hint(1), QString());
+}
+
+TEST_F(Tabs, AsksBeforeUnsavedTextIsLost) {
+    open(put("a", "1"));
+    Document* b = open(put("b", "2"));
+    type(b, "new ");
+    workspace->select(0);
+
+    workspace->close(1);
+    EXPECT_TRUE(asks());
+    EXPECT_EQ(workspace->current(), 1); // shows what the question is about
+    workspace->answer(cancel);
+    EXPECT_FALSE(asks());
+    EXPECT_EQ(workspace->count(), 2);
+
+    workspace->close(1);
+    workspace->answer(save);
+    EXPECT_TRUE(wait([&] { return workspace->count() == 1; }));
+    EXPECT_EQ(content("b"), "new 2");
+
+    type(workspace->document(), "gone");
+    workspace->close(0);
+    workspace->answer(discard);
+    EXPECT_TRUE(closed);
+    EXPECT_EQ(content("a"), "1");
+}
+
+TEST_F(Tabs, AsksAboutEachTabWhenTheWindowCloses) {
+    Document* a = open(put("a", "1"));
+    open(put("b", "2"));
+    Document* c = open(put("c", "3"));
+    type(a, "x");
+    type(c, "x");
+    EXPECT_FALSE(workspace->requestClose());
+    EXPECT_EQ(workspace->document(), a);
+    workspace->answer(discard);
+    EXPECT_EQ(workspace->document(), c);
+    workspace->answer(cancel); // nothing is closed or lost
+    EXPECT_EQ(workspace->count(), 3);
+    EXPECT_TRUE(a->modified());
+    EXPECT_FALSE(closed);
+
+    EXPECT_FALSE(workspace->requestClose());
+    workspace->answer(save);
+    EXPECT_TRUE(wait([&] { return asks(); }));
+    EXPECT_FALSE(closed);
+    workspace->answer(discard);
+    EXPECT_TRUE(closed);
+    EXPECT_EQ(content("a"), "x1");
+    EXPECT_EQ(content("c"), "3");
+}
+
+TEST_F(Tabs, SavesAnUntitledTextWhereTheUserWants) {
+    Document* document = workspace->newTab();
+    type(document, "text");
+    workspace->run(CommandId::Save); // the dialog is cancelled
+    EXPECT_TRUE(document->modified());
+
+    chooser.answer = FileChooser::Answer::Chosen;
+    chooser.paths = {QString::fromStdString((folder / "new.md").string())};
+    workspace->run(CommandId::Save);
+    EXPECT_TRUE(wait([&] { return !document->modified(); }));
+    EXPECT_EQ(content("new.md"), "text");
+    EXPECT_EQ(document->name(), QStringLiteral("new.md"));
+    EXPECT_EQ(settings->recentFiles(), chooser.paths);
+}
+
+TEST_F(Tabs, AsksForAPathWithoutAFileDialog) {
+    chooser.answer = FileChooser::Answer::NoDialog;
+    Document* document = workspace->newTab();
+    type(document, "text");
+    workspace->run(CommandId::Save);
+    ASSERT_TRUE(asks());
+    EXPECT_TRUE(workspace->question().value(QStringLiteral("input")).toBool());
+    workspace->answer(0, QString::fromStdString((folder / "typed").string()));
+    EXPECT_TRUE(wait([&] { return !document->modified(); }));
+    EXPECT_EQ(content("typed"), "text");
+}
+
+TEST_F(Tabs, AsksBeforeItOverwritesAnotherProgram) {
+    Document* document = open(put("a", "1"));
+    type(document, "my ");
+    put("a", "theirs");
+    workspace->run(CommandId::Save);
+    EXPECT_TRUE(wait([&] { return asks(); }));
+    EXPECT_EQ(content("a"), "theirs");
+    workspace->answer(0);
+    EXPECT_TRUE(wait([&] { return !document->modified(); }));
+    EXPECT_EQ(content("a"), "my 1");
+}
+
+TEST_F(Tabs, OffersUtf8ForACharacterWithoutACode) {
+    Document* document = open(put("latin", "caf\xE9"));
+    EXPECT_EQ(document->format().encoding, Encoding::Windows1252);
+    type(document, "🍯 ");
+    workspace->run(CommandId::Save);
+    EXPECT_TRUE(wait([&] { return asks(); }));
+    EXPECT_EQ(content("latin"), "caf\xE9");
+    workspace->answer(0);
+    EXPECT_TRUE(wait([&] { return !document->modified(); }));
+    EXPECT_EQ(content("latin"), "🍯 café");
+}
+
+TEST_F(Tabs, KeepsTheTabWhenTheSaveFails) {
+    Document* document = open(folder / "missing" / "file");
+    type(document, "text");
+    workspace->close(0);
+    workspace->answer(save);
+    EXPECT_TRUE(wait([&] { return asks(); })); // says why
+    workspace->answer(0);
+    EXPECT_FALSE(closed);
+    EXPECT_EQ(workspace->count(), 1);
+    EXPECT_TRUE(document->modified());
+}
+
+TEST_F(Tabs, RunsCommandsWithKeys) {
+    workspace->newTab();
+    const auto press = [this](int key, Qt::KeyboardModifiers modifiers) {
+        return workspace->handleKey(QKeyEvent(QEvent::KeyPress, key, modifiers));
+    };
+    EXPECT_TRUE(press(Qt::Key_T, Qt::ControlModifier));
+    EXPECT_TRUE(press(Qt::Key_N, Qt::ControlModifier));
+    EXPECT_EQ(workspace->count(), 3);
+    EXPECT_TRUE(press(Qt::Key_1, Qt::AltModifier));
+    EXPECT_EQ(workspace->current(), 0);
+    EXPECT_TRUE(press(Qt::Key_9, Qt::AltModifier)); // the last one
+    EXPECT_EQ(workspace->current(), 2);
+    EXPECT_FALSE(press(Qt::Key_X, Qt::NoModifier));
+    const bool wrap = settings->wrap();
+    EXPECT_TRUE(press(Qt::Key_Z, Qt::AltModifier));
+    EXPECT_NE(settings->wrap(), wrap);
+    EXPECT_TRUE(press(Qt::Key_Plus, Qt::ControlModifier | Qt::KeypadModifier));
+    EXPECT_GT(settings->zoom(), 1);
+}
+
+} // namespace
+} // namespace ord

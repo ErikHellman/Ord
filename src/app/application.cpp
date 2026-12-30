@@ -1,0 +1,152 @@
+// SPDX-FileCopyrightText: 2026 The Ord authors
+// SPDX-License-Identifier: Apache-2.0
+#include "application.h"
+
+#include "desktop_settings.h"
+#include "editor_view.h"
+
+#include <QCoreApplication>
+#include <QKeyEvent>
+#include <QQmlEngine>
+#include <QQuickWindow>
+#include <QSurfaceFormat>
+
+#include <algorithm>
+
+namespace ord {
+
+using namespace Qt::StringLiterals;
+
+Application::Application(DesktopSettings& desktop)
+    : desktop_(desktop), settings_(Settings::userFile()), theme_(desktop.isDark()) {
+    connect(&desktop_, &DesktopSettings::changed, this,
+            [this] { theme_.setDark(desktop_.isDark()); });
+}
+
+Application::~Application() = default;
+
+void Application::load(QQmlEngine& engine) {
+    component_ = std::make_unique<QQmlComponent>(&engine, u"Ord"_s, u"Main"_s);
+}
+
+QQuickWindow* Application::openWindow(std::unique_ptr<Document> first) {
+    theme_.setDark(desktop_.isDark());
+    auto workspace = std::make_unique<Workspace>(
+        Services{.storage = storage_, .settings = settings_, .chooser = chooser_});
+    workspace->add(std::move(first));
+
+    std::unique_ptr<QObject> root(component_->createWithInitialProperties(
+        {{u"desktop"_s, QVariant::fromValue(&desktop_)},
+         {u"workspace"_s, QVariant::fromValue(workspace.get())}}));
+    auto* window = qobject_cast<QQuickWindow*>(root.get());
+    if (window == nullptr) {
+        qCritical("%s", qPrintable(component_->errorString()));
+        return nullptr;
+    }
+    std::ignore = root.release();
+    // Frames are paced by the frame callbacks of the compositor. A queue in the driver on
+    // top of that only adds latency, and stalls in some compositors.
+    QSurfaceFormat format = window->requestedFormat();
+    format.setSwapInterval(0);
+    window->setFormat(format);
+
+    window->installEventFilter(this);
+    workspace->setWindow(window);
+    connect(workspace.get(), &Workspace::closeWindow, window, &QWindow::close);
+    connect(workspace.get(), &Workspace::closeCancelled, this, [this] { quitting_ = false; });
+    connect(workspace.get(), &Workspace::quitWanted, this, &Application::quit);
+    connect(workspace.get(), &Workspace::newWindowWanted, this, [this] {
+        auto document = std::make_unique<Document>(&storage_);
+        document->create();
+        if (QQuickWindow* opened = openWindow(std::move(document))) {
+            opened->show();
+        }
+    });
+    windows_.push_back(
+        {.workspace = std::move(workspace), .window = std::unique_ptr<QQuickWindow>(window)});
+    return window;
+}
+
+EditorView* Application::editorOf(const QQuickWindow* window) {
+    return window->property("editor").value<EditorView*>();
+}
+
+Workspace* Application::workspaceOf(const QObject* window) const {
+    const auto found = std::ranges::find_if(
+        windows_, [window](const Window& entry) { return entry.window.get() == window; });
+    return found != windows_.end() ? found->workspace.get() : nullptr;
+}
+
+void Application::recover(const QQuickWindow* window) {
+    Workspace* workspace = workspaceOf(window);
+    const std::vector<std::string> ids = storage_.recovery().abandoned();
+    const int shown = workspace->current();
+    const bool has_file =
+        workspace->document() != nullptr && !workspace->document()->file().empty();
+    for (const std::string& id : ids) {
+        const auto copy = storage_.recovery().read(id);
+        const auto own_id = copy ? storage_.recovery().adopt(id) : std::nullopt;
+        if (own_id) {
+            auto document = std::make_unique<Document>(&storage_);
+            document->recover(*own_id, *copy);
+            workspace->add(std::move(document));
+        }
+    }
+    if (has_file) { // the file that the user asked for stays in front
+        workspace->select(shown);
+    }
+}
+
+// Asks in each window that has unsaved changes. Stops where the user cancels.
+void Application::quit() {
+    quitting_ = true;
+    for (std::size_t i = windows_.size(); i-- > 0;) {
+        QQuickWindow* window = windows_[i].window.get();
+        if (window->isVisible() && !window->close()) {
+            window->requestActivate();
+            return;
+        }
+    }
+}
+
+void Application::closed(QQuickWindow* window) {
+    // Later, because the window is in the middle of an event.
+    QMetaObject::invokeMethod(
+        this,
+        [this, window] {
+            std::erase_if(windows_,
+                          [window](const Window& entry) { return entry.window.get() == window; });
+            if (windows_.empty()) {
+                QCoreApplication::quit();
+            } else if (quitting_) {
+                quit();
+            }
+        },
+        Qt::QueuedConnection);
+}
+
+bool Application::eventFilter(QObject* object, QEvent* event) {
+    Workspace* workspace = workspaceOf(object);
+    if (workspace == nullptr) {
+        return false;
+    }
+    switch (event->type()) {
+    case QEvent::KeyPress:
+        return workspace->handleKey(static_cast<const QKeyEvent&>(*event));
+    case QEvent::FocusIn:
+        workspace->checkDisk();
+        break;
+    case QEvent::Close:
+        if (!workspace->requestClose()) {
+            event->ignore();
+            return true;
+        }
+        closed(static_cast<QQuickWindow*>(object));
+        break;
+    default:
+        break;
+    }
+    return false;
+}
+
+} // namespace ord

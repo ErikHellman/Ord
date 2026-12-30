@@ -31,19 +31,19 @@ Document::~Document() = default;
 
 template <typename Work, typename Then>
 void Document::inBackground(Work work, Then then) {
-    storage_->run([work = std::move(work), then = std::move(then),
-                   self = QPointer<Document>(this)]() mutable {
-        // The pointer is only read on the thread of the document.
-        auto result = std::make_shared<decltype(work())>(work());
-        QMetaObject::invokeMethod(
-            QCoreApplication::instance(),
-            [self = std::move(self), then = std::move(then), result] mutable {
-                if (self) {
-                    then(*result);
-                }
-            },
-            Qt::QueuedConnection);
-    });
+    storage_->run(
+        [work = std::move(work), then = std::move(then), self = QPointer<Document>(this)] mutable {
+            // The pointer is only read on the thread of the document.
+            auto result = std::make_shared<decltype(work())>(work());
+            QMetaObject::invokeMethod(
+                QCoreApplication::instance(),
+                [self = std::move(self), then = std::move(then), result] mutable {
+                    if (self) {
+                        then(*result);
+                    }
+                },
+                Qt::QueuedConnection);
+        });
 }
 
 // ---------------------------------------------------------------- open
@@ -300,7 +300,7 @@ void Document::keepRecovery() {
         return;
     }
     if (recovery_id_.empty()) {
-        recovery_id_ = RecoveryStore::new_id();
+        recovery_id_ = storage_->recovery().new_id();
     }
     buffer_.seal_undo_step();
     const Selections& selections = view.selections;
