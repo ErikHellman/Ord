@@ -3,6 +3,7 @@
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(PCRE2 REQUIRED IMPORTED_TARGET libpcre2-8>=10.40)
 pkg_check_modules(TreeSitter REQUIRED IMPORTED_TARGET tree-sitter>=0.25)
+pkg_check_modules(Md4c REQUIRED IMPORTED_TARGET md4c>=0.5)
 
 # The editor core. Must not depend on Qt.
 add_library(ord_core STATIC
@@ -16,7 +17,7 @@ add_library(ord_core STATIC
     format/format.cpp format/format.h format/json.cpp format/problem.h format/rules.cpp
     format/toml.cpp format/tree.cpp format/tree.h format/xml.cpp format/yaml.cpp format/yaml.h
     format/yaml_writer.cpp
-    csv.cpp csv.h
+    csv.cpp csv.h html.cpp html.h markdown.cpp markdown.h page.cpp page.h
     hex_file.cpp hex_file.h file_kind.cpp file_kind.h animated_png.cpp animated_png.h
     indentation.cpp indentation.h
     large_text.cpp large_text.h
@@ -32,5 +33,5 @@ add_library(ord_core STATIC
     text_buffer.cpp text_buffer.h
     utf8.cpp utf8.h)
 target_include_directories(ord_core PUBLIC ${PROJECT_SOURCE_DIR}/src)
-target_link_libraries(ord_core PRIVATE ord_options PkgConfig::PCRE2 PkgConfig::TreeSitter)
+target_link_libraries(ord_core PRIVATE ord_options PkgConfig::Md4c PkgConfig::PCRE2 PkgConfig::TreeSitter)
 add_dependencies(ord_core ord_grammars)
