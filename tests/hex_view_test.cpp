@@ -6,6 +6,7 @@
 
 #include <QClipboard>
 #include <QDeadlineTimer>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QQuickWindow>
@@ -75,7 +76,9 @@ protected:
         QFont font(QStringLiteral("monospace"));
         font.setPixelSize(14);
         view->setFont(font);
-        view->setSize({900, 400});
+        // A computer without a monospaced font has wider characters.
+        character = QFontMetricsF(font).horizontalAdvance(u'0');
+        view->setSize({(100 * character) + 20, 400});
         view->setFile(file);
         static_cast<QQmlParserStatus*>(view)->componentComplete();
     }
@@ -101,6 +104,7 @@ protected:
     std::unique_ptr<Storage> storage;
     std::unique_ptr<Document> document;
     HexViewer* file = nullptr;
+    double character = 0;
     HexView* view = nullptr;
 };
 
@@ -166,7 +170,7 @@ TEST_F(HexViews, ANarrowViewHasShorterRowsAtTheSamePlace) {
     show(many(100'000));
     view->scrollToPart(0.5);
     const std::uint64_t first = view->topRow() * 16;
-    view->setWidth(420);
+    view->setWidth((50 * character) + 20);
     EXPECT_EQ(view->bytesInRow(), 8);
     EXPECT_EQ(view->topRow() * 8, first);
 }
