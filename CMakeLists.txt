@@ -15,6 +15,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 include(CTest)
+include(GNUInstallDirs)
 set(ORD_GRAMMAR_FOLDER ${PROJECT_BINARY_DIR}/lib/ord/grammars)
 include(cmake/OrdCompileOptions.cmake)
 
@@ -26,6 +27,12 @@ qt_standard_project_setup(REQUIRES 6.12)
 add_subdirectory(third_party/grammars)
 add_subdirectory(src/core)
 add_subdirectory(src/app)
+install(FILES assets/desktop/ord.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+install(FILES assets/desktop/ord.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+install(FILES assets/desktop/ord.metainfo.xml DESTINATION ${CMAKE_INSTALL_DATADIR}/metainfo)
+install(FILES LICENSE assets/fonts/Nunito-OFL.txt third_party/grammars/README.md
+    DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ord)
+
 if(BUILD_TESTING)
     add_subdirectory(tests)
 endif()
