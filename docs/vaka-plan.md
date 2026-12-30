@@ -99,5 +99,7 @@ From `docs/ingest.md` of Vaka. A batch is JSON to `/ingest/v1/batch`, with the k
 - Turning a switch off deletes the waiting data of that kind. Without crash reports there is no handler, and
   the files of earlier crashes go, too.
 - Only one Ord at a time owns `~/.local/state/ord/vaka`. The report of an Ord that still runs stays.
-- A build without `ORD_VAKA_KEY` does not contain the sender. A test looks for it in the program.
+- A build without `ORD_VAKA_KEY` does not contain the sender. A test checks it.
 - The key is not in the repository. The packages of the project get it while they build.
+- Ord starts the small program `ord-send` for each batch. Encryption takes about 6 MB that a program does
+  not get back, and this way Ord does not have them. A build without a key does not have `ord-send` either.

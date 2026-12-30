@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "vaka_sender.h"
 
+#include <QFileInfo>
+
 #include <utility>
 
 namespace ord {
@@ -40,7 +42,7 @@ VakaSender::~VakaSender() {
 }
 
 void VakaSender::send(const QByteArray& body, std::function<void(int)> then) {
-    if (then_) {
+    if (then_ || !QFileInfo(send_program()).isExecutable()) {
         then(0);
         return;
     }
