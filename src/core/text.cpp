@@ -241,6 +241,25 @@ std::size_t Text::line_of(std::size_t offset) const {
     return line;
 }
 
+std::size_t Text::offset_at(std::size_t line, std::size_t column) const {
+    line = std::min(std::max<std::size_t>(line, 1), line_count()) - 1;
+    const std::size_t end = line_end(line);
+    std::size_t at = line_start(line);
+    for (std::size_t left = std::max<std::size_t>(column, 1) - 1; left > 0 && at < end;) {
+        const std::string_view run = run_at(at).substr(0, end - at);
+        std::size_t i = 0;
+        while (i < run.size() && left > 0) {
+            ++i;
+            while (i < run.size() && (static_cast<unsigned char>(run[i]) & 0xC0U) == 0x80U) {
+                ++i;
+            }
+            --left;
+        }
+        at += i;
+    }
+    return at;
+}
+
 std::string_view Text::run_at(std::size_t offset) const {
     for (const detail::Node* node = root_.get(); node != nullptr;) {
         const std::size_t before = node->left ? node->left->bytes : 0;

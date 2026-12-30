@@ -72,16 +72,73 @@ QQuickWindow* Application::openWindow(std::unique_ptr<Document> first) {
     connect(workspace.get(), &Workspace::closeWindow, window, &QWindow::close);
     connect(workspace.get(), &Workspace::closeCancelled, this, [this] { quitting_ = false; });
     connect(workspace.get(), &Workspace::quitWanted, this, &Application::quit);
-    connect(workspace.get(), &Workspace::newWindowWanted, this, [this] {
-        auto document = std::make_unique<Document>(&storage_);
-        document->create();
-        if (QQuickWindow* opened = openWindow(std::move(document))) {
-            opened->show();
-        }
-    });
+    connect(workspace.get(), &Workspace::newWindowWanted, this,
+            [this] { newWindow(documentOf({})); });
     windows_.push_back(
         {.workspace = std::move(workspace), .window = std::unique_ptr<QQuickWindow>(window)});
     return window;
+}
+
+QQuickWindow* Application::newWindow(std::unique_ptr<Document> first) {
+    QQuickWindow* window = openWindow(std::move(first));
+    if (window != nullptr) {
+        window->show();
+        front_ = window;
+    }
+    return window;
+}
+
+std::unique_ptr<Document> Application::documentOf(const std::string& bytes) {
+    auto document = std::make_unique<Document>(&storage_);
+    const std::shared_ptr<char> copy(new char[bytes.size()], std::default_delete<char[]>());
+    std::ranges::copy(bytes, copy.get());
+    document->create(decode_text(copy, bytes.size()).text);
+    return document;
+}
+
+void Application::open(const OpenRequest& request,
+                       const std::shared_ptr<const void>& until_closed) {
+    const bool empty = request.targets.empty() && !request.text;
+    QQuickWindow* window = front_;
+    if (window == nullptr && !windows_.empty()) {
+        window = windows_.back().window.get();
+    }
+    if (window == nullptr || request.new_window || empty) {
+        window = newWindow(documentOf({}));
+        if (window == nullptr) {
+            return;
+        }
+    }
+    openRest(window, request, until_closed);
+    if (empty && until_closed != nullptr) {
+        workspaceOf(window)->document()->keep(until_closed);
+    }
+    if (!request.activation_token.empty()) {
+        // Qt reads it in requestActivate().
+        qputenv("XDG_ACTIVATION_TOKEN", QByteArray::fromStdString(request.activation_token));
+    }
+    window->raise();
+    window->requestActivate();
+}
+
+void Application::openRest(QQuickWindow* window, const OpenRequest& request,
+                           const std::shared_ptr<const void>& until_closed) {
+    Workspace* workspace = workspaceOf(window);
+    workspace->open(request.targets, until_closed);
+    if (request.text) {
+        const Document* now = workspace->document();
+        const int unused = now != nullptr && now->loaded() && now->file().empty() &&
+                                   now->text().empty() && !now->modified()
+                               ? workspace->current()
+                               : -1;
+        Document* document = workspace->add(documentOf(*request.text));
+        if (until_closed != nullptr) {
+            document->keep(until_closed);
+        }
+        if (unused >= 0) {
+            workspace->close(unused);
+        }
+    }
 }
 
 EditorView* Application::editorOf(const QQuickWindow* window) {
@@ -154,6 +211,7 @@ bool Application::eventFilter(QObject* object, QEvent* event) {
     case QEvent::KeyPress:
         return workspace->handleKey(static_cast<const QKeyEvent&>(*event));
     case QEvent::FocusIn:
+        front_ = static_cast<QQuickWindow*>(object);
         workspace->checkDisk();
         break;
     case QEvent::Close:

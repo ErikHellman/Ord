@@ -3,6 +3,7 @@
 #include "application.h"
 #include "desktop_settings.h"
 #include "editor_view.h"
+#include "instance.h"
 #include "startup_trace.h"
 #include "warm_up.h"
 #include "window_frame.h"
@@ -19,36 +20,20 @@
 #include <QQuickWindow>
 #include <QTimer>
 
+#include <array>
+#include <cerrno>
 #include <cstdio>
+#include <fcntl.h>
 #include <filesystem>
 #include <future>
 #include <optional>
-#include <string_view>
+#include <print>
+#include <sys/socket.h>
+#include <sys/wait.h>
+#include <thread>
+#include <unistd.h>
 
 namespace {
-
-struct Options {
-    const char* file = nullptr;
-    std::optional<bool> dark; // follows the desktop if not set
-    bool valid = true;
-};
-
-Options parse(std::span<char*> arguments) {
-    Options options;
-    for (const char* argument : arguments.subspan(std::min<std::size_t>(1, arguments.size()))) {
-        const std::string_view value(argument);
-        if (value == "--dark") {
-            options.dark = true;
-        } else if (value == "--light") {
-            options.dark = false;
-        } else if (value.starts_with("--") || options.file != nullptr) {
-            options.valid = false;
-        } else {
-            options.file = argument;
-        }
-    }
-    return options;
-}
 
 // Native is the sharpest at scale 2 and has no color fringes, see docs/phase-0.md.
 void choose_text_rendering() {
@@ -82,26 +67,134 @@ void wait_for_first_frame(QQuickWindow* window) {
     loop.exec();
 }
 
+std::string read_input() {
+    std::string text;
+    std::array<char, 65'536> part{};
+    for (;;) {
+        const ssize_t size = ::read(STDIN_FILENO, part.data(), part.size());
+        if (size > 0) {
+            text.append(part.data(), static_cast<std::size_t>(size));
+        } else if (size == 0 || errno != EINTR) {
+            return text;
+        }
+    }
+}
+
+// Measurements and scripts of tests need a process of their own.
+bool for_tests() {
+#ifdef ORD_BENCH_HOOKS
+    return qEnvironmentVariableIsSet("ORD_BENCH") || qEnvironmentVariableIsSet("ORD_SCRIPT") ||
+           ord::trace::enabled();
+#else
+    return false;
+#endif
+}
+
+// Where the program goes on, and the command that started it.
+struct Start {
+    std::unique_ptr<ord::Instance> instance;
+    std::shared_ptr<ord::Caller> caller;
+    std::optional<int> exit_code; // there is nothing more to do in this process
+};
+
+// Gives the request to an Ord that runs. If there is none, this process becomes it. A command
+// in a terminal goes on as another process, so that the terminal is free again.
+Start start(const ord::CommandLine& line) {
+    Start result;
+    if (!line.separate && !for_tests()) {
+        const std::filesystem::path socket = ord::Instance::default_socket();
+        constexpr int tries = 50;
+        for (int i = 0; i < tries && !socket.empty(); ++i) {
+            result.exit_code = ord::Instance::forward(socket, line.request);
+            if (result.exit_code) {
+                return result;
+            }
+            result.instance = ord::Instance::claim(socket);
+            if (result.instance != nullptr) {
+                break;
+            }
+            // Another Ord starts or ends at this moment.
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
+    }
+    const bool terminal =
+        ::isatty(STDIN_FILENO) == 1 || ::isatty(STDOUT_FILENO) == 1 || ::isatty(STDERR_FILENO) == 1;
+    if (!line.request.wait && (!terminal || for_tests())) {
+        return result;
+    }
+    std::array<int, 2> ends{};
+    if (::socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, ends.data()) != 0) {
+        return result;
+    }
+    ord::Descriptor ours(ends[0]);
+    ord::Descriptor theirs(ends[1]);
+    const pid_t child = ::fork();
+    if (child == 0) {
+        ::setsid();
+        result.caller = std::make_shared<ord::Caller>(std::move(theirs));
+        return result;
+    }
+    if (child < 0) {
+        return result;
+    }
+    theirs.reset();
+    if (result.instance != nullptr) {
+        result.instance->leave();
+        result.instance.reset();
+    }
+    result.exit_code = ord::wait_for_answer(ours.get(), line.request.wait);
+    if (!result.exit_code) { // it ended before there was a window
+        int status = 0;
+        ::waitpid(child, &status, 0);
+        result.exit_code = WIFEXITED(status) ? WEXITSTATUS(status) : EXIT_FAILURE;
+    }
+    return result;
+}
+
+// The terminal can close now, and a program that reads our output does not wait for us.
+void leave_terminal() {
+    const ord::Descriptor nothing(::open("/dev/null", O_RDWR | O_CLOEXEC)); // NOLINT(*-vararg)
+    for (const int stream : {STDIN_FILENO, STDOUT_FILENO, STDERR_FILENO}) {
+        ::dup2(nothing.get(), stream);
+    }
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
     ord::trace::begin();
-    const Options options = parse({argv, static_cast<std::size_t>(argc)});
-    if (!options.valid) {
-        std::fputs("Usage: ord [--light|--dark] [file]\n", stderr);
+    std::error_code error;
+    const std::span<char*> arguments(argv, static_cast<std::size_t>(argc));
+    ord::CommandLine options = ord::parse_command_line(
+        std::vector<const char*>(arguments.begin() + (argc > 0 ? 1 : 0), arguments.end()),
+        std::filesystem::current_path(error));
+    if (!options.error.empty()) {
+        std::println(stderr, "{}\nTry “ord --help”.", options.error);
         return 2;
     }
+    if (options.help || options.version) {
+        std::print("{}", options.help ? ord::command_line_help : "Ord " ORD_VERSION "\n");
+        return 0;
+    }
+    if (options.read_input) {
+        options.request.text = read_input();
+    }
+    options.request.activation_token = qgetenv("XDG_ACTIVATION_TOKEN").toStdString();
+    Start process = start(options);
+    if (process.exit_code) {
+        return *process.exit_code;
+    }
+    const std::vector<ord::Target>& targets = options.request.targets;
 
     // The file is read while Qt starts.
     std::future<ord::LoadedFile> file =
-        options.file != nullptr
-            ? std::async(std::launch::async,
-                         [path = std::string(options.file)] {
-                             auto content = ord::load_file(path);
-                             ord::trace::mark("file_loaded");
-                             return content;
-                         })
-            : std::async(std::launch::deferred, [] { return ord::LoadedFile(); });
+        !targets.empty() ? std::async(std::launch::async,
+                                      [path = targets.front().file] {
+                                          auto content = ord::load_file(path);
+                                          ord::trace::mark("file_loaded");
+                                          return content;
+                                      })
+                         : std::async(std::launch::deferred, [] { return ord::LoadedFile(); });
 
     ord::WarmUp warm_up;
     find_grammars();
@@ -143,13 +236,16 @@ int main(int argc, char** argv) {
     QFontDatabase::addApplicationFont(QStringLiteral(":/fonts/Nunito.ttf"));
     ord::trace::mark("interface_font");
 
-    auto document = std::make_unique<ord::Document>(&ord_application.storage());
-    if (options.file == nullptr) {
-        document->create();
+    std::unique_ptr<ord::Document> document;
+    if (targets.empty()) {
+        document = ord_application.documentOf({});
     } else {
-        std::error_code error;
-        const auto path = std::filesystem::absolute(options.file, error).lexically_normal();
-        document->open(error ? options.file : path, std::move(file));
+        document = std::make_unique<ord::Document>(&ord_application.storage());
+        document->showPlace(targets.front().line, targets.front().column);
+        document->open(targets.front().file, std::move(file));
+    }
+    if (process.caller != nullptr) {
+        document->keep(process.caller);
     }
     QQuickWindow* window = ord_application.openWindow(std::move(document));
     if (window == nullptr) {
@@ -178,10 +274,24 @@ int main(int argc, char** argv) {
     ord::ScriptDriver::create(&ord_application);
 #endif
 
+    if (targets.size() > 1 || options.request.text) {
+        ord_application.openRest(window, options.request, process.caller);
+    }
     window->show();
     ord::trace::mark("shown");
     wait_for_first_frame(window);
     settings.watch();
     ord_application.recover(window);
+    if (process.caller != nullptr) {
+        process.caller->opened();
+        process.caller.reset();
+        leave_terminal();
+    }
+    if (process.instance != nullptr) {
+        process.instance->listen([&ord_application](const ord::OpenRequest& request,
+                                                    const std::shared_ptr<ord::Caller>& caller) {
+            ord_application.open(request, request.wait ? caller : nullptr);
+        });
+    }
     return QGuiApplication::exec();
 }

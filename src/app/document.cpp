@@ -21,6 +21,8 @@ constexpr auto first_frame_wait = 40ms;
 constexpr auto recovery_delay = 5s;
 constexpr auto recovery_delay_large = 30s;
 constexpr std::size_t longest_first_line = 1'000;
+constexpr auto disk_delay = 100ms; // other programs write in several steps
+constexpr std::size_t lines_above_place = 8;
 constexpr std::size_t large_text = 50'000'000;
 
 } // namespace
@@ -41,9 +43,24 @@ Document::Document(Storage* storage, QObject* parent)
     connect(this, &Document::languageChanged, highlighter_, color_all);
     recovery_timer_.setSingleShot(true);
     connect(&recovery_timer_, &QTimer::timeout, this, &Document::keepRecovery);
+    disk_timer_.setSingleShot(true);
+    disk_timer_.setInterval(disk_delay);
+    connect(&disk_timer_, &QTimer::timeout, this, &Document::checkDisk);
+    if (storage_ != nullptr) {
+        connect(&storage_->watch(), &FileWatch::changed, this,
+                [this](const std::filesystem::path& folder) {
+                    if (!file_.empty() && file_.parent_path() == folder) {
+                        disk_timer_.start();
+                    }
+                });
+    }
 }
 
-Document::~Document() = default;
+Document::~Document() {
+    if (storage_ != nullptr && !file_.empty()) {
+        storage_->watch().remove(file_);
+    }
+}
 
 template <typename Work, typename Then>
 void Document::inBackground(Work work, Then then) {
@@ -111,8 +128,46 @@ void Document::show(const LoadedFile& content) {
     saved_format_ = format_;
     detectLanguage();
     loaded_ = true;
+    findPlace();
     Q_EMIT formatChanged();
     Q_EMIT loadedChanged();
+}
+
+void Document::findPlace() {
+    if (wanted_place_.first != 0) {
+        setPlace(wanted_place_.first, wanted_place_.second);
+        return;
+    }
+    const auto place = storage_ != nullptr ? storage_->placeIn(file_) : std::nullopt;
+    if (place) {
+        const auto in_text = [this](std::uint64_t offset) {
+            return std::min<std::size_t>(offset, text().size());
+        };
+        view = {.selections = {{.anchor = in_text(place->anchor), .caret = in_text(place->caret)}},
+                .top = text().line_start(text().line_of(in_text(place->top)))};
+    }
+}
+
+void Document::setPlace(std::size_t line, std::size_t column) {
+    const std::size_t at = text().offset_at(line, column);
+    const std::size_t shown = text().line_of(at);
+    view = {.selections = {{.anchor = at, .caret = at}},
+            .top = text().line_start(shown - std::min(shown, lines_above_place))};
+}
+
+void Document::showPlace(std::size_t line, std::size_t column) {
+    wanted_place_ = {line, column};
+    if (loaded_ && line != 0) {
+        setPlace(line, column);
+    }
+}
+
+void Document::rememberPlace() {
+    if (storage_ != nullptr && loaded_ && !file_.empty() && !view.selections.empty()) {
+        const Selection& main = view.selections[std::min(view.primary, view.selections.size() - 1)];
+        storage_->rememberPlace(file_,
+                                {.anchor = main.anchor, .caret = main.caret, .top = view.top});
+    }
 }
 
 void Document::recover(const std::string& id, const RecoveryCopy& copy) {
@@ -133,6 +188,12 @@ void Document::recover(const std::string& id, const RecoveryCopy& copy) {
 
 void Document::setFile(const std::filesystem::path& file) {
     if (file != file_) {
+        if (storage_ != nullptr) {
+            if (!file_.empty()) {
+                storage_->watch().remove(file_);
+            }
+            storage_->watch().add(file);
+        }
         file_ = file;
         readEditorConfig();
         if (loaded_) {

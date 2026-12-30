@@ -25,7 +25,7 @@ target_include_directories(ord_wayland_protocols SYSTEM PUBLIC ${CMAKE_CURRENT_B
 target_link_libraries(ord_wayland_protocols PUBLIC PkgConfig::WaylandClient)
 
 qt_add_executable(ord main.cpp application.cpp application.h commands.cpp commands.h
-    file_chooser.cpp file_chooser.h startup_trace.cpp startup_trace.h storage.h worker.cpp worker.h
+    file_chooser.cpp file_chooser.h file_watch.cpp file_watch.h instance.cpp instance.h startup_trace.cpp startup_trace.h storage.h worker.cpp worker.h
     fuzzy.cpp fuzzy.h text_layouts.cpp text_layouts.h warm_up.cpp warm_up.h)
 qt_add_qml_module(ord
     URI Ord
@@ -42,7 +42,7 @@ qt_add_qml_module(ord
 qt_add_resources(ord fonts PREFIX /fonts BASE ${PROJECT_SOURCE_DIR}/assets/fonts
     FILES ${PROJECT_SOURCE_DIR}/assets/fonts/Nunito.ttf)
 target_include_directories(ord PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-target_compile_definitions(ord PRIVATE
+target_compile_definitions(ord PRIVATE ORD_VERSION="${PROJECT_VERSION}"
     QT_NO_CAST_FROM_ASCII QT_NO_CAST_TO_ASCII QT_NO_KEYWORDS
     QT_DISABLE_DEPRECATED_UP_TO=0x060C00)
 target_link_libraries(ord PRIVATE

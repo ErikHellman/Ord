@@ -175,6 +175,40 @@ Document* Workspace::openFile(const std::filesystem::path& file) {
     return add(std::move(document));
 }
 
+void Workspace::open(const std::vector<Target>& targets,
+                     const std::shared_ptr<const void>& until_closed) {
+    Document* first = nullptr;
+    for (const Target& target : targets) {
+        Document* document = openFile(target.file);
+        if (target.line != 0 && document == this->document() && document->loaded() &&
+            editor_ != nullptr) {
+            editor_->goTo(target.line, std::max<std::size_t>(target.column, 1));
+        } else {
+            document->showPlace(target.line, target.column);
+        }
+        if (until_closed != nullptr) {
+            document->keep(until_closed);
+        }
+        first = first == nullptr ? document : first;
+    }
+    if (first != nullptr) {
+        select(indexOf(first));
+    }
+}
+
+void Workspace::rememberPlace(Document* document) {
+    if (document == this->document() && document->loaded() && editor_ != nullptr) {
+        document->view = editor_->viewState();
+    }
+    document->rememberPlace();
+}
+
+void Workspace::rememberPlaces() {
+    for (const auto& tab : tabs_) {
+        rememberPlace(tab.get());
+    }
+}
+
 void Workspace::show(int index) {
     current_ = index;
     Q_EMIT currentChanged();
@@ -206,6 +240,7 @@ void Workspace::move(int from, int to) {
 }
 
 void Workspace::remove(int index) {
+    rememberPlace(documentAt(index));
     // The views leave the document before it goes.
     const int next = index < current_ || current_ == count() - 1 ? current_ - 1 : current_;
     beginRemoveRows({}, index, index);
@@ -312,6 +347,7 @@ void Workspace::continueClosing() {
     const Closing done = std::move(*closing_);
     closing_.reset();
     if (done.window || done.all.size() == tabs_.size()) { // the last tab closes its window
+        rememberPlaces();
         for (const auto& tab : tabs_) {
             tab->discardRecovery();
         }

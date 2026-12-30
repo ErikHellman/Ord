@@ -9,13 +9,14 @@
 #include "workspace.h"
 
 #include <QObject>
+#include <QPointer>
 #include <QQmlComponent>
+#include <QQuickWindow>
 
 #include <memory>
 #include <vector>
 
 class QQmlEngine;
-class QQuickWindow;
 
 namespace ord {
 
@@ -34,6 +35,14 @@ public:
     void load(QQmlEngine& engine);
     // A window with this first document. Null if the QML has an error.
     QQuickWindow* openWindow(std::unique_ptr<Document> first);
+    // Opens what a command asks for, in the front window or a new one. The caller waits until
+    // the tabs are closed.
+    void open(const OpenRequest& request, const std::shared_ptr<const void>& until_closed);
+    // The rest of a request, whose first document is in this window already.
+    void openRest(QQuickWindow* window, const OpenRequest& request,
+                  const std::shared_ptr<const void>& until_closed);
+    // A document with the text of another program, in any encoding
+    std::unique_ptr<Document> documentOf(const std::string& bytes);
     static EditorView* editorOf(const QQuickWindow* window);
 
     Storage& storage() { return storage_; }
@@ -49,6 +58,7 @@ private:
         std::unique_ptr<Workspace> workspace; // after the window, which uses it
         std::unique_ptr<QQuickWindow> window;
     };
+    QQuickWindow* newWindow(std::unique_ptr<Document> first);
     Workspace* workspaceOf(const QObject* window) const;
     void closed(QQuickWindow* window);
 
@@ -59,6 +69,7 @@ private:
     PortalFileChooser chooser_;
     std::unique_ptr<QQmlComponent> component_;
     std::vector<Window> windows_;
+    QPointer<QQuickWindow> front_; // the last one that had the keyboard
     bool quitting_ = false;
 };
 

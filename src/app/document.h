@@ -116,6 +116,15 @@ public:
     // Writes the recovery copy now.
     void keepRecovery();
 
+    // Shows this place when the file is loaded, in place of the one from the last time.
+    void showPlace(std::size_t line, std::size_t column);
+    // For the next time that this file opens.
+    void rememberPlace();
+    // Lives until the document is closed: a command that waits for it.
+    void keep(std::shared_ptr<const void> until_closed) {
+        kept_.push_back(std::move(until_closed));
+    }
+
     ViewState view;
 
 Q_SIGNALS:
@@ -145,6 +154,8 @@ private:
     void updateIndentation();
     void readEditorConfig();
     void setFile(const std::filesystem::path& file);
+    void findPlace();
+    void setPlace(std::size_t line, std::size_t column);
     // Runs `work` on the storage thread, and `then` with the result here, if this still exists.
     template <typename Work, typename Then>
     void inBackground(Work work, Then then);
@@ -169,6 +180,9 @@ private:
     Indentation default_indentation_;
     Indentation indentation_;
     QString error_;
+    std::pair<std::size_t, std::size_t> wanted_place_; // a line and a column, or 0
+    std::vector<std::shared_ptr<const void>> kept_;
+    QTimer disk_timer_; // after a change in the folder of the file
 
     QTimer recovery_timer_;
     std::string recovery_id_; // empty: no copy on the disk

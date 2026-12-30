@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "core/places.h"
 #include "core/recovery.h"
+#include "file_watch.h"
 #include "worker.h"
 
 namespace ord {
@@ -12,13 +14,23 @@ namespace ord {
 class Storage {
 public:
     explicit Storage(std::filesystem::path recovery_folder = RecoveryStore::default_folder())
-        : recovery_(std::move(recovery_folder)) {}
+        : recovery_(std::move(recovery_folder)),
+          places_(recovery_.folder().parent_path() / "places") {}
 
     void run(std::function<void()> task) { worker_.run(std::move(task)); }
     const RecoveryStore& recovery() const { return recovery_; }
+    FileWatch& watch() { return watch_; }
+
+    std::optional<Place> placeIn(const std::filesystem::path& file) { return places_.find(file); }
+    void rememberPlace(const std::filesystem::path& file, Place place) {
+        places_.set(file, place);
+        run([this] { places_.save(); }); // does nothing if an earlier one wrote this place too
+    }
 
 private:
     RecoveryStore recovery_;
+    Places places_;
+    FileWatch watch_;
     Worker worker_; // the last member, because its tasks use the others
 };
 

@@ -7,6 +7,8 @@
 #include "picker.h"
 #include "search.h"
 
+#include "core/command_line.h"
+
 #include <QAbstractListModel>
 #include <QPointer>
 #include <QVariantMap>
@@ -76,6 +78,13 @@ public:
     // Shows the file, in the tab that has it already or in a new one.
     Document* openFile(const std::filesystem::path& file);
 
+    // Shows the files, each at its place. The first one is in front. `until_closed` lives as long
+    // as one of the tabs.
+    void open(const std::vector<Target>& targets,
+              const std::shared_ptr<const void>& until_closed = {});
+    // For the next time that the files open.
+    void rememberPlaces();
+
     // The tab of this file, or -1
     int find(const std::filesystem::path& file) const;
 
@@ -129,6 +138,7 @@ private:
     };
 
     int indexOf(const Document* document) const;
+    void rememberPlace(Document* document);
     void show(int index);
     void remove(int index);
     void ask(Question question);

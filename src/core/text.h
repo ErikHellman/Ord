@@ -58,6 +58,10 @@ public:
     // The line that contains `offset`, which may be equal to size().
     std::size_t line_of(std::size_t offset) const;
 
+    // The place of a line and a column in characters, which start at 1. Too large numbers give
+    // the end of the text or the line.
+    std::size_t offset_at(std::size_t line, std::size_t column) const;
+
     // The longest contiguous run that starts at `offset`. Empty only at the end.
     std::string_view run_at(std::size_t offset) const;
     // The longest contiguous run that ends at `offset`. Empty only at the start.

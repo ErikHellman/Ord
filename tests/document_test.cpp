@@ -10,6 +10,7 @@
 #include <QEventLoop>
 
 #include <fstream>
+#include <thread>
 
 namespace ord {
 namespace {
@@ -229,6 +230,56 @@ TEST_F(Documents, ShowsWhyAFileCannotBeRead) {
     document.open(folder);
     EXPECT_TRUE(wait([&] { return !document.error().isEmpty(); }));
     EXPECT_FALSE(document.loaded());
+}
+
+TEST_F(Documents, FollowsOtherPrograms) {
+    put("one");
+    Document document(storage.get());
+    load(document);
+    put("two and"); // writes into the file
+    EXPECT_TRUE(wait([&] { return document.text().str() == "two and"; }));
+    std::ofstream(folder / "new") << "three"; // replaces it, as git does
+    fs::rename(folder / "new", path);
+    EXPECT_TRUE(wait([&] { return document.text().str() == "three"; }));
+    put("four");
+    EXPECT_TRUE(wait([&] { return document.text().str() == "four"; }));
+    EXPECT_FALSE(document.modified());
+
+    type(document, 0, "my ");
+    put("five");
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    QCoreApplication::processEvents();
+    document.checkDisk();
+    QCoreApplication::processEvents();
+    EXPECT_EQ(document.text().str(), "my four"); // is not lost
+}
+
+TEST_F(Documents, OpensWhereItWas) {
+    std::string lines;
+    for (int i = 1; i <= 50; ++i) {
+        lines += "line\n";
+    }
+    put(lines);
+    {
+        Document document(storage.get());
+        load(document);
+        document.view = {.selections = {{.anchor = 151, .caret = 153}}, .top = 100};
+        document.rememberPlace();
+    }
+    Document again(storage.get());
+    load(again);
+    EXPECT_EQ(again.view.selections, (Selections{{.anchor = 151, .caret = 153}}));
+    EXPECT_EQ(again.view.top, 100U);
+
+    Document at_line(storage.get());
+    at_line.showPlace(20, 3);
+    load(at_line);
+    EXPECT_EQ(at_line.view.selections, (Selections{{.anchor = 97, .caret = 97}}));
+
+    put("short");
+    Document shorter(storage.get());
+    load(shorter);
+    EXPECT_EQ(shorter.view.selections, (Selections{{.anchor = 5, .caret = 5}}));
 }
 
 } // namespace

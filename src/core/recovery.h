@@ -29,6 +29,7 @@ public:
     static std::filesystem::path default_folder();
 
     explicit RecoveryStore(std::filesystem::path folder);
+    const std::filesystem::path& folder() const { return folder_; }
 
     // An unused name for a document. The first one also makes a lock file, which tells other
     // running programs that these copies are in use. Copies of this object share the lock.

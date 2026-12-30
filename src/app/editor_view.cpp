@@ -224,22 +224,8 @@ Picker::LineAnswer EditorView::goToLine(QStringView wanted) {
 
 // Lines and columns start at 1. Those after the end mean the last one.
 void EditorView::goTo(std::size_t line, std::size_t column) {
-    line = std::min(std::max<std::size_t>(line, 1), text().line_count()) - 1;
-    const std::size_t begin = text().line_start(line);
-    const std::size_t end = text().line_end(line);
-    std::size_t at = begin;
-    for (std::size_t left = column - 1; left > 0 && at < end;) {
-        const std::string_view run = text().run_at(at).substr(0, end - at);
-        std::size_t i = 0;
-        while (i < run.size() && left > 0) {
-            ++i;
-            while (i < run.size() && (static_cast<unsigned char>(run[i]) & 0xC0U) == 0x80U) {
-                ++i;
-            }
-            --left;
-        }
-        at += i;
-    }
+    const std::size_t at = text().offset_at(line, column);
+    const std::size_t begin = text().line_start(text().line_of(at));
     const std::optional<double> top = topOf(layouts_.blockOf(at));
     const double lowest = height() - bottom_inset_ - lineHeight();
     setCaret(at);
