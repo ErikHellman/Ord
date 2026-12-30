@@ -45,6 +45,9 @@ void Settings::load() {
     zoom_ = std::clamp(file_.value("zoom"_L1, zoom_).toDouble(), smallest_zoom, largest_zoom);
     font_size_ = std::clamp(file_.value("font-size"_L1, font_size_).toDouble(), 6.0, 72.0);
     font_family_ = file_.value("font"_L1, font_family_).toString();
+    indentation_.tabs = file_.value("indent-with-tabs"_L1, indentation_.tabs).toBool();
+    indentation_.width = std::clamp(file_.value("indent-width"_L1, indentation_.width).toInt(), 1,
+                                    widest_indentation);
     recent_ = file_.value("recent"_L1).toStringList();
 }
 
@@ -64,6 +67,14 @@ void Settings::setLineNumbers(bool shown) {
     if (shown != line_numbers_) {
         line_numbers_ = shown;
         store(u"line-numbers"_s, shown);
+    }
+}
+
+void Settings::setIndentation(Indentation indentation) {
+    if (indentation != indentation_) {
+        indentation_ = indentation;
+        file_.setValue("indent-with-tabs"_L1, indentation.tabs);
+        store(u"indent-width"_s, indentation.width);
     }
 }
 

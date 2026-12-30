@@ -52,6 +52,7 @@ QQuickWindow* Application::openWindow(std::unique_ptr<Document> first) {
 
     window->installEventFilter(this);
     workspace->setWindow(window);
+    workspace->setEditor(editorOf(window));
     connect(workspace.get(), &Workspace::closeWindow, window, &QWindow::close);
     connect(workspace.get(), &Workspace::closeCancelled, this, [this] { quitting_ = false; });
     connect(workspace.get(), &Workspace::quitWanted, this, &Application::quit);
@@ -86,7 +87,10 @@ void Application::recover(const QQuickWindow* window) {
     for (const std::string& id : ids) {
         const auto copy = storage_.recovery().read(id);
         const auto own_id = copy ? storage_.recovery().adopt(id) : std::nullopt;
-        if (own_id) {
+        const int same = copy && !copy->file.empty() ? workspace->find(copy->file) : -1;
+        if (own_id && same >= 0 && !workspace->documentAt(same)->modified()) {
+            workspace->documentAt(same)->recover(*own_id, *copy);
+        } else if (own_id) {
             auto document = std::make_unique<Document>(&storage_);
             document->recover(*own_id, *copy);
             workspace->add(std::move(document));

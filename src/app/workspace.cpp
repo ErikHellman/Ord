@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "workspace.h"
 
+#include "editor_view.h"
 #include "file_chooser.h"
 #include "settings.h"
 
@@ -11,6 +12,7 @@
 #include <QWindow>
 
 #include <algorithm>
+#include <array>
 
 namespace ord {
 namespace {
@@ -22,6 +24,22 @@ constexpr double zoom_step = 1.1;
 std::filesystem::path to_path(const QString& path) {
     return {QFile::encodeName(path).toStdString()};
 }
+
+constexpr std::array indentation_choices{Indentation{.width = 2},
+                                         Indentation{.width = 3},
+                                         Indentation{.width = 4},
+                                         Indentation{.width = 8},
+                                         Indentation{.tabs = true, .width = 2},
+                                         Indentation{.tabs = true, .width = 4},
+                                         Indentation{.tabs = true, .width = 8}};
+constexpr std::array encoding_choices{TextFormat{},
+                                      TextFormat{.bom = true},
+                                      TextFormat{.encoding = Encoding::Utf16Le, .bom = true},
+                                      TextFormat{.encoding = Encoding::Utf16Be, .bom = true},
+                                      TextFormat{.encoding = Encoding::Utf32Le, .bom = true},
+                                      TextFormat{.encoding = Encoding::Utf32Be, .bom = true},
+                                      TextFormat{.encoding = Encoding::Windows1252}};
+constexpr std::array line_ending_choices{LineEnding::Lf, LineEnding::CrLf, LineEnding::Cr};
 
 } // namespace
 
@@ -70,6 +88,10 @@ Search* Workspace::makeSearch() {
     return search();
 }
 
+void Workspace::setEditor(EditorView* editor) {
+    editor_ = editor;
+}
+
 int Workspace::indexOf(const Document* document) const {
     const auto found = std::ranges::find(tabs_, document, &std::unique_ptr<Document>::get);
     return found != tabs_.end() ? static_cast<int>(found - tabs_.begin()) : -1;
@@ -98,6 +120,11 @@ void Workspace::namesChanged() {
 Document* Workspace::add(std::unique_ptr<Document> document) {
     Document* added = document.get();
     connect(added, &Document::fileChanged, this, &Workspace::namesChanged);
+    const auto indentation = [this, added] {
+        added->setDefaultIndentation(services_.settings.indentation());
+    };
+    connect(&services_.settings, &Settings::changed, added, indentation);
+    indentation();
 
     const Document* now = this->document();
     const bool unused = now != nullptr && now->loaded() && now->file().empty() &&
@@ -121,21 +148,24 @@ Document* Workspace::newTab() {
     return add(std::move(document));
 }
 
+int Workspace::find(const std::filesystem::path& file) const {
+    const auto same = std::ranges::find_if(tabs_, [&](const auto& tab) {
+        std::error_code ignored;
+        return !tab->file().empty() &&
+               (tab->file() == file || std::filesystem::equivalent(tab->file(), file, ignored));
+    });
+    return same != tabs_.end() ? static_cast<int>(same - tabs_.begin()) : -1;
+}
+
 Document* Workspace::openFile(const std::filesystem::path& file) {
     std::error_code error;
     std::filesystem::path absolute = std::filesystem::absolute(file, error).lexically_normal();
     if (error) {
         absolute = file;
     }
-    const auto same = std::ranges::find_if(tabs_, [&](const auto& tab) {
-        std::error_code ignored;
-        return tab->file() == absolute ||
-               (!tab->file().empty() &&
-                std::filesystem::equivalent(tab->file(), absolute, ignored));
-    });
-    if (same != tabs_.end()) {
-        select(static_cast<int>(same - tabs_.begin()));
-        return same->get();
+    if (const int open = find(absolute); open >= 0) {
+        select(open);
+        return documentAt(open);
     }
     auto document = std::make_unique<Document>(&services_.storage);
     document->open(absolute);
@@ -472,6 +502,56 @@ void Workspace::explain(Document* document, const SaveError& error, const Saved&
     then(false);
 }
 
+// ---------------------------------------------------------------- menus
+
+QVariantList Workspace::choices(const QString& menu) const {
+    QVariantList all;
+    const Document* document = this->document();
+    if (document == nullptr) {
+        return all;
+    }
+    const auto add = [&all](const QString& label, bool checked) {
+        all.push_back(QVariantMap{{u"label"_s, label}, {u"checked"_s, checked}});
+    };
+    if (menu == "indentation"_L1) {
+        for (const Indentation indentation : indentation_choices) {
+            add(Document::nameOf(indentation), indentation == document->indentation());
+        }
+    } else if (menu == "encoding"_L1) {
+        for (const TextFormat format : encoding_choices) {
+            add(Document::nameOf(format), Document::nameOf(format) == document->encodingName());
+        }
+    } else {
+        for (const LineEnding ending : line_ending_choices) {
+            const QString system = ending == LineEnding::Lf     ? tr("Linux, macOS")
+                                   : ending == LineEnding::CrLf ? tr("Windows")
+                                                                : tr("old Mac");
+            add(tr("%1 (%2)").arg(Document::nameOf(ending), system),
+                ending == document->format().line_ending);
+        }
+    }
+    return all;
+}
+
+void Workspace::choose(const QString& menu, int index) {
+    Document* document = this->document();
+    const auto chosen = static_cast<std::size_t>(index);
+    if (document == nullptr || index < 0) {
+        return;
+    }
+    TextFormat format = document->format();
+    if (menu == "indentation"_L1 && chosen < indentation_choices.size()) {
+        document->setIndentation(indentation_choices.at(chosen));
+    } else if (menu == "encoding"_L1 && chosen < encoding_choices.size()) {
+        format.encoding = encoding_choices.at(chosen).encoding;
+        format.bom = encoding_choices.at(chosen).bom;
+        document->setFormat(format);
+    } else if (menu == "line-ending"_L1 && chosen < line_ending_choices.size()) {
+        format.line_ending = line_ending_choices.at(chosen);
+        document->setFormat(format);
+    }
+}
+
 // ---------------------------------------------------------------- commands
 
 void Workspace::run(CommandId command) {
@@ -537,6 +617,20 @@ void Workspace::run(CommandId command) {
     case CommandId::UseSelectionForFind:
         if (Search* search = makeSearch()) {
             search->useSelection();
+        }
+        break;
+    case CommandId::ShiftRight:
+    case CommandId::ShiftLeft:
+    case CommandId::InsertTab:
+    case CommandId::ToggleComment:
+    case CommandId::UpperCase:
+    case CommandId::LowerCase:
+    case CommandId::Capitalize:
+    case CommandId::AddCaretAbove:
+    case CommandId::AddCaretBelow:
+    case CommandId::MultiLine:
+        if (editor_ != nullptr) {
+            editor_->run(command);
         }
         break;
     case CommandId::WrapLines:

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "commands.h"
+#include "core/edit_commands.h"
 #include "document.h"
 #include "search.h"
 #include "text_layouts.h"
@@ -48,6 +50,11 @@ class EditorView : public QQuickItem {
     // For a scroll bar: the line at the top and the visible lines, as parts of all lines.
     Q_PROPERTY(double scrollPosition READ scrollPosition NOTIFY scrolled FINAL)
     Q_PROPERTY(double visiblePart READ visiblePart NOTIFY scrolled FINAL)
+    // For the status bar: "Ln 12, Col 5", or the length of the selection in place of the column
+    Q_PROPERTY(QString place READ placeText NOTIFY selectionChanged FINAL)
+    Q_PROPERTY(int caretCount READ caretCount NOTIFY selectionChanged FINAL)
+    // Shift+Up and Shift+Down add carets
+    Q_PROPERTY(bool multiLine READ multiLine WRITE setMultiLine NOTIFY multiLineChanged FINAL)
 
 public:
     explicit EditorView(QQuickItem* parent = nullptr);
@@ -67,6 +74,14 @@ public:
     Selections selections() const;
     void setCaret(std::size_t offset, bool select = false);
     void setSelections(const Selections& selections, std::size_t primary);
+
+    QString placeText() const;
+    int caretCount() const { return static_cast<int>(carets_.size()); }
+    bool multiLine() const { return multi_line_; }
+    // Off goes back to one caret.
+    Q_INVOKABLE void setMultiLine(bool on);
+    // One of the commands that change text or carets.
+    void run(CommandId command);
 
     double scrollY() const; // exact if no line wraps
     void scrollTo(double x, double y);
@@ -105,7 +120,11 @@ Q_SIGNALS:
     void searchChanged();
     void colorsChanged();
     void scrolled();
+    // By the user, and not by the program
+    void textInput();
+    void scrolledByUser();
     void selectionChanged();
+    void multiLineChanged();
 
 protected:
     void componentComplete() override;
@@ -175,6 +194,11 @@ private:
     void caretsMoved(QPointF before);
     void replaceSelections(std::string_view with);
     void erase(bool forward, Unit unit);
+    // Does what the plan says. A command is an undo step of its own.
+    void apply(const EditPlan& plan, bool command);
+    void changeCase(CommandId command);
+    void addCaret(bool below);
+    void updateTabs();
     void copy(bool cut);
     void paste(const QString& content);
     void restore(bool redo);
@@ -196,6 +220,8 @@ private:
     TextLayouts layouts_;
     std::vector<Caret> carets_{Caret{}}; // ascending, without overlap, never empty
     std::size_t primary_ = 0;
+    bool multi_line_ = false;
+    int added_carets_ = 0; // with addCaret(): below the first one, or negative above it
     std::uint64_t revision_ = 0;
     std::atomic<std::uint64_t> drawn_revision_ = 0;
 

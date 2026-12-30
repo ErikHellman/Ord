@@ -3,7 +3,9 @@
 find_package(GTest REQUIRED)
 include(GoogleTest)
 
-add_executable(ord_core_tests encoding_test.cpp file_test.cpp recovery_test.cpp search_test.cpp text_test.cpp text_buffer_test.cpp utf8_test.cpp)
+add_executable(ord_core_tests edit_commands_test.cpp encoding_test.cpp file_test.cpp
+    language_test.cpp recovery_test.cpp search_test.cpp text_test.cpp text_buffer_test.cpp
+    utf8_test.cpp)
 target_link_libraries(ord_core_tests PRIVATE ord_core ord_options GTest::gtest_main)
 # Each build has a folder of its own, so that the tests of several builds can run at a time.
 # The tests never see the settings or the unsaved text of the user.

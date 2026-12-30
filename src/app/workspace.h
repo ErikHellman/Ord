@@ -22,6 +22,7 @@ class QKeyEvent;
 
 namespace ord {
 
+class EditorView;
 class FileChooser;
 class Settings;
 
@@ -71,6 +72,9 @@ public:
     // Shows the file, in the tab that has it already or in a new one.
     Document* openFile(const std::filesystem::path& file);
 
+    // The tab of this file, or -1
+    int find(const std::filesystem::path& file) const;
+
     Q_INVOKABLE void select(int index);
     Q_INVOKABLE void move(int from, int to);
     // Closes a tab. Asks first if it has unsaved changes.
@@ -84,6 +88,13 @@ public:
     // True if a command has this key.
     bool handleKey(const QKeyEvent& event);
     void setWindow(QWindow* window) { window_ = window; }
+    // The view that gets the commands for text.
+    void setEditor(EditorView* editor);
+
+    // The menus of the status bar: "indentation", "encoding" and "line-ending". Each choice is
+    // a map with label and checked.
+    Q_INVOKABLE QVariantList choices(const QString& menu) const;
+    Q_INVOKABLE void choose(const QString& menu, int index);
     void checkDisk() const;
 
     QVariantMap question() const;
@@ -132,6 +143,7 @@ private:
     std::unordered_map<const Document*, std::unique_ptr<Search>> searches_;
     int current_ = -1;
     QPointer<QWindow> window_;
+    QPointer<EditorView> editor_;
     std::deque<Question> questions_;
 
     // While tabs or the window close: what is still to ask about.

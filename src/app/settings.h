@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "core/indentation.h"
+
 #include <QObject>
 #include <QSettings>
 #include <QtQmlIntegration/qqmlintegration.h>
@@ -18,6 +20,7 @@ class Settings : public QObject {
     QML_SINGLETON
     Q_PROPERTY(bool wrap READ wrap WRITE setWrap NOTIFY changed FINAL)
     Q_PROPERTY(bool lineNumbers READ lineNumbers WRITE setLineNumbers NOTIFY changed FINAL)
+    Q_PROPERTY(ord::Indentation indentation READ indentation NOTIFY changed FINAL)
     Q_PROPERTY(double zoom READ zoom NOTIFY changed FINAL)
     Q_PROPERTY(double fontSize READ fontSize NOTIFY changed FINAL)
     Q_PROPERTY(QString fontFamily READ fontFamily NOTIFY changed FINAL)
@@ -38,6 +41,9 @@ public:
     void setWrap(bool wrap);
     bool lineNumbers() const { return line_numbers_; }
     void setLineNumbers(bool shown);
+    // Of new texts, and of those that say nothing about it
+    Indentation indentation() const { return indentation_; }
+    void setIndentation(Indentation indentation);
     // The size of text in all windows. 1 is the size that the user has chosen.
     double zoom() const { return zoom_; }
     void setZoom(double zoom);
@@ -58,6 +64,7 @@ private:
     QSettings file_;
     bool wrap_ = false;
     bool line_numbers_ = true;
+    Indentation indentation_;
     double zoom_ = 1;
     double font_size_ = 14;
     QString font_family_ = QStringLiteral("monospace");

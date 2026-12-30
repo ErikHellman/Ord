@@ -438,3 +438,80 @@ int main(int argc, char** argv) {
     const QGuiApplication application(argc, argv);
     return RUN_ALL_TESTS();
 }
+
+TEST_F(View, IndentsWithTabAndReturn) {
+    view->setText(Text("a {\n  b\n}"));
+    view->setSelections({{.anchor = 7, .caret = 7}}, 0); // after "b"
+    key(Qt::Key_Return);
+    EXPECT_EQ(text(), "a {\n  b\n  \n}");
+    key(Qt::Key_Tab); // two spaces, as in the text
+    EXPECT_EQ(text(), "a {\n  b\n    \n}");
+    key(Qt::Key_Backtab, Qt::ShiftModifier);
+    EXPECT_EQ(text(), "a {\n  b\n  \n}");
+    key(Qt::Key_Return, Qt::AltModifier);
+    EXPECT_EQ(text(), "a {\n  b\n  \n\n}");
+}
+
+TEST_F(View, TogglesCommentsInOneStep) {
+    view->setText(Text("a\nb\nc"));
+    view->document()->setLanguage(*ord::language_by_id("python"));
+    view->setSelections({{.anchor = 0, .caret = 3}}, 0);
+    view->run(ord::CommandId::ToggleComment);
+    EXPECT_EQ(text(), "# a\n# b\nc");
+    EXPECT_EQ(selection(), std::pair(std::size_t{0}, std::size_t{7}));
+    view->document()->undo();
+    EXPECT_EQ(text(), "a\nb\nc");
+    view->document()->redo();
+    EXPECT_EQ(selection(), std::pair(std::size_t{0}, std::size_t{7}));
+}
+
+TEST_F(View, ChangesTheCase) {
+    view->setText(Text("one straße, two"));
+    view->setCaret(1);
+    view->run(ord::CommandId::UpperCase);
+    EXPECT_EQ(text(), "ONE straße, two");
+    view->setSelections({{.anchor = 4, .caret = 11}, {.anchor = 13, .caret = 16}}, 0);
+    view->run(ord::CommandId::UpperCase); // the first one gets longer in bytes or not
+    EXPECT_EQ(text(), "ONE STRASSE, TWO");
+    view->setSelections({{.anchor = 0, .caret = 16}}, 0);
+    view->run(ord::CommandId::Capitalize);
+    EXPECT_EQ(text(), "One Strasse, Two");
+    EXPECT_EQ(selection(), std::pair(std::size_t{0}, std::size_t{16}));
+}
+
+TEST_F(View, AddsAndRemovesCaretsWithKeys) {
+    view->setText(Text("abcd\na\nabcd\nabcd"));
+    view->setCaret(3);
+    const auto carets = [this] {
+        std::vector<std::size_t> all;
+        for (const ord::Selection& one : view->selections()) {
+            all.push_back(one.caret);
+        }
+        return all;
+    };
+    using Places = std::vector<std::size_t>;
+    view->run(ord::CommandId::AddCaretBelow);
+    view->run(ord::CommandId::AddCaretBelow);
+    EXPECT_EQ(carets(), (Places{3, 6, 10})); // the column stays, also after a short line
+    view->run(ord::CommandId::AddCaretAbove);
+    EXPECT_EQ(carets(), (Places{3, 6}));
+    view->run(ord::CommandId::AddCaretAbove);
+    view->run(ord::CommandId::AddCaretAbove); // no line there
+    EXPECT_EQ(carets(), (Places{3}));
+
+    view->run(ord::CommandId::MultiLine);
+    key(Qt::Key_Down, Qt::ShiftModifier);
+    EXPECT_EQ(view->caretCount(), 2);
+    EXPECT_TRUE(view->multiLine());
+    key(Qt::Key_Escape);
+    EXPECT_EQ(view->caretCount(), 1);
+    EXPECT_FALSE(view->multiLine());
+}
+
+TEST_F(View, SaysWhereTheCaretIs) {
+    view->setText(Text("aå€b\nc"));
+    view->setCaret(6);
+    EXPECT_EQ(view->placeText(), QStringLiteral("Ln 1, Col 4"));
+    view->setSelections({{.anchor = 1, .caret = 8}}, 0);
+    EXPECT_EQ(view->placeText(), QStringLiteral("Ln 2, Sel 4"));
+}

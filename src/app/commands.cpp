@@ -18,6 +18,7 @@ template <int... Keys>
 constexpr std::array<int, sizeof...(Keys)> keys{Keys...};
 
 constexpr auto files = QT_TRANSLATE_NOOP("Command", "Files and tabs");
+constexpr auto edit = QT_TRANSLATE_NOOP("Command", "Edit");
 constexpr auto find = QT_TRANSLATE_NOOP("Command", "Find and replace");
 constexpr auto view = QT_TRANSLATE_NOOP("Command", "View");
 constexpr auto app = QT_TRANSLATE_NOOP("Command", "Ord");
@@ -44,6 +45,37 @@ constexpr std::array table{
     Command{
         CommandId::PreviousTab, "previous-tab", QT_TRANSLATE_NOOP("Command", "Previous Tab"), files,
         keys<ctrl + shift + Qt::Key_Backtab, ctrl + shift + Qt::Key_Tab, ctrl + Qt::Key_PageUp>},
+    Command{CommandId::ShiftRight, "shift-right", QT_TRANSLATE_NOOP("Command", "Shift Right"), edit,
+            keys<ctrl + Qt::Key_BracketRight>},
+    Command{CommandId::ShiftLeft, "shift-left", QT_TRANSLATE_NOOP("Command", "Shift Left"), edit,
+            keys<ctrl + Qt::Key_BracketLeft>},
+    Command{CommandId::InsertTab,
+            "insert-tab",
+            QT_TRANSLATE_NOOP("Command", "Type a Tab Character"),
+            edit,
+            {}},
+    Command{CommandId::ToggleComment, "toggle-comment",
+            QT_TRANSLATE_NOOP("Command", "Toggle Comment"), edit,
+            keys<ctrl + Qt::Key_Slash, ctrl + shift + Qt::Key_Slash>},
+    Command{CommandId::UpperCase,
+            "upper-case",
+            QT_TRANSLATE_NOOP("Command", "Make Upper Case"),
+            edit,
+            {}},
+    Command{CommandId::LowerCase,
+            "lower-case",
+            QT_TRANSLATE_NOOP("Command", "Make Lower Case"),
+            edit,
+            {}},
+    Command{
+        CommandId::Capitalize, "capitalize", QT_TRANSLATE_NOOP("Command", "Capitalize"), edit, {}},
+    Command{CommandId::AddCaretAbove, "add-caret-above",
+            QT_TRANSLATE_NOOP("Command", "Add Caret Above"), edit, keys<ctrl + shift + Qt::Key_Up>},
+    Command{CommandId::AddCaretBelow, "add-caret-below",
+            QT_TRANSLATE_NOOP("Command", "Add Caret Below"), edit,
+            keys<ctrl + shift + Qt::Key_Down>},
+    Command{CommandId::MultiLine, "multi-line", QT_TRANSLATE_NOOP("Command", "Multi-Line Editing"),
+            edit, keys<ctrl + shift + Qt::Key_M>},
     Command{CommandId::Find, "find", QT_TRANSLATE_NOOP("Command", "Find…"), find,
             keys<ctrl + Qt::Key_F>},
     Command{CommandId::Replace, "replace", QT_TRANSLATE_NOOP("Command", "Find and Replace…"), find,

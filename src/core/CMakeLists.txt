@@ -5,8 +5,11 @@ pkg_check_modules(PCRE2 REQUIRED IMPORTED_TARGET libpcre2-8>=10.40)
 
 # The editor core. Must not depend on Qt.
 add_library(ord_core STATIC
+    edit_commands.cpp edit_commands.h
     encoding.cpp encoding.h
     file.cpp file.h
+    indentation.cpp indentation.h
+    language.cpp language.h
     recovery.cpp recovery.h
     search.cpp search.h
     text.cpp text.h

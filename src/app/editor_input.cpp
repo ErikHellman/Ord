@@ -7,6 +7,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QStyleHints>
+#include <QTextBoundaryFinder>
 
 #include <algorithm>
 #include <array>
@@ -36,6 +37,7 @@ template <typename Target>
 void EditorView::moveCarets(bool select, Target target) {
     const QPointF before = caretPoint();
     std::vector<Place> places;
+    places.reserve(carets_.size());
     for (const Caret& caret : carets_) {
         places.push_back(target(caret));
     }
@@ -55,6 +57,7 @@ void EditorView::moveCarets(bool select, Target target) {
 
 void EditorView::moveVertically(std::ptrdiff_t rows, bool select) {
     std::vector<double> wanted;
+    wanted.reserve(carets_.size());
     for (const Caret& caret : carets_) {
         wanted.push_back(caret.wanted_x >= 0 ? caret.wanted_x : xOf(caret));
     }
@@ -165,10 +168,12 @@ bool EditorView::handleMotion(QKeyEvent* event) {
 // ---------------------------------------------------------------- edit
 
 void EditorView::replaceSelections(std::string_view with) {
+    Q_EMIT textInput();
     const QPointF point = caretPoint();
     const Selections before = selections();
     const std::size_t primary = primary_;
     std::vector<Edit> edits;
+    edits.reserve(carets_.size());
     for (const Caret& caret : carets_) {
         edits.push_back(
             {.offset = caret.begin(), .removed = caret.end() - caret.begin(), .inserted = with});
@@ -187,6 +192,153 @@ void EditorView::replaceSelections(std::string_view with) {
     primary_ = primary;
     normalizeCarets();
     caretsMoved(point);
+}
+
+void EditorView::apply(const EditPlan& plan, bool command) {
+    const QPointF point = caretPoint();
+    const std::vector<Edit> edits = plan.edits();
+    if (edits.empty()) {
+        return;
+    }
+    Q_EMIT textInput();
+    if (command) {
+        document_->sealUndoStep();
+    }
+    const std::size_t primary = primary_;
+    document_->edit(edits, selections());
+    carets_.clear();
+    for (const Selection& selection : plan.after) {
+        carets_.push_back(Caret{selection});
+    }
+    primary_ = std::min(primary, carets_.size() - 1);
+    normalizeCarets();
+    document_->setSelectionsAfter(selections());
+    if (command) {
+        document_->sealUndoStep();
+    }
+    caretsMoved(point);
+}
+
+// Of the selections, or of the words at the carets.
+void EditorView::changeCase(CommandId command) {
+    for (Caret& caret : carets_) {
+        if (caret.empty()) {
+            const TextRange word = unitAt(caret.caret, Unit::Word);
+            caret = Caret{{.anchor = word.begin, .caret = word.end}};
+        }
+    }
+    normalizeCarets();
+    EditPlan plan;
+    std::size_t added = 0; // wraps around if the text gets shorter, and back
+    for (const Caret& caret : carets_) {
+        const std::size_t size = caret.end() - caret.begin();
+        const std::string old = text().substr(caret.begin(), size);
+        QString changed = to_qstring(old);
+        if (command == CommandId::UpperCase) {
+            changed = changed.toUpper();
+        } else {
+            changed = changed.toLower();
+        }
+        if (command == CommandId::Capitalize) {
+            QTextBoundaryFinder words(QTextBoundaryFinder::Word, changed);
+            QString result = changed;
+            while (words.position() >= 0 && words.position() < changed.size()) {
+                if (words.boundaryReasons().testFlag(QTextBoundaryFinder::StartOfItem)) {
+                    result[words.position()] = changed.at(words.position()).toTitleCase();
+                }
+                words.toNextBoundary();
+            }
+            changed = result;
+        }
+        std::string replacement = changed.toStdString();
+        const std::size_t begin = caret.begin() + added;
+        const std::size_t end = begin + replacement.size();
+        const bool forward = caret.caret >= caret.anchor;
+        plan.after.push_back({.anchor = forward ? begin : end, .caret = forward ? end : begin});
+        added += replacement.size() - size;
+        if (replacement != old) {
+            plan.add(caret.begin(), size, std::move(replacement));
+        }
+    }
+    apply(plan, true);
+}
+
+// Adds a caret in the same column of the next line, or takes back one that went the other way.
+void EditorView::addCaret(bool below) {
+    const QPointF before = caretPoint();
+    if (carets_.size() == 1) {
+        added_carets_ = 0;
+    }
+    if (below ? added_carets_ < 0 : added_carets_ > 0) {
+        carets_.erase(below ? carets_.begin() : carets_.end() - 1);
+        primary_ = below ? 0 : carets_.size() - 1;
+    } else {
+        Caret& from = below ? carets_.back() : carets_.front();
+        const std::size_t line = text().line_of(from.caret);
+        if (below ? line + 1 == text().line_count() : line == 0) {
+            return;
+        }
+        if (from.wanted_x < 0) {
+            from.wanted_x = xOf(from);
+        }
+        const std::size_t start = text().line_start(below ? line + 1 : line - 1);
+        const RowId row{.block = layouts_.blockOf(start), .row = 0};
+        const Place place = placeInRow(row, from.wanted_x);
+        Caret added{{.anchor = place.offset, .caret = place.offset}};
+        added.wanted_x = from.wanted_x;
+        added.row_end = place.row_end;
+        carets_.insert(below ? carets_.end() : carets_.begin(), added);
+        primary_ = below ? carets_.size() - 1 : 0;
+    }
+    added_carets_ += below ? 1 : -1;
+    normalizeCarets();
+    document_->sealUndoStep();
+    caretsMoved(before);
+}
+
+void EditorView::setMultiLine(bool on) {
+    if (!on && carets_.size() > 1) {
+        setSelections({carets_[primary_]}, 0);
+    }
+    if (on != multi_line_) {
+        multi_line_ = on;
+        Q_EMIT multiLineChanged();
+    }
+}
+
+void EditorView::run(CommandId command) {
+    if (revision_ == 0) {
+        return;
+    }
+    commitComposition();
+    const Indentation indentation = document_->indentation();
+    switch (command) {
+    case CommandId::ShiftRight:
+    case CommandId::ShiftLeft:
+        apply(shift_lines(text(), selections(), indentation, command == CommandId::ShiftRight),
+              true);
+        break;
+    case CommandId::InsertTab:
+        replaceSelections("\t");
+        break;
+    case CommandId::ToggleComment:
+        apply(toggle_comment(text(), selections(), document_->language()), true);
+        break;
+    case CommandId::UpperCase:
+    case CommandId::LowerCase:
+    case CommandId::Capitalize:
+        changeCase(command);
+        break;
+    case CommandId::AddCaretAbove:
+    case CommandId::AddCaretBelow:
+        addCaret(command == CommandId::AddCaretBelow);
+        break;
+    case CommandId::MultiLine:
+        setMultiLine(!multi_line_ && carets_.size() == 1);
+        break;
+    default:
+        break;
+    }
 }
 
 void EditorView::erase(bool forward, Unit unit) {
@@ -305,7 +457,16 @@ void EditorView::keyPressEvent(QKeyEvent* event) {
         event->ignore();
         return;
     }
+    if (multi_line_ && event->modifiers() == Qt::ShiftModifier &&
+        (event->key() == Qt::Key_Up || event->key() == Qt::Key_Down)) {
+        addCaret(event->key() == Qt::Key_Down);
+        return;
+    }
     if (handleShortcut(event) || handleMotion(event)) {
+        return;
+    }
+    if (event->modifiers() == Qt::AltModifier && event->key() == Qt::Key_Return) {
+        replaceSelections("\n"); // without indentation
         return;
     }
     // AltGr can arrive as Ctrl+Alt, so only one of them alone means a shortcut.
@@ -322,14 +483,18 @@ void EditorView::keyPressEvent(QKeyEvent* event) {
             return;
         case Qt::Key_Return:
         case Qt::Key_Enter:
-            replaceSelections("\n");
+            apply(new_line(text(), selections(), document_->indentation(), document_->language()),
+                  false);
             return;
         case Qt::Key_Tab:
-            replaceSelections("\t");
+            apply(indent(text(), selections(), document_->indentation()), false);
+            return;
+        case Qt::Key_Backtab:
+            run(CommandId::ShiftLeft);
             return;
         case Qt::Key_Escape:
-            if (carets_.size() > 1) {
-                setSelections({carets_[primary_]}, 0);
+            if (carets_.size() > 1 || multi_line_) {
+                setMultiLine(false);
                 return;
             }
             break;
@@ -569,6 +734,7 @@ void EditorView::wheelEvent(QWheelEvent* event) {
         event->ignore(); // zoom, in the window
         return;
     }
+    Q_EMIT scrolledByUser();
     if (!event->pixelDelta().isNull()) { // touchpad: follow the fingers
         wheel_glide_.stop();
         scrollBy(-event->pixelDelta().x(), -event->pixelDelta().y());

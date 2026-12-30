@@ -33,6 +33,16 @@ enum class CommandId : std::uint8_t {
     FindNext,
     FindPrevious,
     UseSelectionForFind,
+    ShiftRight,
+    ShiftLeft,
+    InsertTab,
+    ToggleComment,
+    UpperCase,
+    LowerCase,
+    Capitalize,
+    AddCaretAbove,
+    AddCaretBelow,
+    MultiLine,
 };
 
 // Something the user can do with a key, and later with the command palette.

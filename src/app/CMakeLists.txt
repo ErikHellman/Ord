@@ -30,8 +30,9 @@ qt_add_executable(ord main.cpp application.cpp application.h commands.cpp comman
 qt_add_qml_module(ord
     URI Ord
     NO_PLUGIN
-    QML_FILES qml/Field.qml qml/FindBar.qml qml/IconButton.qml qml/Main.qml qml/QuestionSheet.qml qml/SaveButton.qml
-        qml/ScrollMark.qml qml/Shadow.qml qml/TabStrip.qml qml/Tip.qml qml/WindowButton.qml
+    QML_FILES qml/Field.qml qml/FindBar.qml qml/IconButton.qml qml/Main.qml qml/PopupMenu.qml qml/QuestionSheet.qml qml/SaveButton.qml
+        qml/ScrollMark.qml qml/Shadow.qml qml/StatusBar.qml qml/StatusItem.qml
+        qml/TabStrip.qml qml/Tip.qml qml/WindowButton.qml
     SOURCES desktop_settings.cpp desktop_settings.h document.cpp document.h
         editor_input.cpp editor_paint.cpp editor_view.cpp editor_view.h
         icon.cpp icon.h search.cpp search.h settings.cpp settings.h theme.cpp theme.h

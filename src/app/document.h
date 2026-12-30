@@ -3,6 +3,7 @@
 #pragma once
 
 #include "core/file.h"
+#include "core/language.h"
 #include "core/recovery.h"
 #include "core/text_buffer.h"
 
@@ -37,6 +38,11 @@ class Document : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged FINAL)
     Q_PROPERTY(bool loaded READ loaded NOTIFY loadedChanged FINAL)
     Q_PROPERTY(bool modified READ modified NOTIFY modifiedChanged FINAL)
+    // For the status bar
+    Q_PROPERTY(QString languageName READ languageName NOTIFY languageChanged FINAL)
+    Q_PROPERTY(QString indentationName READ indentationName NOTIFY indentationChanged FINAL)
+    Q_PROPERTY(QString encodingName READ encodingName NOTIFY formatChanged FINAL)
+    Q_PROPERTY(QString lineEndingName READ lineEndingName NOTIFY formatChanged FINAL)
 
 public:
     // Without a storage, for tests of views, nothing is read or written.
@@ -64,6 +70,24 @@ public:
     QString name() const;
     QString path() const;
     QString error() const { return error_; }
+
+    const Language& language() const { return *language_; }
+    // From now on the name of the file has no effect.
+    void setLanguage(const Language& language);
+    // The first of these that says something: the choice of the user, .editorconfig, the text,
+    // the language, the settings.
+    Indentation indentation() const { return indentation_; }
+    void setIndentation(Indentation chosen);
+    void setDefaultIndentation(Indentation indentation);
+    const EditorConfig& editorConfig() const { return editor_config_; }
+
+    QString languageName() const;
+    QString indentationName() const { return nameOf(indentation_); }
+    QString encodingName() const { return nameOf(format_); }
+    QString lineEndingName() const { return nameOf(format_.line_ending); }
+    static QString nameOf(Indentation indentation);
+    static QString nameOf(TextFormat format); // its encoding
+    static QString nameOf(LineEnding ending);
 
     void edit(std::span<const Edit> edits, Selections before);
     void setSelectionsAfter(Selections after) { buffer_.set_selections_after(std::move(after)); }
@@ -94,6 +118,8 @@ Q_SIGNALS:
     void errorChanged();
     void modifiedChanged();
     void formatChanged();
+    void languageChanged();
+    void indentationChanged();
     // After each edit, with the text before it. Not after load.
     void edited(const ord::Text& old, const ord::Change& change);
     // After undo and redo.
@@ -108,6 +134,10 @@ private:
     void write(const std::filesystem::path& file, std::optional<FileStamp> expected);
     void textChanged(const Text& old, const Change& change);
     void updateModified();
+    void detectLanguage();
+    void detectIndentation();
+    void updateIndentation();
+    void readEditorConfig();
     void setFile(const std::filesystem::path& file);
     // Runs `work` on the storage thread, and `then` with the result here, if this still exists.
     template <typename Work, typename Then>
@@ -124,6 +154,13 @@ private:
     bool modified_ = false;
     bool recovered_ = false; // the text comes from a copy, so the file has another one
     int saves_ = 0;
+    const Language* language_ = &plain_text();
+    bool language_chosen_ = false;
+    std::optional<Indentation> chosen_indentation_;
+    std::optional<Indentation> detected_indentation_;
+    EditorConfig editor_config_;
+    Indentation default_indentation_;
+    Indentation indentation_;
     QString error_;
 
     QTimer recovery_timer_;

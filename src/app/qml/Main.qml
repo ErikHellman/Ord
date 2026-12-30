@@ -163,6 +163,21 @@ Window {
                         onClosed: editor.forceActiveFocus()
                     }
                 }
+                StatusBar {
+                    id: statusBar
+                    anchors { bottom: parent.bottom; bottomMargin: 8; horizontalCenter: parent.horizontalCenter }
+                    workspace: root.workspace
+                    editor: editor
+                    menuOpen: menu.active
+                    pointerNear: pointer.hovered && pointer.point.position.y > paper.height - 76
+                        && Math.abs(pointer.point.position.x - paper.width / 2) < width / 2 + 40
+                    onMenuWanted: (kind, item) => {
+                        menu.kind = kind;
+                        menu.item = item;
+                        menu.active = true;
+                    }
+                }
+                HoverHandler { id: pointer }
                 WheelHandler {
                     acceptedModifiers: Qt.ControlModifier
                     onWheel: event => Settings.zoomBy(Math.pow(1.1, event.angleDelta.y / 120))
@@ -188,6 +203,25 @@ Window {
                 }
             }
 
+            Loader {
+                id: menu
+                property string kind
+                property Item item
+                active: false
+                anchors.fill: parent
+                sourceComponent: PopupMenu {
+                    item: menu.item
+                    choices: root.workspace.choices(menu.kind)
+                    onChosen: index => {
+                        root.workspace.choose(menu.kind, index);
+                        closed();
+                    }
+                    onClosed: {
+                        menu.active = false;
+                        editor.forceActiveFocus();
+                    }
+                }
+            }
             QuestionSheet {
                 anchors.fill: parent
                 workspace: root.workspace

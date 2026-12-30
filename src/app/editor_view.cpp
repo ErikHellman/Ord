@@ -3,6 +3,7 @@
 #include "editor_view.h"
 
 #include <QGuiApplication>
+#include <QLocale>
 #include <QQuickWindow>
 #include <QStyleHints>
 
@@ -22,6 +23,9 @@ constexpr double caret_width = 2;
 constexpr int fewest_gutter_digits = 3;
 constexpr double empty_rows_at_end = 2;
 constexpr double jump_height = 20'000; // a longer way is not laid out line by line
+
+constexpr int usual_tab_size = 4;
+constexpr std::size_t most_counted_text = 4'000'000;
 
 } // namespace
 
@@ -91,6 +95,7 @@ void EditorView::setDocument(Document* document) {
     document_ = document;
     connect(document, &Document::loadedChanged, this, &EditorView::load);
     connect(document, &Document::edited, this, &EditorView::documentEdited);
+    connect(document, &Document::indentationChanged, this, &EditorView::updateTabs);
     connect(document, &Document::selectionsRestored, this, [this](const Selections& selections) {
         if (!selections.empty()) {
             carets_.clear();
@@ -118,6 +123,7 @@ void EditorView::load() {
     wheel_glide_.stop();
     preedit_.clear();
     preedit_caret_ = 0;
+    updateTabs();
     if (document_->loaded()) {
         layouts_.setText(document_->text());
         ++revision_;
@@ -200,6 +206,12 @@ void EditorView::updateMetrics() {
     updateWidths();
     showTop(top, 0);
     updateInputMethod(Qt::ImCursorRectangle);
+    update();
+}
+
+void EditorView::updateTabs() {
+    const Indentation indentation = document_->indentation();
+    layouts_.setTabSize(indentation.tabs ? indentation.width : usual_tab_size);
     update();
 }
 
@@ -583,6 +595,7 @@ double EditorView::visiblePart() const {
 }
 
 void EditorView::scrollToPart(double position) {
+    Q_EMIT scrolledByUser();
     const double lines = std::clamp(position, 0.0, 1.0) * static_cast<double>(text().line_count());
     const auto line = std::min(static_cast<std::size_t>(lines), text().line_count() - 1);
     top_ = {.line = line};
@@ -632,6 +645,31 @@ void EditorView::ensureVisible(const Caret& caret) {
 
 Selections EditorView::selections() const {
     return {carets_.begin(), carets_.end()};
+}
+
+QString EditorView::placeText() const {
+    const Caret& caret = carets_[primary_];
+    const QLocale locale;
+    const QString line = locale.toString(qulonglong{text().line_of(caret.caret) + 1});
+    const std::size_t from =
+        caret.empty() ? text().line_start(text().line_of(caret.caret)) : caret.begin();
+    const std::size_t to = caret.empty() ? caret.caret : caret.end();
+    if (to - from > most_counted_text) { // counting would make each key slow
+        return caret.empty()
+                   ? tr("Ln %1").arg(line)
+                   : tr("Ln %1, Sel %2")
+                         .arg(line, locale.formattedDataSize(static_cast<qint64>(to - from)));
+    }
+    std::size_t characters = 0;
+    for (std::size_t at = from; at < to;) {
+        const std::string_view run = text().run_at(at).substr(0, to - at);
+        characters += static_cast<std::size_t>(std::ranges::count_if(
+            run, [](char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; }));
+        at += run.size();
+    }
+    return caret.empty()
+               ? tr("Ln %1, Col %2").arg(line, locale.toString(qulonglong{characters + 1}))
+               : tr("Ln %1, Sel %2").arg(line, locale.toString(qulonglong{characters}));
 }
 
 void EditorView::setCaret(std::size_t offset, bool select) {

@@ -18,6 +18,7 @@ using namespace std::chrono_literals;
 constexpr auto first_frame_wait = 40ms;
 constexpr auto recovery_delay = 5s;
 constexpr auto recovery_delay_large = 30s;
+constexpr std::size_t longest_first_line = 1'000;
 constexpr std::size_t large_text = 50'000'000;
 
 } // namespace
@@ -52,6 +53,7 @@ void Document::create(Text text) {
     buffer_ = TextBuffer(std::move(text));
     saved_text_ = {};
     loaded_ = true;
+    detectLanguage();
     updateModified();
     Q_EMIT loadedChanged();
 }
@@ -78,6 +80,9 @@ void Document::open(const std::filesystem::path& file, std::future<LoadedFile> c
 
 void Document::show(const LoadedFile& content) {
     trace::mark("file_shown");
+    if (recovered_) {
+        return; // the unsaved text came back while the file was loading
+    }
     if (content) {
         format_ = content->format;
         stamp_ = content->stamp;
@@ -89,6 +94,7 @@ void Document::show(const LoadedFile& content) {
     }
     saved_text_ = buffer_.text();
     saved_format_ = format_;
+    detectLanguage();
     loaded_ = true;
     Q_EMIT formatChanged();
     Q_EMIT loadedChanged();
@@ -103,6 +109,7 @@ void Document::recover(const std::string& id, const RecoveryCopy& copy) {
     view.selections = {{.anchor = copy.caret, .caret = copy.caret}};
     recovered_ = true;
     recovery_id_ = id;
+    detectLanguage();
     loaded_ = true;
     updateModified();
     Q_EMIT formatChanged();
@@ -112,6 +119,10 @@ void Document::recover(const std::string& id, const RecoveryCopy& copy) {
 void Document::setFile(const std::filesystem::path& file) {
     if (file != file_) {
         file_ = file;
+        readEditorConfig();
+        if (loaded_) {
+            detectLanguage();
+        }
         Q_EMIT fileChanged();
     }
 }
@@ -152,6 +163,10 @@ void Document::redo() {
 
 void Document::textChanged(const Text& old, const Change& change) {
     updateModified();
+    // The first indented lines of a new text decide.
+    if (!detected_indentation_ && text().line_count() != old.line_count()) {
+        detectIndentation();
+    }
     Q_EMIT edited(old, change);
 }
 
@@ -189,6 +204,101 @@ void Document::updateModified() {
     } else if (storage_ != nullptr && !recovery_timer_.isActive()) {
         recovery_timer_.start(text().size() < large_text ? recovery_delay : recovery_delay_large);
     }
+}
+
+// ---------------------------------------------------------------- language
+
+void Document::setLanguage(const Language& language) {
+    language_chosen_ = true;
+    if (&language != language_) {
+        language_ = &language;
+        updateIndentation();
+        Q_EMIT languageChanged();
+    }
+}
+
+void Document::detectLanguage() {
+    if (!language_chosen_) {
+        const std::size_t end = std::min(text().line_end(0), longest_first_line);
+        const Language& found = language_of(file_, text().substr(0, end));
+        if (&found != language_) {
+            language_ = &found;
+            Q_EMIT languageChanged();
+        }
+    }
+    detectIndentation();
+}
+
+void Document::detectIndentation() {
+    detected_indentation_ = detect_indentation(text());
+    updateIndentation();
+}
+
+void Document::readEditorConfig() {
+    if (storage_ == nullptr) {
+        return;
+    }
+    inBackground([file = file_] { return std::pair(file, read_editorconfig(file)); },
+                 [this](const std::pair<std::filesystem::path, EditorConfig>& result) {
+                     if (result.first == file_) {
+                         editor_config_ = result.second;
+                         updateIndentation();
+                     }
+                 });
+}
+
+void Document::setIndentation(Indentation chosen) {
+    chosen_indentation_ = chosen;
+    updateIndentation();
+}
+
+void Document::setDefaultIndentation(Indentation indentation) {
+    default_indentation_ = indentation;
+    updateIndentation();
+}
+
+void Document::updateIndentation() {
+    const Indentation now =
+        chosen_indentation_.or_else([this] { return editor_config_.indentation(); })
+            .or_else([this] { return detected_indentation_; })
+            .or_else([this] { return language_->indentation; })
+            .value_or(default_indentation_);
+    if (now != indentation_) {
+        indentation_ = now;
+        Q_EMIT indentationChanged();
+    }
+}
+
+QString Document::languageName() const {
+    return QString::fromUtf8(language_->name);
+}
+
+QString Document::nameOf(Indentation indentation) {
+    return (indentation.tabs ? tr("Tabs: %1") : tr("Spaces: %1")).arg(indentation.width);
+}
+
+QString Document::nameOf(TextFormat format) {
+    switch (format.encoding) {
+    case Encoding::Utf8:
+        return format.bom ? tr("UTF-8 with BOM") : QStringLiteral("UTF-8");
+    case Encoding::Utf16Le:
+        return QStringLiteral("UTF-16 LE");
+    case Encoding::Utf16Be:
+        return QStringLiteral("UTF-16 BE");
+    case Encoding::Utf32Le:
+        return QStringLiteral("UTF-32 LE");
+    case Encoding::Utf32Be:
+        return QStringLiteral("UTF-32 BE");
+    case Encoding::Windows1252:
+        break;
+    }
+    return QStringLiteral("Windows Latin 1");
+}
+
+QString Document::nameOf(LineEnding ending) {
+    return ending == LineEnding::Lf     ? QStringLiteral("LF")
+           : ending == LineEnding::CrLf ? QStringLiteral("CRLF")
+                                        : QStringLiteral("CR");
 }
 
 // ---------------------------------------------------------------- save
