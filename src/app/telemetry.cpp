@@ -412,8 +412,10 @@ void Telemetry::begin() {
         return;
     }
     start_ = Clock::now() + setup_.first;
-    source_.tags = {
-        {"qt", qVersion()}, {"desktop", desktop()}, {"session", std::string(session_type())}};
+    source_.tags = {// Vaka hides the value of a tag with the name "session".
+                    {"qt", qVersion()},
+                    {"desktop", desktop()},
+                    {"display", std::string(session_type())}};
     if (QAbstractEventDispatcher* const events = QAbstractEventDispatcher::instance()) {
         connect(
             events, &QAbstractEventDispatcher::awake, this,

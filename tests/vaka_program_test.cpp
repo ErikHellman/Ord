@@ -288,6 +288,7 @@ TEST_F(VakaProgram, ACrashIsReportedByTheNextLaunch) {
     EXPECT_EQ(all.count("\"SIGSEGV\""), 1);
     EXPECT_EQ(all.count("\"status\":\"crashed\""), 1);
     EXPECT_TRUE(all.contains("\"package\":\"ord\""));
+    EXPECT_TRUE(all.contains("\"display\":\"other\""));
     EXPECT_FALSE((all + kept()).toLower().contains("geheim"));
     EXPECT_FALSE(kept().contains("crash-"));
 }

@@ -20,7 +20,8 @@ version=$(sed -n 's/^project(ord VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
 distribution=$1
 out=$PWD/build/packages/$distribution
 [ -d "packaging/$distribution" ] && [ "$distribution" ] || { sed -n '/^#  /s/^# *//p' "$0"; exit 2; }
-rm -rf "$out"
+# A build that was stopped leaves files of the user in the container.
+rm -rf "$out" 2>/dev/null || podman unshare rm -rf "$out"
 mkdir -p "$out"
 tools/get-pdfium
 # All that git knows, with the changes that have no commit yet, and the library for PDFs

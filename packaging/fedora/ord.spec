@@ -5,7 +5,7 @@
 %global _build_id_links none
 
 Name:           ord
-Version:        0.5.0
+Version:        0.6.0
 Release:        1%{?dist}
 Summary:        A beautiful and fast text editor
 License:        Apache-2.0 AND BSD-3-Clause AND MIT AND OFL-1.1

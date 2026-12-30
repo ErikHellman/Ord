@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The source is an archive that tools/package makes from the repository.
 pkgname=ord
-pkgver=0.5.0
+pkgver=0.6.0
 pkgrel=1
 pkgdesc='A beautiful and fast text editor'
 arch=(x86_64)
