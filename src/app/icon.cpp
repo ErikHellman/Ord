@@ -80,6 +80,8 @@ constexpr std::array drawings{
     Drawing{"person",
             lines<80, 25, 63, 32, 56, 49, 63, 66, 80, 73, 97, 66, 104, 49, 97, 32, 80, 25, -1, 30,
                   133, 34, 110, 50, 96, 80, 91, 110, 96, 126, 110, 130, 133, 30, 133>},
+    // Two panels next to each other
+    Drawing{"split", lines<22, 34, 138, 34, 138, 126, 22, 126, 22, 34, -1, 80, 34, 80, 126>},
     Drawing{"arrow-up", lines<80, 130, 80, 35, -1, 45, 68, 80, 33, 115, 68>},
     Drawing{"arrow-down", lines<80, 30, 80, 125, -1, 45, 92, 80, 127, 115, 92>},
 };

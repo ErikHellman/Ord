@@ -15,6 +15,7 @@ Rectangle {
     // Where a tab that comes from another window goes, or -1 without one
     property int gap: -1
     signal listWanted(Item item)
+    signal menuWanted(Item item)
 
     // The place between the tabs that is nearest to this point of the strip
     function placeAt(x: real): int {
@@ -65,6 +66,7 @@ Rectangle {
             required property var document
             required property string folder
             required property bool preview // for a file that the user only looks at
+            required property bool beside // shows on the other side
             readonly property bool current: ListView.isCurrentItem
             readonly property bool modified: document ? document.modified : false
 
@@ -77,7 +79,7 @@ Rectangle {
                 anchors.fill: parent
                 radius: 14
                 color: Theme.surface3
-                opacity: hover.hovered && !tab.current ? 1 : 0
+                opacity: tab.beside ? 1 : hover.hovered && !tab.current ? 0.8 : 0
                 Behavior on opacity { NumberAnimation { duration: Theme.quick } }
             }
             Text {
@@ -111,9 +113,9 @@ Rectangle {
                 Icon {
                     anchors.centerIn: parent
                     width: 14; height: 14
-                    name: "close"
+                    name: tab.beside && !hover.hovered ? "split" : "close"
                     color: tab.current ? Theme.accentInk : Theme.fgMuted
-                    opacity: hover.hovered ? 1 : 0
+                    opacity: hover.hovered || (tab.beside && !tab.modified) ? 1 : 0
                     Behavior on opacity { NumberAnimation { duration: Theme.quick } }
                 }
                 HoverHandler { id: closeHover }
@@ -126,7 +128,11 @@ Rectangle {
             TapHandler {
                 acceptedButtons: Qt.LeftButton
                 onPressedChanged: {
-                    if (pressed && !closeHover.hovered)
+                    if (!pressed || closeHover.hovered)
+                        return;
+                    if (point.modifiers & Qt.AltModifier)
+                        strip.workspace.showAside(tab.index);
+                    else
                         strip.workspace.select(tab.index);
                 }
                 onDoubleTapped: strip.workspace.keep(tab.index)
@@ -134,6 +140,15 @@ Rectangle {
             TapHandler {
                 acceptedButtons: Qt.MiddleButton
                 onTapped: strip.workspace.close(tab.index)
+            }
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onPressedChanged: {
+                    if (pressed) {
+                        strip.workspace.setMenuTab(tab.index);
+                        strip.menuWanted(tab);
+                    }
+                }
             }
             DragHandler {
                 id: drag
@@ -167,7 +182,7 @@ Rectangle {
             Accessible.role: Accessible.PageTab
             Accessible.name: label.text
             Accessible.selected: tab.current
-            Accessible.description: tab.modified ? qsTr("Unsaved changes") : tab.preview ? qsTr("Preview") : ""
+            Accessible.description: tab.beside ? qsTr("Beside") : tab.modified ? qsTr("Unsaved changes") : tab.preview ? qsTr("Preview") : ""
             Accessible.onPressAction: strip.workspace.select(tab.index)
         }
     }

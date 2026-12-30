@@ -9,6 +9,7 @@
 #include "picker.h"
 #include "repository.h"
 #include "search.h"
+#include "side.h"
 
 #include "core/command_line.h"
 
@@ -55,6 +56,12 @@ class Workspace : public QAbstractListModel {
     Q_PROPERTY(ord::GitFile* git READ git NOTIFY currentChanged FINAL)
     // That of the current file, or of the folder without a file. Null outside of a repository.
     Q_PROPERTY(ord::Repository* repository READ repository NOTIFY repositoryChanged FINAL)
+    // The places for tabs. Without a split, only the left one has a document.
+    Q_PROPERTY(ord::Side* left READ left CONSTANT FINAL)
+    Q_PROPERTY(ord::Side* right READ right CONSTANT FINAL)
+    Q_PROPERTY(bool isSplit READ isSplit NOTIFY splitChanged FINAL)
+    // The width of the left side, as a part of both
+    Q_PROPERTY(double splitPart READ splitPart WRITE setSplitPart NOTIFY splitPartChanged FINAL)
     // Finds commands, files, languages or keys. Null while it is closed.
     Q_PROPERTY(ord::Picker* picker READ picker NOTIFY pickerChanged FINAL)
     // The files of the window, or null if it has no folder
@@ -68,7 +75,7 @@ class Workspace : public QAbstractListModel {
     Q_PROPERTY(QVariantMap question READ question NOTIFY questionChanged FINAL)
 
 public:
-    enum Role : std::uint16_t { DocumentRole = Qt::UserRole, FolderRole, PreviewRole };
+    enum Role : std::uint16_t { DocumentRole = Qt::UserRole, FolderRole, PreviewRole, BesideRole };
 
     explicit Workspace(Services services, QObject* parent = nullptr);
     ~Workspace() override;
@@ -87,6 +94,25 @@ public:
     Document* documentAt(int index) const {
         return tabs_.at(static_cast<std::size_t>(index)).get();
     }
+
+    Side* left() { return &left_; }
+    Side* right() { return &right_; }
+    bool isSplit() const { return beside_ != nullptr; }
+    double splitPart() const { return split_part_; }
+    void setSplitPart(double part);
+    // The tab beside the current one, or null
+    Document* beside() const { return beside_; }
+    bool besideIsLeft() const { return beside_left_; }
+    // Shows a tab or a file on the side without the keyboard, which follows.
+    Q_INVOKABLE void showAside(int index);
+    void openAside(const std::filesystem::path& file);
+    void showOn(Document* wanted, bool left);
+    // The user drops a tab or files on this half.
+    Q_INVOKABLE void dropOnSide(bool left);
+    Q_INVOKABLE void openUrlsOnSide(const QList<QUrl>& urls, bool left);
+    Q_INVOKABLE void openRowAside(int row);
+    // The menu "tab" is for this one.
+    Q_INVOKABLE void setMenuTab(int index) { menu_tab_ = documentAt(index); }
 
     // Adds a document after the current one and shows it. It takes the place of an untitled
     // document that was never used.
@@ -159,7 +185,7 @@ public:
     bool handleKey(const QKeyEvent& event);
     void setWindow(QWindow* window) { window_ = window; }
     // The view that gets the commands for text.
-    void setEditor(EditorView* editor);
+    void setEditor(EditorView* editor) { left_.setEditor(editor); }
 
     // "edit" is the menu of the text.
     // The menus of the status bar: "indentation", "encoding" and "line-ending". Each choice is
@@ -177,6 +203,9 @@ Q_SIGNALS:
     void currentChanged();
     void searchChanged();
     void repositoryChanged();
+    void splitChanged();
+    void splitPartChanged();
+    void sideChanged(); // the keyboard goes to the other one
     void pickerChanged();
     void questionChanged();
     void folderChanged();
@@ -214,6 +243,20 @@ private:
 
     int indexOf(const Document* document) const;
     void rememberPlace(Document* document);
+    EditorView* editor() const { return (right_.active() ? right_ : left_).editor(); }
+    GitFile* gitOf(Document* document) const;
+    Search* searchOf(const Document* document) const;
+    void updateSides();
+    Document* previousTab() const;
+    void activateOther();
+    void split();
+    void endSplit();
+    void swapSides();
+    void stepTab(int by);
+    bool takeDragged(int before);
+    QList<int> tabActions() const;
+    QVariantList tabChoices() const;
+    void chooseForTab(int index);
     void show(int index);
     std::unique_ptr<Document> extract(int index);
     void prepare(Document* document);
@@ -256,6 +299,15 @@ private:
     std::vector<std::unique_ptr<Document>> tabs_;
     std::unordered_map<const Document*, std::unique_ptr<Search>> searches_;
     int current_ = -1;
+    Side left_;
+    Side right_;
+    QPointer<Document> beside_; // the tab on the other side
+    bool beside_left_ = false;
+    QPointer<Document> shown_beside_;
+    double split_part_ = 0.5;
+    std::vector<QPointer<Document>> history_; // the tab that showed last is at the end
+    QPointer<Document> menu_tab_;
+    QPointer<Document> dropped_; // a tab from another window
     std::unique_ptr<FolderModel> folder_;
     std::shared_ptr<Repository> folder_repository_;
     std::shared_ptr<Repository> repository_;
@@ -265,7 +317,6 @@ private:
     bool sidebar_active_ = false;
     int menu_row_ = -1;
     QPointer<QWindow> window_;
-    QPointer<EditorView> editor_;
     std::deque<Question> questions_;
     std::unique_ptr<Picker, void (*)(Picker*)> picker_{nullptr,
                                                        [](Picker* old) { old->deleteLater(); }};

@@ -8,14 +8,15 @@ Window {
 
     required property var desktop
     required property Workspace workspace
-    property alias editor: editor
+    readonly property EditorView editor: activePane.editor
+    readonly property Pane activePane: workspace.right.active && rightPane.item ? rightPane.item : leftPane
 
     readonly property string documentName: workspace.document ? workspace.document.name : ""
 
     width: 960
     height: 680
     readonly property bool sidebarShown: workspace.folder !== null && workspace.sidebarShown
-    minimumWidth: (sidebarShown ? 480 : 360) + 2 * frame.margin
+    minimumWidth: (sidebarShown ? 480 : 360) + (workspace.isSplit ? 230 : 0) + 2 * frame.margin
     minimumHeight: 220
     title: (workspace.document && workspace.document.modified ? "• " : "") + documentName + (workspace.folder ? " – " + workspace.folder.name : "") + " – Ord"
     color: frame.floating ? "transparent" : Theme.canvas
@@ -41,11 +42,29 @@ Window {
         if (sidebar.item && sidebar.focus)
             sidebar.item.focusRows();
         else
-            editor.forceActiveFocus();
+            focusEditor();
+    }
+    function focusEditor(): void {
+        activePane.forceActiveFocus();
+        activePane.editor.forceActiveFocus();
+    }
+    function openMenu(kind: string, opener: Item): void {
+        menu.kind = kind;
+        menu.opener = opener;
+        menu.active = true;
     }
     Connections {
         target: root.workspace
-        function onEditorWanted(): void { editor.forceActiveFocus() }
+        function onEditorWanted(): void { root.focusEditor() }
+        function onSideChanged(): void {
+            if (!(sidebar.item && sidebar.focus) && !root.activePane.activeFocus)
+                root.focusEditor();
+        }
+        function onSplitChanged(): void {
+            // A window that is too narrow becomes wider.
+            if (root.workspace.isSplit && root.visibility === Window.Windowed)
+                root.width = Math.max(root.width, Math.min(root.minimumWidth, root.Screen.desktopAvailableWidth));
+        }
         function onSidebarWanted(): void { sidebar.item?.focusRows() }
     }
     Connections {
@@ -129,11 +148,8 @@ Window {
                     width: Math.min(wantedWidth, space)
                     workspace: root.workspace
                     opacity: root.active ? 1 : 0.75
-                    onListWanted: item => {
-                        menu.kind = "tabs";
-                        menu.opener = item;
-                        menu.active = true;
-                    }
+                    onListWanted: item => root.openMenu("tabs", item)
+                    onMenuWanted: item => root.openMenu("tab", item)
                 }
                 IconButton {
                     anchors { left: tabs.right; leftMargin: 6; verticalCenter: parent.verticalCenter }
@@ -194,16 +210,12 @@ Window {
                 visible: open > 0
                 Component.onCompleted: setSource("Sidebar.qml", { workspace: root.workspace })
                 onLoaded: {
-                    item.menuWanted.connect(opener => {
-                        menu.kind = "row";
-                        menu.opener = opener;
-                        menu.active = true;
-                    });
-                    item.editorWanted.connect(() => editor.forceActiveFocus());
+                    item.menuWanted.connect(opener => root.openMenu("row", opener));
+                    item.editorWanted.connect(() => root.focusEditor());
                     if (root.workspace.document && root.workspace.document.unused)
                         item.focusRows();
                 }
-                onVisibleChanged: if (!visible) editor.forceActiveFocus()
+                onVisibleChanged: if (!visible) root.focusEditor()
             }
             Loader {
                 active: sidebar.active && root.shown
@@ -220,153 +232,85 @@ Window {
                     item.stepped.connect(by => Settings.sidebarWidth += 10 * by);
                 }
             }
-            Rectangle {
-                id: paper
+            Item {
+                id: papers
                 anchors {
                     left: sidebar.right; right: parent.right; top: topRow.bottom; bottom: parent.bottom
                     leftMargin: 10; rightMargin: 10; bottomMargin: 10
                 }
-                radius: 20
-                color: Theme.surface
-                border.color: Theme.line
+                // Each side keeps 220 pixels, or a half of a window that is too narrow for that.
+                readonly property real least: Math.min(220, (width - 10) / 2)
+                readonly property real leftWidth: Math.round(Math.max(least,
+                    Math.min((width - 10) * root.workspace.splitPart, width - 10 - least)))
+                readonly property real rightWidth: width - 10 - leftWidth
+                property real open: root.workspace.isSplit ? 1 : 0
+                Behavior on open { enabled: root.shown; NumberAnimation { duration: Theme.mediumMove; easing.type: Easing.OutCubic } }
 
-                EditorView {
-                    id: editor
-                    anchors { fill: parent; leftMargin: 7; rightMargin: 7; topMargin: 12; bottomMargin: 2 }
+                Pane {
+                    id: leftPane
                     focus: true
-                    document: root.workspace.document
-                    font { family: Settings.fontFamily; pixelSize: Settings.fontSize }
-                    wrap: Settings.wrap
-                    lineNumbers: Settings.lineNumbers
-                    smartMarkdown: Settings.smartMarkdown
-                    search: root.workspace.search
-                    git: root.workspace.git
-                    changeMarks: Settings.gitChanges
-                    addedColor: Theme.ok
-                    changedColor: Theme.accentInk
-                    deletedColor: Theme.danger
-                    topInset: findBar.active ? findBar.height + 8 : 0
-                    bottomInset: 44
-                    textColor: Theme.fg
-                    syntaxColors: Theme.syntax
-                    caretColor: Theme.focus
-                    selectionColor: Theme.selection
-                    currentLineColor: Theme.currentLine
-                    matchColor: Theme.accentSoft
-                    matchBorderColor: Theme.accent
-                    gutterColor: Theme.gutter
-                    caretLineColor: Theme.accentInk
-                    motion: Settings.typingAnimations ? Theme.motion : 0
-                    transform: Translate { id: rise }
-                    ParallelAnimation {
-                        id: arrival
-                        NumberAnimation { target: editor; property: "opacity"; from: 0; to: 1; duration: Theme.moves ? Theme.medium : Theme.quick }
-                        NumberAnimation { target: rise; property: "y"; from: Theme.moves ? 4 : 0; to: 0; duration: Theme.mediumMove; easing.type: Easing.OutCubic }
-                    }
-                    Connections {
-                        target: root.workspace
-                        function onArrived(): void {
-                            if (root.shown && Theme.quick > 0)
-                                arrival.restart();
-                        }
-                    }
-                    onMenuWanted: at => {
-                        clicked.x = at.x;
-                        clicked.y = at.y;
-                        menu.kind = "edit";
-                        menu.opener = clicked;
-                        menu.active = true;
-                    }
-                    Item { id: clicked; height: 20 }
-                    Keys.priority: Keys.AfterItem // Escape first goes back to one caret
-                    Loader {
-                        active: editor.shownChange >= 0
-                        Component.onCompleted: setSource("ChangePeek.qml", { editor: editor })
-                    }
-                    Loader {
-                        active: editor.cardLine >= 0
-                        Component.onCompleted: setSource("BlameCard.qml", { editor: editor })
-                    }
-                    Keys.onEscapePressed: {
-                        if (editor.shownChange >= 0 || editor.cardLine >= 0) {
-                            editor.shownChange = -1;
-                            editor.cardLine = -1;
-                        } else if (root.workspace.search)
-                            root.workspace.search.close();
-                    }
+                    width: Math.round(papers.width - papers.open * (papers.rightWidth + 10))
+                    height: parent.height
+                    workspace: root.workspace
+                    side: root.workspace.left
+                    ready: root.shown
+                    menuOpen: menu.active
+                    onMenuWanted: (kind, opener) => root.openMenu(kind, opener)
                 }
                 Loader {
-                    readonly property bool wanted: root.workspace.document !== null && root.workspace.document.unused
-                        && root.workspace.picker === null
-                    active: root.shown && (wanted || opacity > 0)
-                    anchors { fill: parent; topMargin: findBar.active ? 70 : 12; bottomMargin: 56 }
-                    opacity: wanted && root.shown ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: Theme.quick } }
-                    Component.onCompleted: setSource("StartHint.qml", { workspace: root.workspace })
-                }
-                Loader {
-                    id: findBar
-                    anchors { top: parent.top; topMargin: 12; horizontalCenter: parent.horizontalCenter }
-                    active: root.workspace.search !== null && root.workspace.search.open
-                    Component.onCompleted: setSource("FindBar.qml", {
-                        width: Qt.binding(() => Math.min(560, paper.width - 24)),
-                        search: Qt.binding(() => root.workspace.search)
-                    })
-                    onLoaded: item.closed.connect(() => editor.forceActiveFocus())
-                }
-                Loader { // appears just after the text
-                    id: statusBar
-                    anchors { bottom: parent.bottom; bottomMargin: 8; horizontalCenter: parent.horizontalCenter }
-                    active: root.shown
-                    opacity: status === Loader.Ready ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: Theme.quick } }
-                    Component.onCompleted: setSource("StatusBar.qml", {
+                    id: rightPane
+                    active: root.workspace.isSplit
+                    anchors { left: leftPane.right; leftMargin: 10 }
+                    width: papers.rightWidth
+                    height: parent.height
+                    Component.onCompleted: setSource("Pane.qml", {
                         workspace: root.workspace,
-                        editor: editor,
-                        room: Qt.binding(() => paper.width - 32),
-                        menuOpen: Qt.binding(() => menu.active),
-                        pointerNear: Qt.binding(() => pointer.hovered && pointer.point.position.y > paper.height - 76
-                            && Math.abs(pointer.point.position.x - paper.width / 2) < statusBar.width / 2 + 40)
+                        side: root.workspace.right,
+                        ready: true,
+                        menuOpen: Qt.binding(() => menu.active)
                     })
+                    onLoaded: item.menuWanted.connect((kind, opener) => root.openMenu(kind, opener))
+                }
+                Loader {
+                    active: root.workspace.isSplit
+                    anchors { top: parent.top; bottom: parent.bottom; left: leftPane.right }
+                    width: 10
+                    Component.onCompleted: setSource("SplitGrip.qml", { label: qsTr("Width of the left side") })
+                    property real before
+                    function put(width: real): void {
+                        root.workspace.splitPart = Math.max(papers.least, Math.min(width, papers.width - 10 - papers.least)) / (papers.width - 10);
+                    }
                     onLoaded: {
-                        item.languageWanted.connect(() => root.workspace.pickLanguage());
-                        item.lineWanted.connect(() => root.workspace.goToLine());
-                        item.menuWanted.connect((kind, opener) => {
-                            menu.kind = kind;
-                            menu.opener = opener;
-                            menu.active = true;
-                        });
+                        item.value = Qt.binding(() => papers.leftWidth);
+                        item.started.connect(() => before = papers.leftWidth);
+                        item.moved.connect(by => put(before + by));
+                        item.reset.connect(() => root.workspace.splitPart = 0.5);
+                        item.stepped.connect(by => put(papers.leftWidth + 20 * by));
                     }
                 }
-                HoverHandler { id: pointer }
                 Loader {
                     active: root.workspace.picker !== null
                     anchors.fill: parent
                     onActiveChanged: if (!active) root.giveBack()
                     Component.onCompleted: setSource("PickerPanel.qml", { picker: Qt.binding(() => root.workspace.picker) })
                 }
-                WheelHandler {
-                    acceptedModifiers: Qt.ControlModifier
-                    onWheel: event => Settings.zoomBy(Math.pow(1.1, event.angleDelta.y / 120))
-                }
-                PinchHandler {
-                    target: null
-                    property real begin: 1
-                    onActiveChanged: begin = Settings.zoom
-                    onActiveScaleChanged: Settings.zoomBy(begin * activeScale / Settings.zoom)
-                }
-                ScrollMark {
-                    anchors { right: parent.right; rightMargin: 3; top: parent.top; topMargin: 18; bottom: parent.bottom; bottomMargin: 18 }
-                    editor: editor
-                }
-
-                Text {
-                    anchors.centerIn: parent
-                    visible: text !== ""
-                    text: root.workspace.document ? root.workspace.document.error : ""
-                    color: Theme.fgMuted
-                    font { family: Theme.font; pixelSize: 15 }
-                    textFormat: Text.PlainText
+                Rectangle { // where a tab or a file goes that the user drags
+                    readonly property bool shown: drops.half >= 0
+                    property int half: 0
+                    Connections {
+                        target: drops
+                        function onHalfChanged(): void { if (drops.half >= 0) parent.half = drops.half }
+                    }
+                    x: half === 1 ? parent.width - width : 0
+                    width: root.workspace.isSplit ? (half === 1 ? papers.rightWidth : papers.leftWidth) : (parent.width - 10) / 2
+                    height: parent.height
+                    radius: 20
+                    color: Theme.accentSoft
+                    border { width: 2; color: Theme.focus }
+                    opacity: shown ? 0.85 : 0
+                    visible: opacity > 0
+                    Behavior on opacity { NumberAnimation { duration: Theme.quick } }
+                    Icon { anchors.centerIn: parent; width: 40; height: 40; name: "split"; color: Theme.accentInk }
                 }
             }
 
@@ -374,13 +318,31 @@ Window {
                 id: drops
                 anchors.fill: parent
                 property bool tab: false
+                property int half: -1 // of the texts: 0 for the left one, 1 for the right one
+                property Pane textPane: null
                 function over(drag: var): void {
                     const place = mapToItem(tabs, drag.x, drag.y);
                     const inStrip = place.y > -10 && place.y < tabs.height + 8;
                     tabs.gap = tab && inStrip ? tabs.placeAt(place.x) : -1;
-                    const text = !tab && !drag.hasUrls && drag.hasText;
-                    if (text)
-                        editor.showDrop(mapToItem(editor, drag.x, drag.y));
+                    const inside = mapToItem(papers, drag.x, drag.y);
+                    const part = inside.x / papers.width;
+                    const over = inside.y >= 0 && part >= 0 && part <= 1;
+                    const isRight = root.workspace.isSplit ? inside.x > papers.leftWidth + 5 : part > 0.5;
+                    // Files go to a side only at the edges.
+                    half = !over || !(tab || (drag.hasUrls && (part < 1 / 3 || part > 2 / 3))) ? -1 : isRight ? 1 : 0;
+                    if (!tab && !drag.hasUrls && drag.hasText) {
+                        const next = root.workspace.isSplit && isRight ? rightPane.item : leftPane;
+                        if (textPane && textPane !== next)
+                            textPane.editor.hideDrop();
+                        textPane = next;
+                        next.editor.showDrop(mapToItem(next.editor, drag.x, drag.y));
+                    }
+                }
+                function end(): void {
+                    tabs.gap = -1;
+                    half = -1;
+                    textPane?.editor.hideDrop();
+                    textPane = null;
                 }
                 onEntered: drag => {
                     tab = root.workspace.isTab(drag.formats);
@@ -389,20 +351,20 @@ Window {
                         over(drag);
                 }
                 onPositionChanged: drag => over(drag)
-                onExited: {
-                    tabs.gap = -1;
-                    editor.hideDrop();
-                }
+                onExited: end()
                 onDropped: drop => {
-                    if (tab)
+                    if (tab && half >= 0)
+                        root.workspace.dropOnSide(half === 0);
+                    else if (tab)
                         root.workspace.dropTab(tabs.gap);
+                    else if (drop.hasUrls && half >= 0)
+                        root.workspace.openUrlsOnSide(drop.urls, half === 0);
                     else if (drop.hasUrls)
                         root.workspace.openUrls(drop.urls);
-                    else if (drop.hasText)
-                        editor.drop(mapToItem(editor, drop.x, drop.y), drop.text);
+                    else if (drop.hasText && textPane)
+                        textPane.editor.drop(mapToItem(textPane.editor, drop.x, drop.y), drop.text);
                     drop.accept(tab ? Qt.MoveAction : Qt.CopyAction);
-                    tabs.gap = -1;
-                    editor.hideDrop();
+                    end();
                     root.requestActivate();
                 }
             }

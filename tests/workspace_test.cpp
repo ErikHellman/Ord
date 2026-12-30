@@ -449,5 +449,111 @@ TEST_F(Tabs, KnowsAnUnusedDocument) {
     EXPECT_FALSE(document->unused());
 }
 
+// "a|*b" is a split with the keyboard on the right.
+QString sides(Workspace& workspace) {
+    const auto name = [](const Side& side) {
+        return side.document() == nullptr
+                   ? QString()
+                   : (side.active() ? QStringLiteral("*") : QString()) + side.document()->name();
+    };
+    return name(*workspace.left()) + u'|' + name(*workspace.right());
+}
+
+TEST_F(Tabs, ShowsTwoTabsNextToEachOther) {
+    Document* a = open(put("a", "1"));
+    Document* b = open(put("b", "2"));
+    open(put("c", "3"));
+    workspace->select(0);
+    workspace->select(2);
+    EXPECT_EQ(sides(*workspace), QStringLiteral("*c|"));
+    workspace->run(CommandId::SplitEditor); // with the tab before
+    EXPECT_EQ(sides(*workspace), QStringLiteral("*c|a"));
+    workspace->run(CommandId::FocusRight);
+    EXPECT_EQ(sides(*workspace), QStringLiteral("c|*a"));
+    EXPECT_EQ(workspace->document(), a);
+    workspace->run(CommandId::FocusRight); // is there already
+    EXPECT_EQ(sides(*workspace), QStringLiteral("c|*a"));
+    workspace->run(CommandId::NextTab);
+    EXPECT_EQ(sides(*workspace), QStringLiteral("c|*b"));
+    workspace->run(CommandId::NextTab); // not the tab on the left
+    EXPECT_EQ(sides(*workspace), QStringLiteral("c|*a"));
+    workspace->select(2);
+    EXPECT_EQ(sides(*workspace), QStringLiteral("*c|a"));
+    workspace->run(CommandId::SwapSides);
+    EXPECT_EQ(sides(*workspace), QStringLiteral("a|*c"));
+    workspace->showAside(1);
+    EXPECT_EQ(sides(*workspace), QStringLiteral("*b|c"));
+    EXPECT_EQ(workspace->document(), b);
+    workspace->run(CommandId::SplitEditor);
+    EXPECT_EQ(sides(*workspace), QStringLiteral("*b|"));
+}
+
+TEST_F(Tabs, ClosingATabInASplitShowsItsNeighbour) {
+    open(put("a", "1"));
+    open(put("b", "2"));
+    open(put("c", "3"));
+    workspace->showAside(1);
+    EXPECT_EQ(sides(*workspace), QStringLiteral("c|*b"));
+    workspace->close(workspace->current());
+    EXPECT_EQ(sides(*workspace), QStringLiteral("c|*a"));
+    workspace->close(workspace->current()); // the last one beside it
+    EXPECT_EQ(sides(*workspace), QStringLiteral("*c|"));
+    EXPECT_EQ(workspace->current(), 0);
+}
+
+TEST_F(Tabs, OpensFilesOnTheOtherSide) {
+    open(put("a", "1"));
+    workspace->openAside(put("b", "2"));
+    EXPECT_EQ(sides(*workspace), QStringLiteral("a|*b"));
+    workspace->openAside(put("c", "3"));
+    EXPECT_EQ(sides(*workspace), QStringLiteral("*c|b"));
+    workspace->openAside(folder / "b"); // shows already
+    EXPECT_EQ(sides(*workspace), QStringLiteral("c|*b"));
+    workspace->showOn(workspace->document(), true); // the user drags it to the left
+    EXPECT_EQ(sides(*workspace), QStringLiteral("*b|c"));
+    workspace->showOn(workspace->documentAt(0), false);
+    EXPECT_EQ(sides(*workspace), QStringLiteral("b|*a"));
+}
+
+TEST_F(Tabs, ATabThatLeavesTheWindowEndsTheSplit) {
+    open(put("a", "1"));
+    open(put("b", "2"));
+    open(put("c", "3"));
+    workspace->showAside(0);
+    EXPECT_EQ(sides(*workspace), QStringLiteral("c|*a"));
+    const Workspace::Tab tab = workspace->take(0);
+    EXPECT_EQ(tab.document->name(), QStringLiteral("a"));
+    EXPECT_EQ(sides(*workspace), QStringLiteral("*c|"));
+}
+
+TEST_F(Tabs, APreviewShowsOnTheSideWithTheKeyboard) {
+    open(put("a", "1"));
+    workspace->preview(put("b", "2"));
+    workspace->run(CommandId::SplitEditor);
+    workspace->run(CommandId::FocusRight);
+    EXPECT_EQ(sides(*workspace), QStringLiteral("b|*a"));
+    workspace->preview(put("c", "3")); // takes the preview tab from the other side
+    EXPECT_EQ(sides(*workspace), QStringLiteral("a|*c"));
+    EXPECT_EQ(workspace->count(), 2);
+}
+
+TEST_F(Tabs, HasAMenu) {
+    open(put("a", "1"));
+    open(put("b", "2"));
+    open(put("c", "3"));
+    workspace->setMenuTab(1);
+    const auto label = [&](int index) {
+        return workspace->choices(QStringLiteral("tab"))
+            .at(index)
+            .toMap()
+            .value(QStringLiteral("label"))
+            .toString();
+    };
+    EXPECT_EQ(label(0), QStringLiteral("Open to the Side"));
+    EXPECT_EQ(label(2), QStringLiteral("Close Other Tabs"));
+    workspace->choose(QStringLiteral("tab"), 2);
+    EXPECT_EQ(names(), QStringLiteral("b"));
+}
+
 } // namespace
 } // namespace ord

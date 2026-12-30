@@ -56,6 +56,14 @@ constexpr std::array line_ending_choices{LineEnding::Lf, LineEnding::CrLf, LineE
 Workspace::Workspace(Services services, QObject* parent)
     : QAbstractListModel(parent), services_(services) {
     connect(&services_.settings, &Settings::changed, this, &Workspace::updateFolderMarks);
+    for (Side* side : {&left_, &right_}) {
+        connect(side, &Side::wanted, this, [this] {
+            if (picker_ != nullptr) {
+                picker_->cancel();
+            }
+            activateOther();
+        });
+    }
 }
 
 Workspace::~Workspace() = default;
@@ -79,11 +87,17 @@ QVariant Workspace::data(const QModelIndex& index, int role) const {
     if (role == PreviewRole) {
         return documentAt(index.row()) == preview_;
     }
+    if (role == BesideRole) {
+        return documentAt(index.row()) == beside_;
+    }
     return {};
 }
 
 QHash<int, QByteArray> Workspace::roleNames() const {
-    return {{DocumentRole, "document"_ba}, {FolderRole, "folder"_ba}, {PreviewRole, "preview"_ba}};
+    return {{DocumentRole, "document"_ba},
+            {FolderRole, "folder"_ba},
+            {PreviewRole, "preview"_ba},
+            {BesideRole, "beside"_ba}};
 }
 
 Document* Workspace::document() const {
@@ -91,20 +105,16 @@ Document* Workspace::document() const {
 }
 
 Search* Workspace::search() const {
-    const auto found = searches_.find(document());
-    return found != searches_.end() ? found->second.get() : nullptr;
+    return searchOf(document());
 }
 
 Search* Workspace::makeSearch() {
     if (search() == nullptr && document() != nullptr) {
         searches_[document()] = std::make_unique<Search>(document());
+        updateSides();
         Q_EMIT searchChanged();
     }
     return search();
-}
-
-void Workspace::setEditor(EditorView* editor) {
-    editor_ = editor;
 }
 
 int Workspace::indexOf(const Document* document) const {
@@ -126,7 +136,7 @@ QString Workspace::folderHint(int index) const {
 
 void Workspace::namesChanged() {
     if (count() > 0) {
-        Q_EMIT dataChanged(index(0), index(count() - 1), {FolderRole, PreviewRole});
+        Q_EMIT dataChanged(index(0), index(count() - 1), {FolderRole, PreviewRole, BesideRole});
     }
     updateFolderTabs();
 }
@@ -218,6 +228,12 @@ Document* Workspace::add(std::unique_ptr<Document> document) {
 
 Workspace::Tab Workspace::take(int index) {
     Document* document = documentAt(index);
+    if (document == this->document()) {
+        activateOther();
+    }
+    if (document == beside_) {
+        endSplit();
+    }
     rememberPlace(document); // the view leaves it
     const ViewState view = document->view;
     Tab tab;
@@ -225,9 +241,8 @@ Workspace::Tab Workspace::take(int index) {
     if (const auto search = searches_.find(document); search != searches_.end()) {
         tab.search = std::move(search->second);
         searches_.erase(search);
-        if (document == this->document()) {
-            Q_EMIT searchChanged();
-        }
+        updateSides(); // the views leave the search
+        Q_EMIT searchChanged();
     }
     tab.document = extract(index);
     tab.document->disconnect(this);
@@ -299,8 +314,8 @@ void Workspace::open(const std::vector<Target>& targets,
         }
         Document* document = openFile(target.file);
         if (target.line != 0 && document == this->document() && document->loaded() &&
-            editor_ != nullptr) {
-            editor_->goTo(target.line, std::max<std::size_t>(target.column, 1));
+            editor() != nullptr) {
+            editor()->goTo(target.line, std::max<std::size_t>(target.column, 1));
         } else {
             document->showPlace(target.line, target.column);
         }
@@ -315,8 +330,10 @@ void Workspace::open(const std::vector<Target>& targets,
 }
 
 void Workspace::rememberPlace(Document* document) {
-    if (document == this->document() && document->loaded() && editor_ != nullptr) {
-        document->view = editor_->viewState();
+    for (const Side* side : {&left_, &right_}) {
+        if (document == side->document() && document->loaded() && side->editor() != nullptr) {
+            document->view = side->editor()->viewState();
+        }
     }
     document->rememberPlace();
 }
@@ -329,16 +346,18 @@ void Workspace::rememberPlaces() {
 
 void Workspace::show(int index) {
     current_ = index;
+    Document* shown = document();
+    std::erase_if(history_, [shown](const QPointer<Document>& entry) {
+        return entry == nullptr || entry == shown;
+    });
+    history_.emplace_back(shown);
     if (git_ != nullptr) {
         git_->disconnect(this);
     }
-    Document* shown = document();
-    git_ = shown->findChild<GitFile*>(Qt::FindDirectChildrenOnly);
-    if (git_ == nullptr) {
-        git_ = new GitFile(shown, services_.git);
-    }
+    git_ = gitOf(shown);
     connect(git_, &GitFile::repositoryChanged, this, &Workspace::findRepository);
     findRepository();
+    updateSides();
     Q_EMIT currentChanged();
     Q_EMIT searchChanged();
     updateFolderTabs();
@@ -349,7 +368,23 @@ void Workspace::select(int index) {
         if (picker_ != nullptr) {
             picker_->cancel(); // it is for the text that shows now
         }
-        show(index);
+        if (documentAt(index) == beside_) {
+            activateOther();
+        } else {
+            show(index);
+        }
+    }
+}
+
+// Does not stop at the tab beside this one.
+void Workspace::stepTab(int by) {
+    const int all = count();
+    for (int step = 1; step < all; ++step) {
+        const int index = ((current_ + (by * step)) % all + all) % all;
+        if (documentAt(index) != beside_) {
+            select(index);
+            return;
+        }
     }
 }
 
@@ -370,20 +405,37 @@ void Workspace::move(int from, int to) {
 
 // Takes a tab out of the window, without a question.
 std::unique_ptr<Document> Workspace::extract(int index) {
-    // The views leave the document before it goes.
-    const int next = index < current_ || current_ == count() - 1 ? current_ - 1 : current_;
+    Document* now = document();
     beginRemoveRows({}, index, index);
     std::unique_ptr<Document> removed = std::move(tabs_[static_cast<std::size_t>(index)]);
     tabs_.erase(tabs_.begin() + index);
     endRemoveRows();
-    if (tabs_.empty()) {
+    if (removed.get() == beside_) {
+        beside_ = nullptr;
+    }
+    if (removed.get() == now) {
+        // The next tab, or the one before. The tab beside it has a place already.
+        now = nullptr;
+        for (int step = 0; step < 2 * count() && now == nullptr; ++step) {
+            const int near = step < count() - index ? index + step : count() - 1 - step;
+            if (near >= 0 && near < count() && documentAt(near) != beside_) {
+                now = documentAt(near);
+            }
+        }
+        if (now == nullptr && beside_ != nullptr) { // it gets the whole window
+            now = std::exchange(beside_, nullptr);
+        }
+    }
+    // The views leave the document before it goes.
+    if (now == nullptr) {
         current_ = -1;
         git_ = nullptr;
         findRepository();
+        updateSides();
         Q_EMIT currentChanged();
         Q_EMIT searchChanged();
-    } else if (next != current_ || index == current_) {
-        show(std::max(0, next));
+    } else {
+        show(indexOf(now));
     }
     Q_EMIT countChanged();
     namesChanged();
@@ -456,24 +508,31 @@ void Workspace::dragTab(int index, QQuickItem* strip) {
 }
 
 void Workspace::dropTab(int before) {
+    takeDragged(before);
+    dropped_ = nullptr;
+}
+
+bool Workspace::takeDragged(int before) {
     if (dragged.document == nullptr || dragged.from == nullptr) {
-        return;
+        return false;
     }
     dragged.dropped = true;
+    dropped_ = dragged.document;
     const int from = dragged.from->indexOf(dragged.document);
     if (from < 0) {
-        return;
+        return false;
     }
     if (dragged.from == this) {
         if (before >= 0) {
             move(from, before > from ? before - 1 : before);
         }
-        return;
+        return true;
     }
     add(dragged.from->take(from), before);
     if (window_ != nullptr) {
         window_->requestActivate();
     }
+    return true;
 }
 
 // ---------------------------------------------------------------- close
@@ -766,6 +825,9 @@ QVariantList Workspace::choices(const QString& menu) const {
     if (menu == "row"_L1) {
         return rowChoices();
     }
+    if (menu == "tab"_L1) {
+        return tabChoices();
+    }
     if (menu == "tabs"_L1) {
         for (int i = 0; i < count(); ++i) {
             const QString folder = folderHint(i);
@@ -812,6 +874,8 @@ void Workspace::choose(const QString& menu, int index) {
     TextFormat format = document->format();
     if (menu == "row"_L1) {
         chooseForRow(index);
+    } else if (menu == "tab"_L1) {
+        chooseForTab(index);
     } else if (menu == "tabs"_L1) {
         select(index);
     } else if (menu == "edit"_L1 && chosen < edit_menu.size()) {
@@ -863,14 +927,14 @@ void Workspace::openPicker(Picker::Mode mode) {
                 document->setLanguage(*language, chosen);
             }
         };
-    } else if (mode == Picker::Mode::Everything && editor_ != nullptr) {
-        picker_->restore = [this, state = editor_->viewState(), theme = services_.settings.theme(),
+    } else if (mode == Picker::Mode::Everything && editor() != nullptr) {
+        picker_->restore = [this, state = editor()->viewState(), theme = services_.settings.theme(),
                             appearance = services_.settings.appearance()] {
-            editor_->showState(state);
+            editor()->showState(state);
             services_.settings.previewTheme(theme);
             services_.settings.previewAppearance(appearance);
         };
-        picker_->goToLine = [this](QStringView text) { return editor_->goToLine(text); };
+        picker_->goToLine = [this](QStringView text) { return editor()->goToLine(text); };
     }
     if (mode == Picker::Mode::Everything && folder_ != nullptr) {
         // The list of files is from the last time. A new one takes its place.
@@ -890,7 +954,8 @@ bool Workspace::isOn(CommandId command) const {
            (command == CommandId::GitChanges && services_.settings.gitChanges()) ||
            (command == CommandId::GitBlame && git_ != nullptr && git_->blameShown()) ||
            (command == CommandId::LineNumbers && services_.settings.lineNumbers()) ||
-           (command == CommandId::MultiLine && editor_ != nullptr && editor_->multiLine());
+           (command == CommandId::SplitEditor && isSplit()) ||
+           (command == CommandId::MultiLine && editor() != nullptr && editor()->multiLine());
 }
 
 std::vector<Picker::Entry> Workspace::commandEntries(bool shortcuts) {
@@ -925,10 +990,12 @@ std::vector<Picker::Entry> Workspace::everything() {
     for (int i = 0; i < count(); ++i) {
         const Document* tab = documentAt(i);
         if (i != current_) {
-            entries.push_back({.title = tab->name(),
-                               .detail = tab->file().empty() ? tr("Tab") : folder(tab->path()),
-                               .document = true,
-                               .run = [this, tab = QPointer(tab)] { select(indexOf(tab)); }});
+            entries.push_back(
+                {.title = tab->name(),
+                 .detail = tab->file().empty() ? tr("Tab") : folder(tab->path()),
+                 .document = true,
+                 .run = [this, tab = QPointer(tab)] { select(indexOf(tab)); },
+                 .run_aside = [this, tab = QPointer(tab)] { showAside(indexOf(tab)); }});
         }
     }
     for (const QString& path : services_.settings.recentFiles()) {
@@ -938,7 +1005,15 @@ std::vector<Picker::Entry> Workspace::everything() {
             entries.push_back({.title = QFileInfo(file).fileName() + (is_folder ? u"/"_s : u""_s),
                                .detail = folder(file),
                                .document = true,
-                               .run = [this, path] { openRecent(path); }});
+                               .run = [this, path] { openRecent(path); },
+                               .run_aside =
+                                   [this, path, is_folder] {
+                                       if (is_folder) {
+                                           openRecent(path);
+                                       } else {
+                                           openAside(to_path(path));
+                                       }
+                                   }});
         }
     }
     std::ranges::move(commandEntries(false), std::back_inserter(entries));
@@ -960,11 +1035,13 @@ std::vector<Picker::Entry> Workspace::folderEntries() {
         if (!file.folder) {
             const QString path = QString::fromStdString(file.path);
             const qsizetype name = path.lastIndexOf(u'/') + 1;
-            entries.push_back({.title = path.sliced(name),
-                               .detail = path.first(std::max<qsizetype>(0, name - 1)),
-                               .document = true,
-                               .only_found = true,
-                               .run = [this, path = root + path] { openFile(to_path(path)); }});
+            entries.push_back(
+                {.title = path.sliced(name),
+                 .detail = path.first(std::max<qsizetype>(0, name - 1)),
+                 .document = true,
+                 .only_found = true,
+                 .run = [this, path = root + path] { openFile(to_path(path)); },
+                 .run_aside = [this, path = root + path] { openAside(to_path(path)); }});
         }
     }
     return entries;
@@ -1114,13 +1191,31 @@ void Workspace::run(CommandId command) {
         Q_EMIT quitWanted();
         break;
     case CommandId::NextTab:
-        select((current_ + 1) % std::max(1, count()));
+        stepTab(1);
         break;
     case CommandId::PreviousTab:
-        select((current_ + count() - 1) % std::max(1, count()));
+        stepTab(-1);
         break;
     case CommandId::MoveTabToNewWindow:
         Q_EMIT moveToNewWindow(current_);
+        break;
+    case CommandId::SplitEditor:
+        split();
+        break;
+    case CommandId::FocusLeft:
+    case CommandId::FocusRight:
+        if (isSplit() && beside_left_ == (command == CommandId::FocusLeft)) {
+            activateOther();
+        }
+        break;
+    case CommandId::MoveTabToOtherSide:
+        if (!isSplit()) {
+            showOn(document, false);
+            break;
+        }
+        [[fallthrough]];
+    case CommandId::SwapSides:
+        swapSides();
         break;
     case CommandId::MergeWindows:
         Q_EMIT mergeWanted();
@@ -1182,8 +1277,8 @@ void Workspace::run(CommandId command) {
     case CommandId::NextChange:
     case CommandId::PreviousChange:
     case CommandId::RevertChange:
-        if (editor_ != nullptr) {
-            editor_->run(command);
+        if (editor() != nullptr) {
+            editor()->run(command);
         }
         break;
     case CommandId::ToggleSidebar:

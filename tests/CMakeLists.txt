@@ -25,7 +25,7 @@ list(TRANSFORM app_headers APPEND .h)
 qt_add_executable(ord_view_tests desktop_settings_test.cpp document_test.cpp editor_view_test.cpp
     find_test.cpp folder_model_test.cpp git_file_test.cpp highlighter_test.cpp instance_test.cpp picker_test.cpp theme_test.cpp workspace_test.cpp
     ${app_sources} ${app_headers}
-    ${PROJECT_SOURCE_DIR}/src/app/editor_git.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_input.cpp ${PROJECT_SOURCE_DIR}/src/app/workspace_folder.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_paint.cpp
+    ${PROJECT_SOURCE_DIR}/src/app/editor_git.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_input.cpp ${PROJECT_SOURCE_DIR}/src/app/side.h ${PROJECT_SOURCE_DIR}/src/app/workspace_split.cpp ${PROJECT_SOURCE_DIR}/src/app/workspace_folder.cpp ${PROJECT_SOURCE_DIR}/src/app/editor_paint.cpp
     ${PROJECT_SOURCE_DIR}/src/app/startup_trace.cpp)
 target_compile_definitions(ord_view_tests PRIVATE ORD_GRAMMAR_FOLDER="${ORD_GRAMMAR_FOLDER}")
 target_include_directories(ord_view_tests PRIVATE ${PROJECT_SOURCE_DIR}/src/app)

@@ -56,8 +56,11 @@ Item {
             onTextEdited: panel.picker.text = text
             Keys.onPressed: event => {
                 if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
-                    panel.picker.choose(panel.picker.current);
-                else if (event.key === Qt.Key_Escape)
+                    panel.picker.choose(panel.picker.current, (event.modifiers & Qt.AltModifier) !== 0);
+                else if (event.key === Qt.Key_Alt) {
+                    aside.held = true;
+                    return;
+                } else if (event.key === Qt.Key_Escape)
                     panel.picker.cancel();
                 else if (event.key === Qt.Key_Up || event.key === Qt.Key_Backtab)
                     panel.picker.step(false);
@@ -67,6 +70,8 @@ Item {
                     return;
                 event.accepted = true;
             }
+            Keys.onReleased: event => { if (event.key === Qt.Key_Alt) aside.held = false }
+            onActiveFocusChanged: aside.held = false
             cursorDelegate: Rectangle {
                 width: 2
                 color: Theme.focus
@@ -85,6 +90,17 @@ Item {
                 font: input.font
                 textFormat: Text.PlainText
             }
+        }
+        Text {
+            id: aside
+            property bool held: false
+            anchors { right: input.right; verticalCenter: input.verticalCenter }
+            text: panel.picker.aside ? qsTr("To the side") : qsTr("Alt+↵ to the side")
+            color: Theme.accentInk
+            opacity: held || panel.picker.aside ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Theme.quick } }
+            font { family: Theme.font; pixelSize: 12; weight: Font.Bold }
+            textFormat: Text.PlainText
         }
         Rectangle {
             id: hairline
@@ -180,7 +196,7 @@ Item {
                     }
                 }
                 HoverHandler { id: hover }
-                TapHandler { onTapped: panel.picker.choose(row.index) }
+                TapHandler { onTapped: point => panel.picker.choose(row.index, (point.modifiers & Qt.AltModifier) !== 0) }
                 Accessible.role: Accessible.ListItem
                 Accessible.name: row.name + (row.keys.length > 0 ? ", " + row.keys.join("+") : "")
                 Accessible.selected: selected

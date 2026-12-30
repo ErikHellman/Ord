@@ -175,7 +175,7 @@ void Picker::step(bool down) {
     }
 }
 
-void Picker::choose(int row) {
+void Picker::choose(int row, bool aside) {
     if (!message_.isEmpty()) {
         if (!failed_) {
             changed_ = false; // stays at the line
@@ -189,7 +189,8 @@ void Picker::choose(int row) {
     if (std::exchange(changed_, false) && restore) {
         restore();
     }
-    const auto run = entries_[rows_[static_cast<std::size_t>(row)].entry].run;
+    const Entry& entry = entries_[rows_[static_cast<std::size_t>(row)].entry];
+    const auto run = (aside || aside_) && entry.run_aside ? entry.run_aside : entry.run;
     Q_EMIT closed();
     if (run) {
         run();

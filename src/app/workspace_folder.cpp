@@ -126,7 +126,7 @@ void Workspace::updateFolderTabs() {
             states[folder_->relative(tab->file())] = {
                 .tab = tab.get() == preview_ ? FolderModel::PreviewTab : FolderModel::OpenTab,
                 .modified = tab->modified(),
-                .shown = tab.get() == document()};
+                .shown = tab.get() == document() || tab.get() == beside_};
         }
     }
     folder_->setTabs(std::move(states));
@@ -147,6 +147,12 @@ void Workspace::preview(const std::filesystem::path& file) {
     // Waits a moment for it, so that the text changes together with the title.
     document->open(file, std::async(std::launch::async, [file] { return load_file(file); }));
     const Document* now = this->document();
+    if (preview_ != nullptr && preview_ == beside_) {
+        // The file shows on the side with the keyboard, so the two tabs change places.
+        beside_ = this->document();
+        current_ = indexOf(preview_);
+        updateSides();
+    }
     if (preview_ != nullptr) {
         const int place = indexOf(preview_);
         replace(place, std::move(document));
@@ -177,8 +183,7 @@ void Workspace::replace(int index, std::unique_ptr<Document> document) {
     // The views leave the old one before it goes.
     Q_EMIT dataChanged(this->index(index), this->index(index));
     if (index == current_) {
-        Q_EMIT currentChanged();
-        Q_EMIT searchChanged();
+        show(index);
     }
 }
 
@@ -211,6 +216,13 @@ void Workspace::openRow(int row) {
         folder_->setOpen(row, !folder_->isOpen(row));
     } else if (row >= 0 && row < folder_->count()) {
         openFile(folder_->fileAt(row));
+        Q_EMIT editorWanted();
+    }
+}
+
+void Workspace::openRowAside(int row) {
+    if (row >= 0 && row < folder_->count() && !folder_->isFolder(row)) {
+        openAside(folder_->fileAt(row));
         Q_EMIT editorWanted();
     }
 }
@@ -279,6 +291,7 @@ void Workspace::inBackground(Work work, Then then) {
 namespace {
 
 enum class RowAction : std::uint8_t {
+    Aside,
     NewFile,
     NewWindow,
     ShowInFiles,
@@ -287,8 +300,9 @@ enum class RowAction : std::uint8_t {
     Rename
 };
 
-constexpr std::array file_actions{RowAction::NewWindow, RowAction::ShowInFiles, RowAction::CopyPath,
-                                  RowAction::CopyRelativePath, RowAction::Rename};
+constexpr std::array file_actions{
+    RowAction::Aside,    RowAction::NewWindow,        RowAction::ShowInFiles,
+    RowAction::CopyPath, RowAction::CopyRelativePath, RowAction::Rename};
 constexpr std::array folder_actions{RowAction::NewFile, RowAction::NewWindow,
                                     RowAction::ShowInFiles, RowAction::CopyPath,
                                     RowAction::CopyRelativePath};
@@ -312,6 +326,10 @@ QVariantList Workspace::rowChoices() const {
         QString label;
         QString keys;
         switch (action) {
+        case RowAction::Aside:
+            label = tr("Open to the Side");
+            keys = u"Alt+↵"_s;
+            break;
         case RowAction::NewFile:
             label = tr("New File…");
             break;
@@ -347,6 +365,9 @@ void Workspace::chooseForRow(int index) {
     }
     const std::filesystem::path path = folder_->fileAt(menu_row_);
     switch (actions[static_cast<std::size_t>(index)]) {
+    case RowAction::Aside:
+        openRowAside(menu_row_);
+        break;
     case RowAction::NewFile:
         Q_EMIT nameWanted(menu_row_, true);
         break;

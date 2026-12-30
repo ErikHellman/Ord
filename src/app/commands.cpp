@@ -65,6 +65,21 @@ constexpr std::array table{
             QT_TRANSLATE_NOOP("Command", "Merge All Windows"),
             files,
             {}},
+    Command{CommandId::SplitEditor, "split-editor", QT_TRANSLATE_NOOP("Command", "Split Editor"),
+            files, keys<ctrl + Qt::Key_Backslash>},
+    Command{CommandId::FocusLeft, "focus-left",
+            QT_TRANSLATE_NOOP("Command", "Keyboard to the Left Side"), files,
+            keys<ctrl + alt + Qt::Key_Left>},
+    Command{CommandId::FocusRight, "focus-right",
+            QT_TRANSLATE_NOOP("Command", "Keyboard to the Right Side"), files,
+            keys<ctrl + alt + Qt::Key_Right>},
+    Command{
+        CommandId::SwapSides, "swap-sides", QT_TRANSLATE_NOOP("Command", "Swap Sides"), files, {}},
+    Command{CommandId::MoveTabToOtherSide,
+            "move-tab-to-other-side",
+            QT_TRANSLATE_NOOP("Command", "Move Tab to Other Side"),
+            files,
+            {}},
     Command{.id = CommandId::Undo,
             .name = "undo",
             .title = QT_TRANSLATE_NOOP("Command", "Undo"),
@@ -192,6 +207,10 @@ constexpr std::array other_keys{
              QT_TRANSLATE_NOOP("Command", "Alt 1–9")},
     FixedKey{QT_TRANSLATE_NOOP("Command", "Close a tab with the mouse"), files,
              QT_TRANSLATE_NOOP("Command", "Middle-click")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Open to the side"), files,
+             QT_TRANSLATE_NOOP("Command", "Alt Click")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Open to the side, in a list"), files,
+             QT_TRANSLATE_NOOP("Command", "Alt ↵")},
     FixedKey{QT_TRANSLATE_NOOP("Command", "Indent"), edit, QT_TRANSLATE_NOOP("Command", "Tab")},
     FixedKey{QT_TRANSLATE_NOOP("Command", "Indent less"), edit,
              QT_TRANSLATE_NOOP("Command", "Shift Tab")},
@@ -234,6 +253,12 @@ QStringList key_caps(int combined) {
     switch (key.key()) {
     case Qt::Key_Up:
         caps.append(QStringLiteral("↑"));
+        break;
+    case Qt::Key_Left:
+        caps.append(QStringLiteral("←"));
+        break;
+    case Qt::Key_Right:
+        caps.append(QStringLiteral("→"));
         break;
     case Qt::Key_Down:
         caps.append(QStringLiteral("↓"));

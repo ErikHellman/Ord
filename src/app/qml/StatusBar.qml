@@ -8,11 +8,11 @@ import Ord
 Rectangle {
     id: bar
 
-    required property Workspace workspace
     required property EditorView editor
     property bool pointerNear: false
     property bool menuOpen: false
-    readonly property Document document: workspace.document
+    required property Document document
+    property bool weak: false // the keyboard is on the other side
     property real room: 0 // the largest width
     signal menuWanted(string menu, Item item)
     signal languageWanted
@@ -29,7 +29,7 @@ Rectangle {
     radius: 14
     color: Theme.surface2
     border.color: Theme.line
-    opacity: resting && !pointerNear && !menuOpen ? 0.35 : 1
+    opacity: (resting || weak) && !pointerNear && !menuOpen ? 0.35 : 1
 
     property bool resting: false
     Behavior on opacity { NumberAnimation { duration: bar.resting ? Theme.medium : Theme.quick } }

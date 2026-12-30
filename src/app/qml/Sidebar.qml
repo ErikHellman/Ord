@@ -222,7 +222,7 @@ FocusScope {
             else if (event.key === Qt.Key_Space)
                 sidebar.workspace.showRow(row);
             else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
-                sidebar.workspace.openRow(row);
+                event.modifiers & Qt.AltModifier ? sidebar.workspace.openRowAside(row) : sidebar.workspace.openRow(row);
             else if (event.key === Qt.Key_F2 && row >= 0 && !sidebar.folder.isFolder(row))
                 sidebar.name(row, false);
             else if ((event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers & Qt.ShiftModifier)) && currentItem)
@@ -360,7 +360,14 @@ FocusScope {
                         rows.forceActiveFocus();
                     }
                 }
-                onSingleTapped: if (!row.names) sidebar.workspace.showRow(row.index)
+                onSingleTapped: point => {
+                    if (row.names)
+                        return;
+                    if (point.modifiers & Qt.AltModifier)
+                        sidebar.workspace.openRowAside(row.index);
+                    else
+                        sidebar.workspace.showRow(row.index);
+                }
                 onDoubleTapped: if (!row.folder && !row.names) sidebar.workspace.openRow(row.index)
             }
             TapHandler {

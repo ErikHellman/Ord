@@ -24,6 +24,8 @@ class Picker : public QAbstractListModel {
     // In place of the rows, for example "Go to line 42"
     Q_PROPERTY(QString message READ message NOTIFY messageChanged FINAL)
     Q_PROPERTY(bool failed READ failed NOTIFY messageChanged FINAL)
+    // Files open beside the current one, also without the Alt key.
+    Q_PROPERTY(bool aside READ aside NOTIFY asideChanged FINAL)
     // The rows have headings, and there is more room for them.
     Q_PROPERTY(bool sections READ sections CONSTANT FINAL)
 
@@ -47,7 +49,8 @@ public:
         bool document = false;   // a tab or a file, which comes before a command
         bool only_found = false; // not in the list without a text
         std::function<void()> run;
-        std::function<void()> preview; // while it is selected with the arrows
+        std::function<void()> run_aside; // on the other side of a split window
+        std::function<void()> preview;   // while it is selected with the arrows
     };
 
     Picker(Mode mode, QString hint, std::vector<Entry> entries, QObject* parent = nullptr);
@@ -65,6 +68,11 @@ public:
     int count() const { return static_cast<int>(rows_.size()); }
     QString message() const { return message_; }
     bool failed() const { return failed_; }
+    bool aside() const { return aside_; }
+    void setAside(bool aside) {
+        aside_ = aside;
+        Q_EMIT asideChanged();
+    }
     bool sections() const { return mode_ == Mode::Shortcuts; }
 
     // Replaces the entries that are `only_found`.
@@ -81,7 +89,7 @@ public:
 
     Q_INVOKABLE void step(bool down);
     // Runs this row, or keeps the line.
-    Q_INVOKABLE void choose(int row);
+    Q_INVOKABLE void choose(int row, bool aside = false);
     Q_INVOKABLE void cancel();
 
 Q_SIGNALS:
@@ -89,6 +97,7 @@ Q_SIGNALS:
     void currentChanged();
     void countChanged();
     void messageChanged();
+    void asideChanged();
     void closed();
 
 private:
@@ -109,6 +118,7 @@ private:
     bool failed_ = false;
     bool changed_ = false; // by a preview or goToLine
     int current_ = -1;
+    bool aside_ = false;
 };
 
 } // namespace ord
