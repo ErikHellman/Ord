@@ -189,7 +189,7 @@ std::function<void()> HexViewer::placeKeeper() {
     };
 }
 
-Viewer::Saver HexViewer::saver() const {
+Viewer::Saver HexViewer::saver() {
     return [bytes = bytes_](const std::filesystem::path& file,
                             const std::optional<FileStamp>& expected) {
         return bytes.save(file, expected);

@@ -7,6 +7,7 @@
 #include "highlighter.h"
 #include "large_file.h"
 #include "make_viewer.h"
+#include "pdf_viewer.h"
 #include "preview.h"
 #include "remote_log.h"
 #include "remotes.h"
@@ -253,7 +254,20 @@ void Document::showBytes() {
             hex->show(offset, count);
         }
     });
+    watchChanges(viewer);
     setViewer(viewer);
+}
+
+// Of a viewer that can change its file
+void Document::watchChanges(Viewer* viewer) {
+    connect(viewer, &Viewer::modifiedChanged, this, [this, viewer] {
+        if (const auto stamp = viewer->stamp()) {
+            stamp_ = *stamp;
+        }
+        if (viewer == viewer_) {
+            updateModified();
+        }
+    });
 }
 
 bool Document::showsHex() const {
@@ -416,6 +430,17 @@ void Document::rememberPlace() {
 
 void Document::recover(const std::string& id, const RecoveryCopy& copy) {
     waits_ = false;
+    if (copy.is_bytes) {
+        setFile(copy.file);
+        stamp_ = copy.stamp;
+        recovery_id_ = id;
+        recovered_ = true;
+        auto content = std::make_shared<const std::string>(copy.text.substr(0, copy.text.size()));
+        auto* pdf = new PdfViewer(copy.file, this, std::move(content), copy.stamp);
+        watchChanges(pdf);
+        setViewer(pdf);
+        return;
+    }
     setFile(copy.file);
     format_ = copy.format;
     saved_format_ = copy.format;
@@ -527,6 +552,11 @@ void Document::updateModified() {
     if (viewer_ != nullptr) {
         if (std::exchange(modified_, viewer_->isModified()) != modified_) {
             Q_EMIT modifiedChanged();
+        }
+        if (!modified_) {
+            discardRecovery();
+        } else if (storage_ != nullptr && !recovery_timer_.isActive() && viewer_->keeper()) {
+            recovery_timer_.start(recovery_delay_large);
         }
         return;
     }
@@ -714,7 +744,9 @@ void Document::saveEnded(const std::filesystem::path& file, const Text& text, Te
 }
 
 void Document::revert() {
-    if (!file_.empty() && viewer_ == nullptr) {
+    if (viewer_ != nullptr) {
+        viewer_->revert();
+    } else if (!file_.empty()) {
         reload(false);
     }
 }
@@ -792,7 +824,11 @@ void Document::replaceBy(const FileContent& content, CommonParts same) {
 
 void Document::keepRecovery(const std::function<void(bool kept)>& then) {
     recovery_timer_.stop();
-    if (modified_ && (viewer_ != nullptr || sudo_)) { // its changes have no copy, so a quit asks
+    const auto bytes = modified_ && viewer_ != nullptr && storage_ != nullptr
+                           ? viewer_->keeper()
+                           : std::function<std::string()>();
+    if (modified_ && ((viewer_ != nullptr && !bytes) || sudo_)) {
+        // Its changes have no copy, so a quit asks.
         if (then) {
             then(false);
         }
@@ -807,6 +843,25 @@ void Document::keepRecovery(const std::function<void(bool kept)>& then) {
     if (recovery_id_.empty()) {
         recovery_id_ = storage_->recovery().new_id();
         Q_EMIT recoveryChanged();
+    }
+    if (bytes) {
+        inBackground(
+            [store = storage_->recovery(), id = recovery_id_, file = file_, stamp = stamp_, bytes] {
+                return store
+                    .write(id, {.file = file,
+                                .title = {},
+                                .format = {},
+                                .stamp = stamp,
+                                .text = Text(bytes()),
+                                .is_bytes = true})
+                    .has_value();
+            },
+            [then](bool kept) {
+                if (then) {
+                    then(kept);
+                }
+            });
+        return;
     }
     buffer_.seal_undo_step();
     const Selections& selections = view.selections;

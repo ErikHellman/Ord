@@ -19,7 +19,8 @@ struct RecoveryCopy {
     TextFormat format;
     FileStamp stamp; // of the file when it was read, to see a change by another program
     std::size_t caret = 0;
-    Text text;
+    Text text; // or the bytes of a file that is no text
+    bool is_bytes = false;
 };
 
 // A folder with one file for each document that has unsaved text. Never beside the document.

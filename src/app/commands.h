@@ -86,6 +86,13 @@ enum class CommandId : std::uint8_t {
     NextChange,
     PreviousChange,
     RevertChange,
+    AnnotationBar,
+    Highlight,
+    Underline,
+    Strikethrough,
+    AddNote,
+    AddTextBox,
+    Pen,
 };
 
 // Something the user can do with a key, and later with the command palette.

@@ -164,6 +164,7 @@ std::expected<void, std::error_code> RecoveryStore::write(const std::string& id,
     line("modified-s", std::to_string(copy.stamp.modified_s));
     line("modified-ns", std::to_string(copy.stamp.modified_ns));
     line("caret", std::to_string(copy.caret));
+    line("bytes", copy.is_bytes ? "1" : "0");
     line("length", std::to_string(copy.text.size()));
     header.append("\n");
 
@@ -255,6 +256,8 @@ std::optional<RecoveryCopy> RecoveryStore::read(const std::string& id) const {
             copy.format.line_ending = choice(value, LineEnding::Cr);
         } else if (name == "bom") {
             copy.format.bom = value == "1";
+        } else if (name == "bytes") {
+            copy.is_bytes = value == "1";
         } else if (name == "device") {
             copy.stamp.device = number<std::uint64_t>(value);
         } else if (name == "inode") {

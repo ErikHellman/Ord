@@ -43,11 +43,12 @@ std::expected<Text, std::error_code> load_bytes(const std::filesystem::path& pat
 FileStamp stamp_of(const std::filesystem::path& path);
 
 struct SaveError {
-    enum class Kind : std::uint8_t { System, Unencodable, ChangedOnDisk, Remote };
+    enum class Kind : std::uint8_t { System, Unencodable, ChangedOnDisk, Remote, NotRight };
     Kind kind = Kind::System;
     std::error_code code{}; // for System
     std::size_t offset = 0; // for Unencodable: the first character that has no code
-                            // For Remote, the document has the reason.
+                            // For Remote, the document has the reason. NotRight: the check of
+                            // the new content failed, so nothing was written.
 };
 
 // Writes the text so that a crash or a full disk leaves the old file or the new one, never a

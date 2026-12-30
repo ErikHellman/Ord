@@ -57,7 +57,7 @@ public:
 
 PdfView::PdfView(QQuickItem* parent) : QQuickItem(parent) {
     setFlag(ItemHasContents);
-    setAcceptedMouseButtons(Qt::LeftButton);
+    setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
     setAcceptHoverEvents(true);
     setActiveFocusOnTab(true);
     connect(this, &PdfView::lookChanged, this, &QQuickItem::update);
@@ -91,8 +91,14 @@ void PdfView::setViewer(PdfViewer* viewer) {
     if (viewer_ != nullptr) {
         viewer_->disconnect(this);
         viewer_->find()->disconnect(this);
+        if (marks() != nullptr) {
+            marks()->disconnect(this);
+        }
     }
     viewer_ = viewer;
+    background_.stop();
+    rendering_.reset();
+    pdf_.reset();
     if (viewer != nullptr) {
         connect(viewer, &PdfViewer::changed, this, &PdfView::measure);
         connect(viewer, &PdfViewer::placeWanted, this, [this] {
@@ -113,6 +119,26 @@ void PdfView::setViewer(PdfViewer* viewer) {
                 select({}, {.page = viewer_->pages(), .character = 0});
             }
         });
+        connect(viewer, &PdfViewer::annotated, this, &PdfView::takeEdits);
+        if (PdfMarks* const marks = viewer->marks()) {
+            connect(marks, &PdfMarks::changed, this, [this] {
+                Q_EMIT writingMoved();
+                update();
+            });
+            connect(marks, &PdfMarks::markWanted, this, &PdfView::markText);
+            connect(marks, &PdfMarks::typingEnds, this, [this](int page, const Pdf::Rect& area) {
+                typed_page_ = page;
+                typed_edit_ = this->marks()->edit() + 1;
+                typed_area_ =
+                    QRectF(QPointF(area.left, area.top), QPointF(area.right, area.bottom));
+            });
+            connect(marks, &PdfMarks::placeWanted, this, [this] {
+                if (const PdfAnnotation* const now = this->marks()->selected();
+                    now != nullptr && pdf_ != nullptr) {
+                    showArea(areaOf(*now));
+                }
+            });
+        }
         connect(viewer->find(), &PdfFind::matchesChanged, this, &QQuickItem::update);
         connect(viewer->find(), &PdfFind::matchWanted, this, &PdfView::showMatch);
     }
@@ -126,8 +152,13 @@ void PdfView::measure() {
     if (viewer_ == nullptr || !viewer_->isReady() || viewer_->pdf() == pdf_) {
         return;
     }
+    if (viewer_->file_number() == file_ && pdf_ != nullptr) {
+        return; // the same file, and takeEdits() knows the rest
+    }
     pdf_ = viewer_->pdf();
-    ++file_;
+    file_ = viewer_->file_number();
+    inks_.clear();
+    typed_page_ = -1;
     background_.stop();
     rendering_.reset();
     reading_ = false;
@@ -278,8 +309,10 @@ void PdfView::showMatch() {
     if (match.areas.empty()) {
         return;
     }
-    const QRectF page = areaOf(match.range.page);
-    const QRectF area = scaled(match.areas.front(), page.topLeft(), scale());
+    showArea(scaled(match.areas.front(), areaOf(match.range.page).topLeft(), scale()));
+}
+
+void PdfView::showArea(const QRectF& area) {
     glide_.stop();
     if (area.top() < 70 || area.bottom() > height() - bottom_inset_ - 20) {
         setTop(top() + area.center().y() - (height() * 0.4));
@@ -334,14 +367,19 @@ std::vector<PdfView::Key> PdfView::wanted() const {
 }
 
 bool PdfView::isSharp() const {
-    return pdf_ != nullptr && !rendering_ && std::ranges::all_of(wanted(), [this](const Key& key) {
+    return pdf_ != nullptr && viewer_ != nullptr && !rendering_ &&
+           std::ranges::all_of(wanted(), [this](const Key& key) {
                return std::ranges::any_of(
-                   tiles_, [&](const Tile& tile) { return tile.key == key && tile.file == file_; });
+                   tiles_, [&](const Tile& tile) { return tile.key == key && isRight(tile); });
            });
 }
 
+bool PdfView::isRight(const Tile& tile) const {
+    return tile.file == file_ && tile.edit == viewer_->editOf(tile.key.page);
+}
+
 void PdfView::pump() {
-    if (pdf_ == nullptr || settle_.isActive() || !isVisible()) {
+    if (pdf_ == nullptr || viewer_ == nullptr || settle_.isActive() || !isVisible()) {
         return;
     }
     const std::vector<Key> keys = wanted();
@@ -357,7 +395,7 @@ void PdfView::pump() {
     }
     for (const Key& key : keys) {
         const auto found = std::ranges::find_if(
-            tiles_, [&](const Tile& tile) { return tile.key == key && tile.file == file_; });
+            tiles_, [&](const Tile& tile) { return tile.key == key && isRight(tile); });
         if (found != tiles_.end()) {
             tiles_.splice(tiles_.end(), tiles_, found);
             continue;
@@ -386,11 +424,22 @@ void PdfView::pump() {
                     pixels, wide, high, wide * qsizetype{4}, QImage::Format_RGB32,
                     [](void* each) { delete static_cast<Pdf::Image*>(each); }, owner);
             },
-            [this, key](const QImage& image) {
+            [this, key, edit = viewer_->editOf(key.page)](const QImage& image) {
                 rendering_.reset();
                 if (!image.isNull()) {
+                    // The one from before the last change of the page
+                    std::erase_if(tiles_, [&](const Tile& tile) {
+                        if (tile.key != key || tile.file != file_) {
+                            return false;
+                        }
+                        if (tile.node != nullptr) {
+                            dropped_.push_back(tile.node);
+                        }
+                        return true;
+                    });
                     tiles_.push_back({.key = key,
                                       .file = file_,
+                                      .edit = edit,
                                       .image = image,
                                       .bytes = static_cast<std::size_t>(image.sizeInBytes())});
                     std::size_t all = 0;
@@ -404,6 +453,7 @@ void PdfView::pump() {
                         }
                         tiles_.pop_front();
                     }
+                    dropShown();
                     update();
                 }
                 pump();
@@ -519,6 +569,7 @@ QSGNode* PdfView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {
             place(tile);
         }
     }
+    paintMarks(&root->marks, first, last);
 
     const auto mark = [&](int page, const std::vector<Pdf::Rect>& areas, const QColor& color) {
         const QPointF origin = areaOf(page).topLeft();
@@ -586,6 +637,9 @@ void PdfView::select(Place anchor, Place caret) {
     if (anchor != anchor_ || caret != caret_) {
         anchor_ = anchor;
         caret_ = caret;
+        if (marks() != nullptr) {
+            marks()->setTextSelected(anchor_ != caret_);
+        }
         update();
     }
 }
@@ -662,9 +716,11 @@ void PdfView::hover(std::optional<QPointF> point) {
                 return scaled(each, areaOf(pageAt(top() + point->y())).topLeft(), scale())
                     .contains(*point);
             });
-        setCursor(link != nullptr ? Qt::PointingHandCursor
-                  : on_text       ? Qt::IBeamCursor
-                                  : Qt::ArrowCursor);
+        const auto on_mark = cursorAt(*point);
+        setCursor(on_mark           ? *on_mark
+                  : link != nullptr ? Qt::PointingHandCursor
+                  : on_text         ? Qt::IBeamCursor
+                                    : Qt::ArrowCursor);
     }
     if (target != link_ || area != link_area_) {
         link_ = target;
@@ -711,6 +767,9 @@ bool PdfView::event(QEvent* event) {
 }
 
 void PdfView::keyPressEvent(QKeyEvent* event) {
+    if (keyForMark(event)) {
+        return;
+    }
     const bool shift = event->modifiers().testFlag(Qt::ShiftModifier);
     double by = 0;
     switch (event->key()) {
@@ -789,8 +848,16 @@ void PdfView::wheelEvent(QWheelEvent* event) {
 
 void PdfView::mousePressEvent(QMouseEvent* event) {
     forceActiveFocus(Qt::MouseFocusReason);
+    if (event->button() == Qt::RightButton) {
+        Q_EMIT menuWanted(event->position());
+        return;
+    }
     press_point_ = event->position();
     moved_ = false;
+    if (pressMark(press_point_)) {
+        setKeepMouseGrab(true);
+        return;
+    }
     int page = 0;
     const Pdf::Link* const link = linkAt(press_point_, &page);
     pressed_link_ = link != nullptr ? std::optional(*link) : std::nullopt;
@@ -833,6 +900,9 @@ void PdfView::mouseMoveEvent(QMouseEvent* event) {
         QGuiApplication::styleHints()->startDragDistance()) {
         moved_ = true;
     }
+    if (moveMark(event->position())) {
+        return;
+    }
     if (dragging_ && moved_) {
         drag_point_ = event->position();
         dragTo(drag_point_);
@@ -845,12 +915,25 @@ void PdfView::mouseMoveEvent(QMouseEvent* event) {
 
 void PdfView::mouseUngrabEvent() {
     dragging_ = false;
+    swallow_ = false;
+    pressed_ = 0;
+    if (std::exchange(drag_, Drag::None) != Drag::None) {
+        pen_ = {};
+        if (marks() != nullptr) {
+            marks()->endDrag();
+        }
+        update();
+    }
     drag_scroll_.stop();
     setKeepMouseGrab(false);
 }
 
 void PdfView::mouseReleaseEvent(QMouseEvent* event) {
     const bool moved = moved_;
+    if (releaseMark(event->position())) {
+        mouseUngrabEvent();
+        return;
+    }
     mouseUngrabEvent();
     const auto link = std::exchange(pressed_link_, std::nullopt);
     int page = 0;
@@ -865,6 +948,11 @@ void PdfView::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void PdfView::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (marks() != nullptr &&
+        (marks()->tool() > PdfMarks::Strikethrough || annotationAt(event->position()).id != 0)) {
+        mousePressEvent(event); // two clicks
+        return;
+    }
     const auto place = placeAt(event->position());
     if (!place || !pdf_->may_copy()) {
         return;

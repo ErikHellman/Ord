@@ -34,6 +34,13 @@ class PdfView : public QQuickItem, public Spoken {
     Q_PROPERTY(QColor selectionColor MEMBER selection_color_ NOTIFY lookChanged FINAL)
     Q_PROPERTY(QColor matchColor MEMBER match_color_ NOTIFY lookChanged FINAL)
     Q_PROPERTY(QColor currentMatchColor MEMBER current_match_color_ NOTIFY lookChanged FINAL)
+    // Of what is selected
+    Q_PROPERTY(QColor focusColor MEMBER focus_color_ NOTIFY lookChanged FINAL)
+    // Where the annotation is that the user writes in, and the pixels of a point
+    Q_PROPERTY(QRectF writingArea READ writingArea NOTIFY writingMoved FINAL)
+    Q_PROPERTY(double pointScale READ scale NOTIFY scrolled FINAL)
+    // The text that the user typed last has to stay until the page shows it.
+    Q_PROPERTY(bool typedShows READ typedShows NOTIFY writingMoved FINAL)
     Q_PROPERTY(double scrollPosition READ scrollPosition NOTIFY scrolled FINAL)
     Q_PROPERTY(double visiblePart READ visiblePart NOTIFY scrolled FINAL)
     Q_PROPERTY(QString zoomText READ zoomText NOTIFY scrolled FINAL)
@@ -53,6 +60,10 @@ public:
     QString link() const { return link_; }
     QRectF linkArea() const { return link_area_; }
 
+    QRectF writingArea() const;
+    bool typedShows() const { return typed_page_ >= 0; }
+    double scale() const;
+
     Q_INVOKABLE void scrollToPart(double position);
     Q_INVOKABLE void zoomAt(QPointF point, double factor);
     Q_INVOKABLE void fit();
@@ -63,6 +74,7 @@ public:
     qsizetype spokenPlace() const override { return 0; }
 
     // For tests
+    QRectF areaOf(const PdfAnnotation& annotation) const;
     QRectF areaOf(int page) const;
     bool isSharp() const; // all that shows is rendered
     bool hasSelection() const { return anchor_ != caret_; }
@@ -76,6 +88,8 @@ Q_SIGNALS:
     void hoverChanged();
     void linkOpened(const QString& target);
     void copyRefused();
+    void writingMoved();
+    void menuWanted(QPointF at);
 
 protected:
     bool event(QEvent* event) override;
@@ -109,13 +123,27 @@ private:
     struct Tile {
         Key key;
         std::uint64_t file = 0;
+        std::uint64_t edit = 0;  // of the annotations of the page
         QImage image;            // until the texture is there
         QSGNode* node = nullptr; // belongs to the scene
         std::size_t bytes = 0;
     };
 
-    double fitting() const; // the size of a point at zoom 1
-    double scale() const;
+    // A line of the pen that the page does not show yet
+    struct Ink {
+        int page = 0;
+        std::vector<PdfPoint> points;
+        float width = 0;
+        QColor color;
+        std::uint64_t edit = 0;
+    };
+    enum class Drag : std::uint8_t { None, Text, Mark, LeftHandle, RightHandle, Pen, NewBox };
+    struct Hit {
+        std::uint32_t id = 0;
+        bool sign = false; // the small sheet of a mark with a note
+    };
+
+    double fitting() const;       // the size of a point at zoom 1
     double topOf(int page) const; // in pixels, from the top of all
     double heightOfAll() const;
     double top() const; // what is above the view
@@ -125,7 +153,8 @@ private:
     void measure();
     int deviceScale() const;
     std::vector<Key> wanted() const;
-    void pump(); // renders the next tile, or reads the next text
+    bool isRight(const Tile& tile) const; // shows the page as it is now
+    void pump();                          // renders the next tile, or reads the next text
     std::optional<Place> placeAt(QPointF point) const;
     const Pdf::Link* linkAt(QPointF point, int* page) const;
     void hover(std::optional<QPointF> point);
@@ -133,6 +162,22 @@ private:
     void dragTo(QPointF point);
     void copy();
     void showMatch();
+    void showArea(const QRectF& area); // scrolls as little as possible
+
+    PdfMarks* marks() const { return viewer_ != nullptr ? viewer_->marks() : nullptr; }
+    void takeEdits();
+    void dropShown(); // the lines that the pages show now
+    PdfPoint inPage(int page, QPointF point) const;
+    QRectF signOf(const PdfAnnotation& mark) const;
+    Hit annotationAt(QPointF point) const;
+    int handleAt(QPointF point) const; // -1 for the left one, 1 for the right one, or 0
+    std::optional<Qt::CursorShape> cursorAt(QPointF point) const;
+    bool pressMark(QPointF point);
+    bool moveMark(QPointF point);
+    bool releaseMark(QPointF point);
+    bool keyForMark(QKeyEvent* event);
+    void markText(PdfAnnotation::Kind kind);
+    void paintMarks(QSGNode* parent, int first, int last);
     void glideBy(double dy);
 
     QPointer<PdfViewer> viewer_;
@@ -161,6 +206,22 @@ private:
     QString link_;
     QRectF link_area_;
     std::optional<Pdf::Link> pressed_link_;
+    QColor focus_color_ = Qt::blue;
+    Drag drag_ = Drag::None;
+    bool swallow_ = false;      // this click only closed something
+    std::uint32_t pressed_ = 0; // an annotation, with a click on it so far
+    bool pressed_sign_ = false;
+    bool was_selected_ = false;
+    int drag_page_ = 0;
+    PdfPoint drag_from_;   // in the page
+    PdfPoint drag_corner_; // of the annotation then
+    float drag_right_ = 0;
+    PdfPen pen_;
+    std::vector<Ink> inks_;
+    int typed_page_ = -1;
+    std::uint64_t typed_edit_ = 0;
+    QRectF typed_area_; // in the page
+    Background marking_;
     bool dragging_ = false;
     bool moved_ = false;
     QPointF press_point_;

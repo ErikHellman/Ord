@@ -22,6 +22,7 @@ constexpr auto edit = QT_TRANSLATE_NOOP("Command", "Edit");
 constexpr auto find = QT_TRANSLATE_NOOP("Command", "Find and replace");
 constexpr auto view = QT_TRANSLATE_NOOP("Command", "View");
 constexpr auto git = QT_TRANSLATE_NOOP("Command", "Git");
+constexpr auto annotate = QT_TRANSLATE_NOOP("Command", "Annotate a PDF");
 constexpr auto app = QT_TRANSLATE_NOOP("Command", "Ord");
 
 constexpr std::array table{
@@ -227,6 +228,23 @@ constexpr std::array table{
             QT_TRANSLATE_NOOP("Command", "Revert Change"),
             git,
             {}},
+    Command{CommandId::AnnotationBar, "annotation-bar",
+            QT_TRANSLATE_NOOP("Command", "Annotation Bar"), annotate, keys<ctrl + alt + Qt::Key_A>},
+    Command{CommandId::Highlight, "highlight", QT_TRANSLATE_NOOP("Command", "Highlight"), annotate,
+            keys<ctrl + alt + Qt::Key_H>},
+    Command{CommandId::Underline, "underline", QT_TRANSLATE_NOOP("Command", "Underline"), annotate,
+            keys<ctrl + alt + Qt::Key_U>},
+    Command{CommandId::Strikethrough,
+            "strikethrough",
+            QT_TRANSLATE_NOOP("Command", "Strikethrough"),
+            annotate,
+            {}},
+    Command{CommandId::AddNote, "add-note", QT_TRANSLATE_NOOP("Command", "Note"), annotate,
+            keys<ctrl + alt + Qt::Key_N>},
+    Command{CommandId::AddTextBox, "add-text-box", QT_TRANSLATE_NOOP("Command", "Text Box"),
+            annotate, keys<ctrl + alt + Qt::Key_E>},
+    Command{CommandId::Pen, "pen", QT_TRANSLATE_NOOP("Command", "Pen"), annotate,
+            keys<ctrl + alt + Qt::Key_I>},
     Command{CommandId::ZoomIn, "zoom-in", QT_TRANSLATE_NOOP("Command", "Bigger Text"), view,
             keys<ctrl + Qt::Key_Plus, ctrl + shift + Qt::Key_Plus, ctrl + Qt::Key_Equal>},
     Command{CommandId::ZoomOut, "zoom-out", QT_TRANSLATE_NOOP("Command", "Smaller Text"), view,
@@ -265,6 +283,14 @@ constexpr std::array other_keys{
              QT_TRANSLATE_NOOP("Command", "Ctrl ← →")},
     FixedKey{QT_TRANSLATE_NOOP("Command", "Start or end of the text"), edit,
              QT_TRANSLATE_NOOP("Command", "Ctrl Home End")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Next or previous annotation"), annotate,
+             QT_TRANSLATE_NOOP("Command", "Ctrl Alt ↓ ↑")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Move an annotation, or farther with Shift"), annotate,
+             QT_TRANSLATE_NOOP("Command", "Arrow keys")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Write in a note or a text box"), annotate,
+             QT_TRANSLATE_NOOP("Command", "Return")},
+    FixedKey{QT_TRANSLATE_NOOP("Command", "Delete an annotation"), annotate,
+             QT_TRANSLATE_NOOP("Command", "Delete")},
     FixedKey{QT_TRANSLATE_NOOP("Command", "Zoom with the mouse"), view,
              QT_TRANSLATE_NOOP("Command", "Ctrl Wheel")},
 };

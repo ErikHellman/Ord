@@ -91,7 +91,7 @@ public:
     Picker::LineAnswer goToLine(QStringView text) override;
     std::function<void()> placeKeeper() override;
     bool isModified() const override { return bytes_.is_modified(); }
-    Saver saver() const override;
+    Saver saver() override;
     void saved(const std::filesystem::path& file) override;
     void checkDisk() override;
 

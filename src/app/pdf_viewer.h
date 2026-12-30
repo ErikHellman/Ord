@@ -3,6 +3,7 @@
 #pragma once
 
 #include "background.h"
+#include "pdf_marks.h"
 #include "viewer.h"
 
 #include "core/pdf.h"
@@ -109,6 +110,7 @@ class PdfViewer : public Viewer {
     QML_ELEMENT
     QML_UNCREATABLE("Made by the document")
     Q_PROPERTY(ord::PdfFind* find READ find CONSTANT FINAL)
+    Q_PROPERTY(ord::PdfMarks* marks READ marks CONSTANT FINAL) // none for a document
     Q_PROPERTY(bool ready READ isReady NOTIFY changed FINAL)
     Q_PROPERTY(bool locked READ isLocked NOTIFY changed FINAL)
     Q_PROPERTY(bool wrongPassword READ wrongPassword NOTIFY changed FINAL)
@@ -124,6 +126,9 @@ class PdfViewer : public Viewer {
 
 public:
     explicit PdfViewer(std::filesystem::path file, QObject* parent = nullptr);
+    // With a content from before a crash, which is not saved
+    PdfViewer(std::filesystem::path file, QObject* parent,
+              std::shared_ptr<const std::string> recovered, const FileStamp& stamp);
 
     QString page() const override { return QStringLiteral("PdfPage.qml"); }
     bool run(CommandId command) override;
@@ -132,8 +137,24 @@ public:
     void checkDisk() override;
     std::optional<Place> placeToKeep() const override;
     void returnTo(const Place& place) override;
+    bool isModified() const override {
+        return recovered_ != nullptr || (marks_ != nullptr && marks_->isModified());
+    }
+    Saver saver() override { return marks_ != nullptr ? marks_->saver() : Saver(); }
+    void saved(const std::filesystem::path& file) override;
+    std::optional<FileStamp> stamp() const override { return stamp_; }
+    std::function<std::string()> keeper() const override {
+        return marks_ != nullptr ? marks_->keeper() : std::function<std::string()>();
+    }
+    void revert() override;
 
     PdfFind* find() { return &find_; }
+    PdfMarks* marks() const { return marks_.get(); }
+    // Of the pages that pdf() shows. It grows when the annotations of the page change.
+    std::uint64_t editOf(int page) const;
+    std::uint64_t shownEdit() const { return shown_edit_; }
+    // Different for each file that any viewer has read. A change does not count.
+    std::uint64_t file_number() const { return file_number_; }
     const std::shared_ptr<Pdf>& pdf() const { return pdf_; }
     bool isReady() const { return pdf_ != nullptr; }
     bool isLocked() const { return locked_; }
@@ -164,6 +185,7 @@ public:
 
 Q_SIGNALS:
     void changed();
+    void annotated(); // pdf() is new, but only its annotations
     void moved();
     void placeWanted();
     void zoomWanted(double factor); // 0: as wide as the view
@@ -186,8 +208,18 @@ protected:
 
 private:
     void open(const std::string& password);
+    void startMarks();
+    void showEdits();
 
     std::filesystem::path file_;
+    std::unique_ptr<PdfMarks> marks_;
+    std::shared_ptr<const std::string> recovered_;
+    Background editing_;
+    bool shows_edits_ = false; // now, on the other thread
+    bool edits_wait_ = false;
+    std::uint64_t shown_edit_ = 0;
+    std::map<int, std::uint64_t> shown_pages_;
+    std::uint64_t file_number_ = 0;
     FileStamp stamp_;
     std::shared_ptr<Pdf> pdf_;
     std::string password_; // only for this window, to read the file again after a change

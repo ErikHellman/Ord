@@ -225,10 +225,90 @@ PdfViewer::PdfViewer(std::filesystem::path file, QObject* parent, bool /*waits*/
 
 PdfViewer::PdfViewer(std::filesystem::path file, QObject* parent)
     : PdfViewer(std::move(file), parent, true) {
+    startMarks();
     open({});
 }
 
+PdfViewer::PdfViewer(std::filesystem::path file, QObject* parent,
+                     std::shared_ptr<const std::string> recovered, const FileStamp& stamp)
+    : PdfViewer(std::move(file), parent, true) {
+    recovered_ = std::move(recovered);
+    startMarks();
+    open({});
+    stamp_ = stamp; // so that the next save sees what other programs did
+}
+
+void PdfViewer::startMarks() {
+    marks_ = std::make_unique<PdfMarks>(nullptr);
+    connect(marks_.get(), &PdfMarks::changed, this, &Viewer::modifiedChanged);
+    connect(marks_.get(), &PdfMarks::edited, this, &PdfViewer::showEdits);
+}
+
+// ---------------------------------------------------------------- annotations
+
+// PDFium opens the file again with its changes. That takes a moment, and only the last state
+// counts.
+void PdfViewer::showEdits() {
+    if (shows_edits_) {
+        edits_wait_ = true;
+        return;
+    }
+    auto shown = marks_->shown();
+    if (!shown || pdf_ == nullptr) {
+        return;
+    }
+    shows_edits_ = true;
+    edits_wait_ = false;
+    editing_.run(
+        this,
+        [bytes = std::move(shown->bytes), change = std::move(shown->change)](
+            const std::stop_token& /*stop*/) { return Pdf::open(bytes, change).value_or(nullptr); },
+        [this, edit = shown->edit, pages = std::move(shown->pages)](std::shared_ptr<Pdf> pdf) {
+            shows_edits_ = false;
+            if (pdf != nullptr && pdf->pages().size() == pdf_->pages().size()) {
+                pdf_ = std::move(pdf);
+                shown_edit_ = edit;
+                shown_pages_ = pages;
+                Q_EMIT annotated();
+            }
+            if (edits_wait_) {
+                showEdits();
+            }
+        });
+}
+
+std::uint64_t PdfViewer::editOf(int page) const {
+    const auto found = shown_pages_.find(page);
+    return found != shown_pages_.end() ? found->second : 0;
+}
+
+void PdfViewer::saved(const std::filesystem::path& file) {
+    file_ = file;
+    stamp_ = stamp_of(file_);
+    std::error_code error;
+    size_ = std::filesystem::file_size(file_, error);
+    recovered_.reset();
+    if (marks_ != nullptr) {
+        marks_->saved(file_, stamp_);
+    }
+    Q_EMIT changed();
+}
+
+void PdfViewer::revert() {
+    if (isModified()) {
+        recovered_.reset();
+        open(password_);
+    }
+}
+
 PdfViewer::Opener PdfViewer::opener() const {
+    if (recovered_ != nullptr) {
+        return [bytes = recovered_](const std::string& /*password*/, const std::stop_token&) {
+            auto pdf = Pdf::open(bytes, PdfFile::Update());
+            return pdf ? Opened{.pdf = std::move(*pdf), .error = {}, .trouble = {}}
+                       : Opened{.pdf = nullptr, .error = pdf.error(), .trouble = {}};
+        };
+    }
     return [file = file_](const std::string& password, const std::stop_token& /*stop*/) {
         auto pdf = Pdf::open(file, password);
         return pdf ? Opened{.pdf = std::move(*pdf), .error = {}, .trouble = {}}
@@ -237,26 +317,38 @@ PdfViewer::Opener PdfViewer::opener() const {
 }
 
 void PdfViewer::open(const std::string& password) {
-    stamp_ = stamp_of(file_);
+    const FileStamp stamp = stamp_of(file_);
     std::error_code error;
-    size_ = std::filesystem::file_size(file_, error);
+    const std::uint64_t size = std::filesystem::file_size(file_, error);
+    if (recovered_ == nullptr) {
+        stamp_ = stamp;
+    }
     busy_ = true;
     background_.run(
         this,
         [open = opener(), password](const std::stop_token& stop) { return open(password, stop); },
-        [this, password](Opened opened) {
+        [this, password, size](Opened opened) {
             busy_ = false;
             if (opened.pdf != nullptr) {
+                editing_.stop();
+                shows_edits_ = edits_wait_ = false;
+                shown_pages_.clear();
+                static std::uint64_t last_number = 0;
+                file_number_ = ++last_number;
+                size_ = size;
                 pdf_ = std::move(opened.pdf);
                 password_ = password;
                 locked_ = wrong_password_ = false;
                 trouble_.clear();
                 position_.page = std::clamp(position_.page, 0, pages() - 1);
+                if (marks_ != nullptr) {
+                    marks_->read(file_, password_, recovered_);
+                }
                 Q_EMIT changed();
                 find_.search();
                 return;
             }
-            if (opened.error == Pdf::Error::NeedsPassword) {
+            if (opened.error == Pdf::Error::NeedsPassword && !isModified()) {
                 pdf_ = nullptr;
                 wrong_password_ = !password.empty() && locked_;
                 locked_ = true;
@@ -281,13 +373,22 @@ void PdfViewer::unlock(const QString& password) {
 
 void PdfViewer::checkDisk() {
     const FileStamp now = stamp_of(file_);
-    if (now != FileStamp{} && now != stamp_) {
+    // Annotations that are not saved stay, and the next save asks.
+    if (now != FileStamp{} && now != stamp_ && !isModified()) {
         open(password_);
     }
 }
 
 bool PdfViewer::run(CommandId command) {
+    if (marks_ != nullptr && marks_->run(command)) {
+        return true;
+    }
     switch (command) {
+    case CommandId::Save:
+    case CommandId::Revert:
+        return !isModified();
+    case CommandId::SaveAs:
+        return marks_ == nullptr;
     case CommandId::ZoomIn:
         Q_EMIT zoomWanted(zoom_step);
         return true;

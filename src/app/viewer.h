@@ -49,8 +49,15 @@ public:
     // Writes the content as it is now, on any thread.
     using Saver = std::function<std::expected<FileStamp, SaveError>(
         const std::filesystem::path& file, const std::optional<FileStamp>& expected)>;
-    virtual Saver saver() const { return {}; }
+    virtual Saver saver() { return {}; }
     virtual void saved(const std::filesystem::path& /*file*/) {}
+    // Of the file that the changes belong to
+    virtual std::optional<FileStamp> stamp() const { return std::nullopt; }
+    // Makes the content with the changes, on any thread, for a copy that survives a crash. Empty
+    // if there can be none.
+    virtual std::function<std::string()> keeper() const { return {}; }
+    // Reads the file again. The changes are gone.
+    virtual void revert() {}
     // Another program can have changed the file.
     virtual void checkDisk() {}
 

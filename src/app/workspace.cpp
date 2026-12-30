@@ -7,6 +7,7 @@
 #include "hex_viewer.h"
 #include "large_file.h"
 #include "page_pictures.h"
+#include "pdf_viewer.h"
 #include "preview.h"
 
 #include "editor_view.h"
@@ -47,6 +48,9 @@ constexpr std::array edit_menu{CommandId::Cut,       CommandId::Copy,          C
                                CommandId::GoToLine};
 constexpr std::array viewer_menu{CommandId::Copy, CommandId::SelectAll, CommandId::Find,
                                  CommandId::GoToLine};
+constexpr std::array pdf_menu{CommandId::Copy,      CommandId::SelectAll,     CommandId::Highlight,
+                              CommandId::Underline, CommandId::Strikethrough, CommandId::AddNote,
+                              CommandId::Find,      CommandId::GoToLine};
 constexpr std::array indentation_choices{Indentation{.width = 2},
                                          Indentation{.width = 3},
                                          Indentation{.width = 4},
@@ -62,6 +66,22 @@ constexpr std::array encoding_choices{TextFormat{},
                                       TextFormat{.encoding = Encoding::Utf32Be, .bom = true},
                                       TextFormat{.encoding = Encoding::Windows1252}};
 constexpr std::array line_ending_choices{LineEnding::Lf, LineEnding::CrLf, LineEnding::Cr};
+
+PdfMarks* marksOf(const Document* document) {
+    const auto* const pdf =
+        document != nullptr ? qobject_cast<PdfViewer*>(document->viewer()) : nullptr;
+    return pdf != nullptr ? pdf->marks() : nullptr;
+}
+
+std::span<const CommandId> menuOf(const Document& document) {
+    return document.viewer() == nullptr    ? std::span<const CommandId>(edit_menu)
+           : marksOf(&document) == nullptr ? std::span<const CommandId>(viewer_menu)
+                                           : std::span<const CommandId>(pdf_menu);
+}
+
+bool isForPdf(CommandId command) {
+    return command >= CommandId::AnnotationBar && command <= CommandId::Pen;
+}
 
 } // namespace
 
@@ -1041,6 +1061,14 @@ void Workspace::explain(Document* document, const SaveError& error, const Saved&
         }
         return;
     }
+    case SaveError::Kind::NotRight:
+        ask({.title = tr("“%1” could not be saved").arg(document->name()),
+             .text =
+                 tr("Ord checked the new file, and it was not right. Your file did not change."),
+             .buttons = {tr("OK")},
+             .then = {}});
+        then(false);
+        return;
     case SaveError::Kind::System:
         break;
     }
@@ -1218,8 +1246,7 @@ QVariantList Workspace::choices(const QString& menu) const {
                 i == current_);
         }
     } else if (menu == "edit"_L1) {
-        const bool viewer = document->viewer() != nullptr;
-        for (const CommandId id : viewer ? std::span<const CommandId>(viewer_menu) : edit_menu) {
+        for (const CommandId id : menuOf(*document)) {
             const auto command = std::ranges::find(commands(), id, &Command::id);
             const QList<int> key = services_.settings.keymap().keys(*command);
             const QString keys = key.empty() ? QString() : key_caps(key.front()).join(u'+');
@@ -1266,8 +1293,7 @@ void Workspace::choose(const QString& menu, int index) {
     } else if (menu == "tabs"_L1) {
         select(index);
     } else if (menu == "edit"_L1) {
-        const std::span<const CommandId> all =
-            document->viewer() != nullptr ? std::span<const CommandId>(viewer_menu) : edit_menu;
+        const std::span<const CommandId> all = menuOf(*document);
         if (chosen < all.size()) {
             run(all[chosen]);
         }
@@ -1371,6 +1397,8 @@ bool Workspace::isOn(CommandId command) const {
            (command == CommandId::PreviewToSide && document() != nullptr &&
             document()->previewMode() == Document::Beside) ||
            (command == CommandId::FollowFile && document() != nullptr && document()->follows()) ||
+           (command == CommandId::AnnotationBar && marksOf(document()) != nullptr &&
+            marksOf(document())->isOpen()) ||
            (command == CommandId::HexView && document() != nullptr && document()->showsHex()) ||
            (command == CommandId::MultiLine && editor() != nullptr && editor()->multiLine());
 }
@@ -1378,7 +1406,8 @@ bool Workspace::isOn(CommandId command) const {
 std::vector<Picker::Entry> Workspace::commandEntries(bool shortcuts) {
     std::vector<Picker::Entry> entries;
     for (const Command& command : commands()) {
-        if (command.id == CommandId::Palette && !shortcuts) {
+        if (!shortcuts && (command.id == CommandId::Palette ||
+                           (isForPdf(command.id) && marksOf(document()) == nullptr))) {
             continue;
         }
         const QString group = QCoreApplication::translate("Command", command.group);
@@ -1736,6 +1765,14 @@ void Workspace::run(CommandId command) {
         if (editor() != nullptr) {
             editor()->run(command);
         }
+        break;
+    case CommandId::AnnotationBar: // only for a PDF, which has run it already
+    case CommandId::Highlight:
+    case CommandId::Underline:
+    case CommandId::Strikethrough:
+    case CommandId::AddNote:
+    case CommandId::AddTextBox:
+    case CommandId::Pen:
         break;
     case CommandId::FormatDocument:
         if (editor() != nullptr && document != nullptr) {

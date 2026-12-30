@@ -280,6 +280,7 @@ private:
     void write(const std::filesystem::path& file, std::optional<FileStamp> expected);
     void textChanged(const Text& old, const Change& change);
     void updateModified();
+    void watchChanges(Viewer* viewer);
     void detectLanguage();
     void detectIndentation();
     void updateIndentation();
