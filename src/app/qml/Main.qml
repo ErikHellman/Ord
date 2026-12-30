@@ -125,7 +125,7 @@ Window {
                         leftMargin: leftButtons.width > 0 ? 12 : 0
                         verticalCenter: parent.verticalCenter
                     }
-                    space: saveButton.x - x - 40
+                    space: topTools.x - x - 40
                     width: Math.min(wantedWidth, space)
                     workspace: root.workspace
                     opacity: root.active ? 1 : 0.75
@@ -141,15 +141,37 @@ Window {
                     label: qsTr("New tab")
                     onClicked: root.workspace.newTab()
                 }
-                SaveButton {
-                    id: saveButton
+                Row {
+                    id: topTools
                     anchors {
                         right: rightButtons.left
                         rightMargin: rightButtons.width > 0 ? 12 : 0
                         verticalCenter: parent.verticalCenter
                     }
-                    document: root.workspace.document
-                    onClicked: root.workspace.save()
+                    spacing: 8
+                    Loader {
+                        active: root.shown && root.workspace.repository !== null && root.workspace.repository.known
+                        visible: active
+                        opacity: topRow.strength
+                        Component.onCompleted: setSource("BranchLabel.qml", {
+                            repository: Qt.binding(() => root.workspace.repository),
+                            narrow: Qt.binding(() => topRow.width < 760)
+                        })
+                    }
+                    Loader {
+                        id: blameButton
+                        active: root.shown && root.workspace.git !== null && root.workspace.git.tracked
+                        visible: active
+                        Component.onCompleted: setSource("IconButton.qml", {
+                            icon: "person", label: qsTr("Git blame"),
+                            on: Qt.binding(() => root.workspace.git !== null && root.workspace.git.blameShown)
+                        })
+                        onLoaded: item.clicked.connect(() => root.workspace.runCommand("git-blame"))
+                    }
+                    SaveButton {
+                        document: root.workspace.document
+                        onClicked: root.workspace.save()
+                    }
                 }
                 Buttons {
                     id: rightButtons
@@ -218,6 +240,11 @@ Window {
                     lineNumbers: Settings.lineNumbers
                     smartMarkdown: Settings.smartMarkdown
                     search: root.workspace.search
+                    git: root.workspace.git
+                    changeMarks: Settings.gitChanges
+                    addedColor: Theme.ok
+                    changedColor: Theme.accentInk
+                    deletedColor: Theme.danger
                     topInset: findBar.active ? findBar.height + 8 : 0
                     bottomInset: 44
                     textColor: Theme.fg
@@ -252,8 +279,19 @@ Window {
                     }
                     Item { id: clicked; height: 20 }
                     Keys.priority: Keys.AfterItem // Escape first goes back to one caret
+                    Loader {
+                        active: editor.shownChange >= 0
+                        Component.onCompleted: setSource("ChangePeek.qml", { editor: editor })
+                    }
+                    Loader {
+                        active: editor.cardLine >= 0
+                        Component.onCompleted: setSource("BlameCard.qml", { editor: editor })
+                    }
                     Keys.onEscapePressed: {
-                        if (root.workspace.search)
+                        if (editor.shownChange >= 0 || editor.cardLine >= 0) {
+                            editor.shownChange = -1;
+                            editor.cardLine = -1;
+                        } else if (root.workspace.search)
                             root.workspace.search.close();
                     }
                 }

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "editor_view.h"
 
+#include "git_file.h"
 #include "highlighter.h"
 
 #include <QGuiApplication>
@@ -44,6 +45,12 @@ EditorView::EditorView(QQuickItem* parent)
     setClip(true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::MiddleButton | Qt::RightButton);
     setCursor(Qt::IBeamCursor);
+    setAcceptHoverEvents(true);
+    card_wait_.setSingleShot(true);
+    connect(&card_wait_, &QTimer::timeout, this, [this] {
+        setCardLine(hovered_line_);
+        card_from_pointer_ = true;
+    });
     font_.setFamily(QStringLiteral("monospace"));
     font_.setPixelSize(15);
 
@@ -273,6 +280,8 @@ void EditorView::showTop(std::size_t offset, double hidden) {
 }
 
 void EditorView::documentEdited(const Text& /*old*/, const Change& change) {
+    setCardLine(-1);
+    setShownChange(-1);
     const std::size_t top = layouts_.at(top_).begin;
     layouts_.edited(document_->text(), change);
     top_ = layouts_.blockOf(moved(top, change));
@@ -344,6 +353,7 @@ void EditorView::updateMetrics() {
     const std::size_t top = layouts_.at(top_).begin;
     layouts_.setFont(font_, window() != nullptr ? window()->effectiveDevicePixelRatio() : 1);
     gutter_digits_ = 0;
+    measureBlame();
     updateWidths();
     showTop(top, 0);
     updateInputMethod(Qt::ImCursorRectangle);
@@ -365,14 +375,14 @@ void EditorView::updateWidths() {
     }
     if (line_numbers_) {
         const auto digits = static_cast<int>(std::to_string(text().line_count()).size());
-        if (std::max(digits, fewest_gutter_digits) != gutter_digits_) {
-            gutter_digits_ = std::max(digits, fewest_gutter_digits);
-            gutter_width_ = std::ceil((gutter_digits_ + 3) * layouts_.characterWidth());
-        }
+        gutter_digits_ = std::max(digits, fewest_gutter_digits);
     } else {
         gutter_digits_ = 0;
-        gutter_width_ = 0;
     }
+    blame_width_ = wantedBlameWidth();
+    gutter_width_ =
+        blame_width_ +
+        (line_numbers_ ? std::ceil((gutter_digits_ + 3) * layouts_.characterWidth()) : markRoom());
     layouts_.setWrap(width() - gutter_width_ - layouts_.characterWidth(), wrap_);
 }
 

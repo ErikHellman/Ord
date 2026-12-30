@@ -42,6 +42,7 @@ Settings* Settings::create(QQmlEngine* /*engine*/, QJSEngine* /*script*/) {
 void Settings::load() {
     wrap_ = file_.value("wrap"_L1, wrap_).toBool();
     line_numbers_ = file_.value("line-numbers"_L1, line_numbers_).toBool();
+    git_changes_ = file_.value("git-changes"_L1, git_changes_).toBool();
     smart_markdown_ = file_.value("smart-markdown"_L1, smart_markdown_).toBool();
     zoom_ = std::clamp(file_.value("zoom"_L1, zoom_).toDouble(), smallest_zoom, largest_zoom);
     font_size_ = std::clamp(file_.value("font-size"_L1, font_size_).toDouble(), 6.0, 72.0);
@@ -82,6 +83,13 @@ void Settings::setLineNumbers(bool shown) {
     if (shown != line_numbers_) {
         line_numbers_ = shown;
         store(u"line-numbers"_s, shown);
+    }
+}
+
+void Settings::setGitChanges(bool on) {
+    if (on != git_changes_) {
+        git_changes_ = on;
+        store(u"git-changes"_s, on);
     }
 }
 

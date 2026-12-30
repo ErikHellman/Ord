@@ -22,6 +22,7 @@ constexpr auto files = QT_TRANSLATE_NOOP("Command", "Files and tabs");
 constexpr auto edit = QT_TRANSLATE_NOOP("Command", "Edit");
 constexpr auto find = QT_TRANSLATE_NOOP("Command", "Find and replace");
 constexpr auto view = QT_TRANSLATE_NOOP("Command", "View");
+constexpr auto git = QT_TRANSLATE_NOOP("Command", "Git");
 constexpr auto app = QT_TRANSLATE_NOOP("Command", "Ord");
 
 constexpr std::array table{
@@ -156,6 +157,23 @@ constexpr std::array table{
             "line-numbers",
             QT_TRANSLATE_NOOP("Command", "Line Numbers"),
             view,
+            {}},
+    Command{CommandId::GitBlame, "git-blame", QT_TRANSLATE_NOOP("Command", "Git Blame"), git,
+            keys<ctrl + shift + Qt::Key_B>},
+    Command{CommandId::ShowBlame, "show-blame", QT_TRANSLATE_NOOP("Command", "Show Blame for Line"),
+            git, keys<ctrl + alt + Qt::Key_B>},
+    Command{
+        CommandId::GitChanges, "git-changes", QT_TRANSLATE_NOOP("Command", "Git Changes"), git, {}},
+    Command{CommandId::ShowChange, "show-change", QT_TRANSLATE_NOOP("Command", "Show Change"), git,
+            keys<ctrl + alt + Qt::Key_C>},
+    Command{CommandId::NextChange, "next-change", QT_TRANSLATE_NOOP("Command", "Next Change"), git,
+            keys<ctrl + alt + Qt::Key_Down>},
+    Command{CommandId::PreviousChange, "previous-change",
+            QT_TRANSLATE_NOOP("Command", "Previous Change"), git, keys<ctrl + alt + Qt::Key_Up>},
+    Command{CommandId::RevertChange,
+            "revert-change",
+            QT_TRANSLATE_NOOP("Command", "Revert Change"),
+            git,
             {}},
     Command{CommandId::ZoomIn, "zoom-in", QT_TRANSLATE_NOOP("Command", "Bigger Text"), view,
             keys<ctrl + Qt::Key_Plus, ctrl + shift + Qt::Key_Plus, ctrl + Qt::Key_Equal>},

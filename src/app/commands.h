@@ -60,6 +60,13 @@ enum class CommandId : std::uint8_t {
     AddCaretAbove,
     AddCaretBelow,
     MultiLine,
+    GitBlame,
+    ShowBlame,
+    GitChanges,
+    ShowChange,
+    NextChange,
+    PreviousChange,
+    RevertChange,
 };
 
 // Something the user can do with a key, and later with the command palette.

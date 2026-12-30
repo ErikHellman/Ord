@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "editor_view.h"
 
+#include "git_file.h"
 #include "startup_trace.h"
 
 #include <QQuickWindow>
@@ -19,10 +20,13 @@ namespace {
 // The scene graph uses 32-bit floats, so the canvas starts again from 0 after this height.
 constexpr double tallest_canvas = 200'000;
 constexpr double empty_match_width = 2;
+constexpr double mark_width = 3;
 
 struct BlockNode {
     QSGTransformNode* text = nullptr;
     QSGTransformNode* number = nullptr;
+    QSGTransformNode* blame = nullptr;
+    QString blame_label;
     std::size_t line = 0; // that the number shows
     QColor color;
     bool visible = false;
@@ -34,7 +38,7 @@ public:
         clip.setIsRectangular(true);
         clip.setGeometry(&clip_geometry);
         for (QSGNode* node :
-             {&highlight, static_cast<QSGNode*>(&clip), static_cast<QSGNode*>(&gutter)}) {
+             {&highlight, static_cast<QSGNode*>(&clip), static_cast<QSGNode*>(&gutter), &marks}) {
             node->setFlag(OwnedByParent, false);
             appendChildNode(node);
         }
@@ -52,6 +56,7 @@ public:
     QSGTransformNode text; // holds the scroll position
     QSGNode carets;
     QSGTransformNode gutter; // the same, without the horizontal part
+    QSGNode marks;           // of changed lines
     std::unordered_map<std::uint64_t, BlockNode> blocks;
 
     QColor text_color;
@@ -116,12 +121,14 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
     remove_children(&root->matches);
     remove_children(&root->selection);
     remove_children(&root->carets);
+    remove_children(&root->marks);
     if (root->text_color != text_color_ || root->gutter_color != gutter_color_ || revision_ == 0) {
         root->text_color = text_color_;
         root->gutter_color = gutter_color_;
         for (const auto& [id, node] : root->blocks) {
             delete node.text;
             delete node.number;
+            delete node.blame;
         }
         root->blocks.clear();
     }
@@ -157,6 +164,17 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
     static const std::vector<Match> no_matches;
     const std::vector<Match>& matches = search_ != nullptr ? search_->matches() : no_matches;
     auto match = std::ranges::lower_bound(matches, layouts_.at(top_).begin, {}, &Match::end);
+    struct Bar {
+        const LineChange* change;
+        double top;
+        double bottom;
+    };
+    std::vector<Bar> bars;
+    std::vector<double> wedges;
+    static const std::vector<LineChange> no_changes;
+    const std::vector<LineChange>& changes =
+        change_marks_ && git_ != nullptr ? git_->changes() : no_changes;
+    auto change = std::ranges::lower_bound(changes, top_.line, {}, &LineChange::end);
     for (std::optional<BlockId> id = top_; id && y - scroll < height(); id = layouts_.next(*id)) {
         last = *id;
         const TextLayouts::Block& block = layouts_.at(*id);
@@ -199,10 +217,43 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
                 node.color = number_color;
                 root->gutter.appendChildNode(node.number);
             }
-            place(node.number, 0, y);
+            place(node.number, blame_width_, y);
+        }
+        const QString label = blame_width_ > 0 && id->part == 0 ? blameLabel(id->line) : QString();
+        if (node.blame_label != label) {
+            delete node.blame;
+            node.blame = nullptr;
+            node.blame_label = label;
+        }
+        if (!label.isEmpty()) {
+            if (node.blame == nullptr) {
+                QTextLayout layout(label, font_);
+                layout.beginLayout();
+                QTextLine line = layout.createLine();
+                line.setLineWidth(blame_width_);
+                line.setPosition(
+                    QPointF(layouts_.characterWidth(), layouts_.baseline() - line.ascent()));
+                layout.endLayout();
+                node.blame = text_node(window(), &layout, gutter_color_);
+                root->gutter.appendChildNode(node.blame);
+            }
+            place(node.blame, 0, y);
         }
 
         const double top = y - scroll;
+        for (; change != changes.end() && change->begin <= id->line; ++change) {
+            if (change->kind() == LineChange::Kind::Deleted) {
+                if (change->begin == id->line && id->part == 0) {
+                    wedges.push_back(top);
+                }
+            } else if (id->line < change->end) {
+                if (bars.empty() || bars.back().change != &*change) {
+                    bars.push_back({.change = &*change, .top = top, .bottom = top});
+                }
+                bars.back().bottom = top + block_height;
+                break;
+            }
+        }
         const auto band = [&](const QColor& color, double strength, double dy = 0) {
             QColor weaker = color;
             weaker.setAlphaF(static_cast<float>(color.alphaF() * strength));
@@ -297,10 +348,35 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
         }
         y += block_height;
     }
+    if (change != changes.end() && change->begin == text().line_count() &&
+        last == layouts_.blockOf(text().size())) {
+        wedges.push_back(y - scroll); // the last lines are gone
+    }
+    const double mark_left =
+        snap(gutter_width_ - (line_numbers_ ? layouts_.characterWidth() * 0.9 : 7));
+    for (const Bar& bar : bars) {
+        const QRectF rect(mark_left, bar.top, mark_width, bar.bottom - bar.top);
+        if (bar.change->kind() == LineChange::Kind::Added) {
+            add_rectangle(window(), &root->marks, rect, added_color_);
+        } else { // with round ends, and a gap at each end
+            add_rectangle(window(), &root->marks, rect.adjusted(1, 2, -1, -2), changed_color_);
+            add_rectangle(window(), &root->marks, rect.adjusted(0, 3, 0, -3), changed_color_);
+        }
+    }
+    for (const double at : wedges) {
+        constexpr double size = 4;
+        const double step = 1 / ratio;
+        for (double dy = -size; dy < size; dy += step) {
+            add_rectangle(window(), &root->marks,
+                          {mark_left, snap(at + dy), (size - std::abs(dy)) * 1.5, step},
+                          deleted_color_);
+        }
+    }
     std::erase_if(root->blocks, [](const auto& entry) {
         if (!entry.second.visible) {
             delete entry.second.text;
             delete entry.second.number;
+            delete entry.second.blame;
         }
         return !entry.second.visible;
     });

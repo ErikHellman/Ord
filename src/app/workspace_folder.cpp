@@ -54,8 +54,51 @@ void Workspace::setFolder(const std::filesystem::path& folder) {
             services_.storage.rememberFolders(folder_->root(), folder_->openFolders());
         }
     });
+    folder_repository_ = services_.git.repositoryOf(folder);
+    if (folder_repository_ != nullptr) {
+        connect(folder_repository_.get(), &Repository::changed, folder_.get(),
+                [this] { updateFolderMarks(); });
+        connect(folder_.get(), &FolderModel::changedOnDisk, folder_repository_.get(),
+                &Repository::refresh);
+    }
+    updateFolderMarks();
+    findRepository();
     updateFolderTabs();
     Q_EMIT folderChanged();
+}
+
+// ---------------------------------------------------------------- git
+
+void Workspace::findRepository() {
+    std::shared_ptr<Repository> now;
+    if (document() != nullptr && !document()->file().empty()) {
+        now = git_ != nullptr ? git_->repository() : nullptr;
+    } else {
+        now = folder_repository_;
+    }
+    if (now != repository_) {
+        repository_ = std::move(now);
+        Q_EMIT repositoryChanged();
+    }
+}
+
+void Workspace::updateFolderMarks() {
+    if (folder_ == nullptr) {
+        return;
+    }
+    std::map<std::string, FolderModel::Mark> marks;
+    if (folder_repository_ != nullptr && services_.settings.gitChanges()) {
+        std::string below = folder_->root().lexically_relative(folder_repository_->root()).string();
+        below = below == "." ? "" : below + '/';
+        for (const auto& [path, mark] : folder_repository_->state().marks) {
+            if (path.ends_with('/') && below.starts_with(path)) {
+                marks["/"] = FolderModel::Untracked;
+            } else if (path.starts_with(below) && path.size() > below.size()) {
+                marks[path.substr(below.size())] = static_cast<FolderModel::Mark>(mark);
+            }
+        }
+    }
+    folder_->setMarks(std::move(marks));
 }
 
 void Workspace::setSidebarShown(bool shown) {

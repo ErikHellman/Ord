@@ -54,7 +54,9 @@ constexpr std::array line_ending_choices{LineEnding::Lf, LineEnding::CrLf, LineE
 } // namespace
 
 Workspace::Workspace(Services services, QObject* parent)
-    : QAbstractListModel(parent), services_(services) {}
+    : QAbstractListModel(parent), services_(services) {
+    connect(&services_.settings, &Settings::changed, this, &Workspace::updateFolderMarks);
+}
 
 Workspace::~Workspace() = default;
 
@@ -327,6 +329,16 @@ void Workspace::rememberPlaces() {
 
 void Workspace::show(int index) {
     current_ = index;
+    if (git_ != nullptr) {
+        git_->disconnect(this);
+    }
+    Document* shown = document();
+    git_ = shown->findChild<GitFile*>(Qt::FindDirectChildrenOnly);
+    if (git_ == nullptr) {
+        git_ = new GitFile(shown, services_.git);
+    }
+    connect(git_, &GitFile::repositoryChanged, this, &Workspace::findRepository);
+    findRepository();
     Q_EMIT currentChanged();
     Q_EMIT searchChanged();
     updateFolderTabs();
@@ -366,6 +378,8 @@ std::unique_ptr<Document> Workspace::extract(int index) {
     endRemoveRows();
     if (tabs_.empty()) {
         current_ = -1;
+        git_ = nullptr;
+        findRepository();
         Q_EMIT currentChanged();
         Q_EMIT searchChanged();
     } else if (next != current_ || index == current_) {
@@ -873,6 +887,8 @@ void Workspace::openPicker(Picker::Mode mode) {
 bool Workspace::isOn(CommandId command) const {
     return (command == CommandId::WrapLines && services_.settings.wrap()) ||
            (command == CommandId::ToggleSidebar && folder_ != nullptr && sidebar_shown_) ||
+           (command == CommandId::GitChanges && services_.settings.gitChanges()) ||
+           (command == CommandId::GitBlame && git_ != nullptr && git_->blameShown()) ||
            (command == CommandId::LineNumbers && services_.settings.lineNumbers()) ||
            (command == CommandId::MultiLine && editor_ != nullptr && editor_->multiLine());
 }
@@ -1161,6 +1177,11 @@ void Workspace::run(CommandId command) {
     case CommandId::AddCaretAbove:
     case CommandId::AddCaretBelow:
     case CommandId::MultiLine:
+    case CommandId::ShowBlame:
+    case CommandId::ShowChange:
+    case CommandId::NextChange:
+    case CommandId::PreviousChange:
+    case CommandId::RevertChange:
         if (editor_ != nullptr) {
             editor_->run(command);
         }
@@ -1183,6 +1204,14 @@ void Workspace::run(CommandId command) {
         break;
     case CommandId::LineNumbers:
         settings.setLineNumbers(!settings.lineNumbers());
+        break;
+    case CommandId::GitChanges:
+        settings.setGitChanges(!settings.gitChanges());
+        break;
+    case CommandId::GitBlame:
+        if (git_ != nullptr) {
+            git_->setBlameShown(!git_->blameShown());
+        }
         break;
     case CommandId::ZoomIn:
         settings.zoomBy(zoom_step);

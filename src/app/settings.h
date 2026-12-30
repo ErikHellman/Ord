@@ -20,6 +20,8 @@ class Settings : public QObject {
     QML_SINGLETON
     Q_PROPERTY(bool wrap READ wrap WRITE setWrap NOTIFY changed FINAL)
     Q_PROPERTY(bool lineNumbers READ lineNumbers WRITE setLineNumbers NOTIFY changed FINAL)
+    // Marks for what differs from the last commit
+    Q_PROPERTY(bool gitChanges READ gitChanges NOTIFY changed FINAL)
     Q_PROPERTY(bool smartMarkdown READ smartMarkdown NOTIFY changed FINAL)
     Q_PROPERTY(bool typingAnimations READ typingAnimations NOTIFY changed FINAL)
     Q_PROPERTY(ord::Indentation indentation READ indentation NOTIFY changed FINAL)
@@ -44,6 +46,8 @@ public:
     void setWrap(bool wrap);
     bool lineNumbers() const { return line_numbers_; }
     void setLineNumbers(bool shown);
+    bool gitChanges() const { return git_changes_; }
+    void setGitChanges(bool on);
     bool smartMarkdown() const { return smart_markdown_; }
     void setSmartMarkdown(bool on);
     // Of new texts, and of those that say nothing about it
@@ -94,6 +98,7 @@ private:
     QSettings file_;
     bool wrap_ = false;
     bool line_numbers_ = true;
+    bool git_changes_ = true;
     bool smart_markdown_ = true;
     Indentation indentation_;
     QString theme_ = QStringLiteral("honey");

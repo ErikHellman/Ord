@@ -352,7 +352,7 @@ void EditorView::run(CommandId command) {
         setMultiLine(!multi_line_ && carets_.size() == 1);
         break;
     default:
-        break;
+        runForGit(command);
     }
 }
 
@@ -710,6 +710,9 @@ void EditorView::mousePressEvent(QMouseEvent* event) {
 
     const auto interval =
         static_cast<qulonglong>(QGuiApplication::styleHints()->mouseDoubleClickInterval());
+    if (clickMark(event->position(), text().line_of(place.offset))) {
+        return;
+    }
     const bool triple = event->timestamp() - last_double_click_time_ < interval &&
                         (event->position() - last_double_click_).manhattanLength() < 6;
     const bool select = event->modifiers().testFlag(Qt::ShiftModifier);

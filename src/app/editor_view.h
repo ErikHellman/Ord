@@ -6,6 +6,7 @@
 #include "core/brackets.h"
 #include "core/edit_commands.h"
 #include "document.h"
+#include "git_file.h"
 #include "picker.h"
 #include "search.h"
 #include "text_layouts.h"
@@ -40,6 +41,20 @@ class EditorView : public QQuickItem {
         bool lineNumbers READ lineNumbers WRITE setLineNumbers NOTIFY lineNumbersChanged FINAL)
     // The matches of this search are marked, and its current match is shown.
     Q_PROPERTY(ord::Search* search READ search WRITE setSearch NOTIFY searchChanged FINAL)
+    // Marks for lines that differ from the last commit, and the people who wrote the lines
+    Q_PROPERTY(ord::GitFile* git READ git WRITE setGit NOTIFY gitChanged FINAL)
+    Q_PROPERTY(
+        bool changeMarks READ changeMarks WRITE setChangeMarks NOTIFY changeMarksChanged FINAL)
+    // The change whose old lines show, or -1
+    Q_PROPERTY(
+        int shownChange READ shownChange WRITE setShownChange NOTIFY shownChangeChanged FINAL)
+    // The line whose commit shows, or -1
+    Q_PROPERTY(int cardLine READ cardLine WRITE setCardLine NOTIFY cardLineChanged FINAL)
+    Q_PROPERTY(double blameWidth READ blameWidth NOTIFY scrolled FINAL)
+    Q_PROPERTY(double textLeft READ textLeft NOTIFY scrolled FINAL)
+    Q_PROPERTY(QColor addedColor MEMBER added_color_ NOTIFY colorsChanged FINAL)
+    Q_PROPERTY(QColor changedColor MEMBER changed_color_ NOTIFY colorsChanged FINAL)
+    Q_PROPERTY(QColor deletedColor MEMBER deleted_color_ NOTIFY colorsChanged FINAL)
     // Parts at the edges that bars cover. The text can scroll out from under them.
     Q_PROPERTY(double topInset MEMBER top_inset_ WRITE setTopInset NOTIFY topInsetChanged FINAL)
     Q_PROPERTY(double bottomInset MEMBER bottom_inset_ WRITE setBottomInset NOTIFY
@@ -129,6 +144,19 @@ public:
     Search* search() const { return search_; }
     void setSearch(Search* search);
 
+    GitFile* git() const { return git_; }
+    void setGit(GitFile* git);
+    bool changeMarks() const { return change_marks_; }
+    void setChangeMarks(bool shown);
+    int shownChange() const { return shown_change_; }
+    void setShownChange(int change);
+    int cardLine() const { return card_line_; }
+    void setCardLine(int line);
+    double blameWidth() const { return blame_width_; }
+    Q_INVOKABLE void goToChange(int change);
+    // Its place in the view. Far outside of it for a line that is far away.
+    Q_INVOKABLE double lineTop(int line) const;
+
     QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
 
     // Text of another program that is dragged over the view
@@ -146,6 +174,10 @@ Q_SIGNALS:
     void topInsetChanged();
     void bottomInsetChanged();
     void searchChanged();
+    void gitChanged();
+    void changeMarksChanged();
+    void shownChangeChanged();
+    void cardLineChanged();
     void colorsChanged();
     void scrolled();
     // By the user, and not by the program
@@ -170,6 +202,8 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void mouseUngrabEvent() override;
     void wheelEvent(QWheelEvent* event) override;
+    void hoverMoveEvent(QHoverEvent* event) override;
+    void hoverLeaveEvent(QHoverEvent* event) override;
     void focusInEvent(QFocusEvent* event) override;
     void focusOutEvent(QFocusEvent* event) override;
 
@@ -203,6 +237,16 @@ private:
     void updateSyntax();
     void updateColors();
     void updateWidths();
+
+    // Git
+    void updateColumns();
+    void updateBlame();
+    void measureBlame();
+    double wantedBlameWidth() const;
+    QString blameLabel(std::size_t line) const;
+    double markRoom() const;
+    bool clickMark(QPointF point, std::size_t line);
+    void runForGit(CommandId command);
 
     // Places. All coordinates are in the item.
     RowId rowOf(const Caret& caret) const;
@@ -284,6 +328,20 @@ private:
     double bottom_inset_ = 0;
     double gutter_width_ = 0;
     int gutter_digits_ = 0;
+
+    QPointer<GitFile> git_;
+    bool change_marks_ = true;
+    int shown_change_ = -1;
+    int card_line_ = -1;
+    int hovered_line_ = -1;
+    bool card_from_pointer_ = false;
+    QTimer card_wait_;
+    std::vector<QString> blame_labels_; // of the commits
+    double blame_wanted_ = 0;
+    double blame_width_ = 0; // a part of gutter_width_
+    QColor added_color_ = Qt::green;
+    QColor changed_color_ = Qt::yellow;
+    QColor deleted_color_ = Qt::red;
 
     BlockId top_;           // the first visible block
     double top_hidden_ = 0; // height of its part above the view

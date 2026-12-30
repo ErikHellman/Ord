@@ -91,13 +91,17 @@ void index_into(FolderIndex& index, std::size_t& files, const std::filesystem::p
         index.entries.push_back({.path = prefix + entry.name, .folder = entry.folder});
         if (!entry.folder) {
             ++files;
-        } else if (!entry.link && !std::ranges::contains(skipped, entry.name)) {
+        } else if (!entry.link && !holds_work_of_tools(entry.name)) {
             index_into(index, files, folder / entry.name, prefix + entry.name + '/', limit, stop);
         }
     }
 }
 
 } // namespace
+
+bool holds_work_of_tools(std::string_view folder_name) {
+    return std::ranges::contains(skipped, folder_name);
+}
 
 bool name_before(std::string_view a, std::string_view b) {
     const int order = compare_names(a, b);

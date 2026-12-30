@@ -26,6 +26,9 @@ bool name_before(std::string_view a, std::string_view b);
 std::expected<std::vector<FolderEntry>, std::error_code>
 list_folder(const std::filesystem::path& folder);
 
+// Such as node_modules and build
+bool holds_work_of_tools(std::string_view folder_name);
+
 // All that is in a folder and the folders in it, in the order of a tree. Skips folders that hold
 // the work of tools, such as node_modules and build. Does not go through links.
 struct FolderIndex {

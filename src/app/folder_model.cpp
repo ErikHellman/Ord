@@ -133,8 +133,11 @@ FolderModel::Mark FolderModel::markOf(const Node& node) const {
             return folder->second;
         }
     }
-    const auto whole = marks_.find(node.path + '/');
-    return whole != marks_.end() ? whole->second : NoMark;
+    if (const auto whole = marks_.find(node.path + '/'); whole != marks_.end()) {
+        return whole->second;
+    }
+    const auto root = marks_.find("/"); // the folder of the window is new
+    return root != marks_.end() ? root->second : NoMark;
 }
 
 void FolderModel::setTabs(std::map<std::string, TabState> tabs) {

@@ -5,7 +5,9 @@
 #include "commands.h"
 #include "document.h"
 #include "folder_model.h"
+#include "git_file.h"
 #include "picker.h"
+#include "repository.h"
 #include "search.h"
 
 #include "core/command_line.h"
@@ -37,6 +39,7 @@ struct Services {
     Storage& storage;
     Settings& settings;
     FileChooser& chooser;
+    Git& git;
 };
 
 // The tabs of one window, the commands that work on them, and the questions to the user.
@@ -49,6 +52,9 @@ class Workspace : public QAbstractListModel {
     Q_PROPERTY(ord::Document* document READ document NOTIFY currentChanged FINAL)
     // The search in the current document, or null if there was none.
     Q_PROPERTY(ord::Search* search READ search NOTIFY searchChanged FINAL)
+    Q_PROPERTY(ord::GitFile* git READ git NOTIFY currentChanged FINAL)
+    // That of the current file, or of the folder without a file. Null outside of a repository.
+    Q_PROPERTY(ord::Repository* repository READ repository NOTIFY repositoryChanged FINAL)
     // Finds commands, files, languages or keys. Null while it is closed.
     Q_PROPERTY(ord::Picker* picker READ picker NOTIFY pickerChanged FINAL)
     // The files of the window, or null if it has no folder
@@ -75,6 +81,8 @@ public:
     int current() const { return current_; }
     Document* document() const;
     Search* search() const;
+    GitFile* git() const { return git_; }
+    Repository* repository() const { return repository_.get(); }
     Picker* picker() const { return picker_.get(); }
     Document* documentAt(int index) const {
         return tabs_.at(static_cast<std::size_t>(index)).get();
@@ -168,6 +176,7 @@ Q_SIGNALS:
     void countChanged();
     void currentChanged();
     void searchChanged();
+    void repositoryChanged();
     void pickerChanged();
     void questionChanged();
     void folderChanged();
@@ -212,6 +221,8 @@ private:
     void replace(int index, std::unique_ptr<Document> document);
     void keepTab(const Document* document);
     void updateFolderTabs();
+    void findRepository();
+    void updateFolderMarks();
     void openFolderWithDialog();
     QVariantList rowChoices() const;
     void chooseForRow(int index);
@@ -246,6 +257,9 @@ private:
     std::unordered_map<const Document*, std::unique_ptr<Search>> searches_;
     int current_ = -1;
     std::unique_ptr<FolderModel> folder_;
+    std::shared_ptr<Repository> folder_repository_;
+    std::shared_ptr<Repository> repository_;
+    QPointer<GitFile> git_; // a child of the current document
     QPointer<Document> preview_;
     bool sidebar_shown_ = true;
     bool sidebar_active_ = false;

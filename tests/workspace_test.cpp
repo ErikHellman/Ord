@@ -44,7 +44,7 @@ protected:
         settings =
             std::make_unique<Settings>(QString::fromStdString((folder / "ord.conf").string()));
         workspace = std::make_unique<Workspace>(
-            Services{.storage = *storage, .settings = *settings, .chooser = chooser});
+            Services{.storage = *storage, .settings = *settings, .chooser = chooser, .git = git});
         QObject::connect(workspace.get(), &Workspace::closeWindow, [this] { closed = true; });
     }
     void TearDown() override {
@@ -91,6 +91,7 @@ protected:
 
     fs::path folder;
     PreparedChooser chooser;
+    Git git;
     std::unique_ptr<Storage> storage;
     std::unique_ptr<Settings> settings;
     std::unique_ptr<Workspace> workspace;
@@ -350,7 +351,8 @@ TEST_F(Tabs, GoToAnotherWindow) {
     Search* search = workspace->search();
     ASSERT_NE(search, nullptr);
 
-    Workspace other(Services{.storage = *storage, .settings = *settings, .chooser = chooser});
+    Workspace other(
+        Services{.storage = *storage, .settings = *settings, .chooser = chooser, .git = git});
     other.newTab();
     bool emptied = false;
     QObject::connect(workspace.get(), &Workspace::emptied, [&] { emptied = true; });

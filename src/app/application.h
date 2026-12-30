@@ -73,6 +73,7 @@ private:
 
     DesktopSettings& desktop_;
     Storage storage_;
+    Git git_;
     Settings settings_;
     Theme theme_;
     PortalFileChooser chooser_;

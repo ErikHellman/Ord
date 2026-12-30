@@ -74,7 +74,7 @@ QQuickWindow* Application::openWindow(std::unique_ptr<Document> first,
                                       const std::filesystem::path& folder) {
     updateTheme();
     auto workspace = std::make_unique<Workspace>(
-        Services{.storage = storage_, .settings = settings_, .chooser = chooser_});
+        Services{.storage = storage_, .settings = settings_, .chooser = chooser_, .git = git_});
     workspace->add(std::move(first));
     if (!folder.empty()) {
         workspace->setFolder(folder);
@@ -329,6 +329,7 @@ bool Application::eventFilter(QObject* object, QEvent* event) {
     case QEvent::FocusIn:
         front_ = static_cast<QQuickWindow*>(object);
         workspace->checkDisk();
+        git_.refresh();
         break;
     case QEvent::Close:
         if (!workspace->requestClose()) {
