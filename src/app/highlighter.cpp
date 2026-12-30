@@ -157,7 +157,7 @@ void Highlighter::update() {
 
 Highlighter::Result Highlighter::work(const Job& job, const std::stop_token& stop) {
     Result result{.generation = job.generation, .simple = job.simple};
-    if (!job.simple && job.text.size() <= SyntaxTree::largest_text) {
+    if (!job.simple && job.text.size() <= SyntaxTree::largest_in(job.language->id)) {
         if (job.tree && !job.change) {
             result.tree = job.tree;
         } else if (job.tree) {

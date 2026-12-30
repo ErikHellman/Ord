@@ -72,6 +72,10 @@ private:
 class SyntaxTree {
 public:
     static constexpr std::size_t largest_text = 10'000'000;
+    // The tree of a Markdown text needs about 80 times the size of the text, all others up to 25.
+    static constexpr std::size_t largest_in(std::string_view language) {
+        return language == "markdown" ? 1'500'000 : largest_text;
+    }
 
     SyntaxTree() = default;
     // Nothing if it was stopped, or if the text is too large.
