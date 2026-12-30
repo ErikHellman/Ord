@@ -31,14 +31,14 @@ qt_add_qml_module(ord
     URI Ord
     NO_PLUGIN
     QML_FILES qml/Field.qml qml/FindBar.qml qml/BranchLabel.qml qml/BlameCard.qml qml/ChangePeek.qml qml/IconButton.qml qml/HexPage.qml qml/KeyCap.qml qml/LargeFilePage.qml qml/Main.qml
-        qml/Pane.qml qml/ProblemBar.qml qml/PickerPanel.qml qml/PicturePage.qml qml/DrawingPage.qml qml/PageBar.qml qml/PreviewSwitch.qml qml/PopupMenu.qml qml/QuestionSheet.qml qml/SaveButton.qml
+        qml/Pane.qml qml/ProblemBar.qml qml/PickerPanel.qml qml/PicturePage.qml qml/DrawingPage.qml qml/PageBar.qml qml/PreviewSwitch.qml qml/TablePage.qml qml/TableHeader.qml qml/FilterPanel.qml qml/PopupMenu.qml qml/QuestionSheet.qml qml/SaveButton.qml
         qml/PushButton.qml qml/Segments.qml qml/SettingRow.qml qml/SettingsGeneral.qml qml/SettingsShortcuts.qml qml/SettingsWindow.qml qml/DefaultApps.qml qml/SwitchButton.qml qml/ThemePicker.qml
         qml/ScrollMark.qml qml/ScrollThumb.qml qml/Shadow.qml qml/Sidebar.qml qml/NameField.qml qml/SplitGrip.qml qml/StartHint.qml qml/StatusBar.qml qml/StatusItem.qml
         qml/TabStrip.qml qml/Tip.qml qml/WindowButton.qml
     SOURCES desktop_settings.cpp desktop_settings.h document.cpp document.h document_format.cpp
         editor_folding.cpp editor_git.cpp editor_input.cpp editor_paint.cpp editor_view.cpp editor_view.h
         git_file.cpp git_file.h git_runner.cpp git_runner.h repository.cpp repository.h tree_watch.cpp tree_watch.h
-        highlighter.cpp highlighter.h icon.cpp icon.h hex_view.cpp hex_view.h hex_viewer.cpp hex_viewer.h large_file.cpp large_file.h large_view.cpp large_view.h viewer.cpp viewer.h picker.cpp picker.h picture.cpp picture.h picture_viewer.cpp picture_viewer.h preview.cpp preview.h drawing_preview.cpp drawing_preview.h search.cpp search.h settings.cpp settings.h keymap.cpp keymap.h shortcut_list.cpp shortcut_list.h theme_swatch.cpp theme_swatch.h default_app_list.cpp default_app_list.h theme.cpp theme.h palettes.h
+        highlighter.cpp highlighter.h icon.cpp icon.h hex_view.cpp hex_view.h hex_viewer.cpp hex_viewer.h large_file.cpp large_file.h large_view.cpp large_view.h viewer.cpp viewer.h picker.cpp picker.h picture.cpp picture.h picture_viewer.cpp picture_viewer.h preview.cpp preview.h drawing_preview.cpp drawing_preview.h table_preview.cpp table_preview.h table_view.cpp table_view.h search.cpp search.h settings.cpp settings.h keymap.cpp keymap.h shortcut_list.cpp shortcut_list.h theme_swatch.cpp theme_swatch.h default_app_list.cpp default_app_list.h theme.cpp theme.h palettes.h
         workspace.cpp workspace_folder.cpp workspace_split.cpp side.h workspace.h file_icon.cpp file_icon.h folder_model.cpp folder_model.h
         window_frame.cpp window_frame.h)
 qt_add_resources(ord fonts PREFIX /fonts BASE ${PROJECT_SOURCE_DIR}/assets/fonts

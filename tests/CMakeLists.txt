@@ -16,7 +16,7 @@ set(private_folders "TEST_TMPDIR=${test_folder};XDG_STATE_HOME=${test_folder}/st
 gtest_discover_tests(ord_core_tests PROPERTIES ENVIRONMENT "${private_folders}")
 
 # The parts of the window without QML, on the offscreen platform.
-set(app_sources commands desktop_actions desktop_settings document editor_view file_chooser file_icon file_watch folder_model fuzzy git_file git_runner hex_view hex_viewer highlighter instance large_file large_view picker picture picture_viewer preview drawing_preview scene search settings keymap shortcut_list worker
+set(app_sources commands desktop_actions desktop_settings document editor_view file_chooser file_icon file_watch folder_model fuzzy git_file git_runner hex_view hex_viewer highlighter instance large_file large_view picker picture picture_viewer preview drawing_preview table_preview table_view scene search settings keymap shortcut_list worker
     text_layouts theme repository tree_watch viewer workspace)
 list(TRANSFORM app_sources PREPEND ${PROJECT_SOURCE_DIR}/src/app/)
 set(app_headers ${app_sources})

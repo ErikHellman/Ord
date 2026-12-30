@@ -20,15 +20,12 @@ bool is_digit(char c) {
 
 // Where a quoted cell ends: after its closing quote. Nothing if there is none.
 std::optional<std::size_t> after_quote(std::string_view text, std::size_t begin) {
-    for (std::size_t at = begin + 1; at < text.size(); ++at) {
-        at = text.find('"', at);
-        if (at == std::string_view::npos) {
-            return {};
-        }
+    std::size_t at = text.find('"', begin + 1);
+    while (at != std::string_view::npos) {
         if (at + 1 >= text.size() || text[at + 1] != '"') {
             return at + 1;
         }
-        ++at;
+        at = text.find('"', at + 2); // two of them are one in the cell
     }
     return {};
 }

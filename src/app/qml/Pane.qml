@@ -41,6 +41,7 @@ FocusScope {
         // The preview takes a part of the panel, or all of it.
         width: pane.preview && !pane.alone ? pane.textWidth : parent.width
         visible: !pane.alone
+        enabled: visible // a hidden text gets no keys
         radius: 20
         color: Theme.surface
         // The side with the keyboard has an edge, if there are two.

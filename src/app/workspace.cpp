@@ -1074,6 +1074,9 @@ QVariantList Workspace::choices(const QString& menu) const {
     if (document == nullptr) {
         return all;
     }
+    if (menu.startsWith("preview-"_L1)) {
+        return document->preview() != nullptr ? document->preview()->choices(menu) : all;
+    }
     const auto add = [&all](const QString& label, bool checked) {
         all.push_back(QVariantMap{{u"label"_s, label}, {u"checked"_s, checked}});
     };
@@ -1128,7 +1131,11 @@ void Workspace::choose(const QString& menu, int index) {
         return;
     }
     TextFormat format = document->format();
-    if (menu == "row"_L1) {
+    if (menu.startsWith("preview-"_L1)) {
+        if (document->preview() != nullptr) {
+            document->preview()->choose(menu, index);
+        }
+    } else if (menu == "row"_L1) {
         chooseForRow(index);
     } else if (menu == "tab"_L1) {
         chooseForTab(index);

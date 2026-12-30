@@ -9,6 +9,7 @@
 #include <QCoreApplication>
 #include <QPointer>
 #include <QTimer>
+#include <QVariant>
 
 #include <atomic>
 #include <functional>
@@ -42,6 +43,9 @@ public:
     // The others go to the text.
     bool run(CommandId command) override;
     virtual bool syncs() const { return false; }
+    // For menus whose name begins with "preview-"
+    virtual QVariantList choices(const QString& /*menu*/) const { return {}; }
+    virtual void choose(const QString& /*menu*/, int /*index*/) {}
     bool isFocused() const { return focused_; }
     // Only while it shows it follows the text.
     void setActive(bool active);

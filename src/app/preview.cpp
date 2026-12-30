@@ -4,6 +4,7 @@
 
 #include "document.h"
 #include "drawing_preview.h"
+#include "table_preview.h"
 
 namespace ord {
 
@@ -23,6 +24,9 @@ Preview::Kind Preview::kindOf(const Document& document) {
         return first.contains("<svg") || document.file().extension() == ".svg" ? Kind::Picture
                                                                                : Kind::None;
     }
+    if (language == "csv") {
+        return Kind::Table;
+    }
     return Kind::None;
 }
 
@@ -30,6 +34,8 @@ Preview* Preview::make(Kind kind, Document* document) {
     switch (kind) {
     case Kind::Picture:
         return new DrawingPreview(document);
+    case Kind::Table:
+        return new TablePreview(document);
     default:
         return nullptr;
     }
