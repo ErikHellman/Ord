@@ -352,7 +352,12 @@ void EditorView::run(CommandId command) {
         setMultiLine(!multi_line_ && carets_.size() == 1);
         break;
     default:
-        runForGit(command);
+        if (command == CommandId::Fold || command == CommandId::Unfold ||
+            command == CommandId::FoldAll || command == CommandId::UnfoldAll) {
+            runFold(command);
+        } else {
+            runForGit(command);
+        }
     }
 }
 
@@ -710,7 +715,8 @@ void EditorView::mousePressEvent(QMouseEvent* event) {
 
     const auto interval =
         static_cast<qulonglong>(QGuiApplication::styleHints()->mouseDoubleClickInterval());
-    if (clickMark(event->position(), text().line_of(place.offset))) {
+    if (clickFold(event->position()) ||
+        clickMark(event->position(), text().line_of(place.offset))) {
         return;
     }
     const bool triple = event->timestamp() - last_double_click_time_ < interval &&

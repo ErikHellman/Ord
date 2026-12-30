@@ -5,13 +5,19 @@
 #include "git_file.h"
 #include "startup_trace.h"
 
+#include <QPainter>
 #include <QQuickWindow>
 #include <QSGClipNode>
+#include <QSGImageNode>
 #include <QSGRectangleNode>
 #include <QSGTextNode>
+#include <QSGTexture>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <functional>
+#include <memory>
 #include <unordered_map>
 
 namespace ord {
@@ -61,6 +67,18 @@ public:
 
     QColor text_color;
     QColor gutter_color;
+
+    // Pictures for folding
+    struct Pictures {
+        std::unique_ptr<QSGTexture> open;    // an arrow down
+        std::unique_ptr<QSGTexture> hovered; // the same, under the pointer
+        std::unique_ptr<QSGTexture> folded;  // an arrow to the right
+        std::unique_ptr<QSGTexture> badge;
+        QColor weak;
+        QColor ink;
+        QColor fill;
+        double ratio = 0;
+    } pictures;
 };
 
 QMatrix4x4 translation(double x, double y) {
@@ -97,6 +115,41 @@ void add_frame(QQuickWindow* window, QSGNode* parent, const QRectF& rect, const 
     add_rectangle(window, parent,
                   {rect.right() - line, rect.top() + line, line, rect.height() - (2 * line)},
                   color);
+}
+
+std::unique_ptr<QSGTexture> picture(QQuickWindow* window, QSizeF size, double ratio,
+                                    const std::function<void(QPainter&)>& draw) {
+    QImage image((size * ratio).toSize(), QImage::Format_ARGB32_Premultiplied);
+    image.setDevicePixelRatio(ratio);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    painter.setRenderHint(QPainter::Antialiasing);
+    draw(painter);
+    painter.end();
+    return std::unique_ptr<QSGTexture>(window->createTextureFromImage(image));
+}
+
+constexpr QSizeF arrow_size(10, 10);
+constexpr QSizeF badge_size(22, 12);
+
+std::unique_ptr<QSGTexture> arrow(QQuickWindow* window, double ratio, const QColor& color,
+                                  bool down) {
+    return picture(window, arrow_size, ratio, [&](QPainter& painter) {
+        painter.setPen(QPen(color, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        const std::array<QPointF, 3> points =
+            down ? std::array<QPointF, 3>{QPointF(2, 3.5), QPointF(5, 6.5), QPointF(8, 3.5)}
+                 : std::array<QPointF, 3>{QPointF(3.5, 2), QPointF(6.5, 5), QPointF(3.5, 8)};
+        painter.drawPolyline(points.data(), 3);
+    });
+}
+
+void add_picture(QQuickWindow* window, QSGNode* parent, QSGTexture* texture, const QRectF& rect) {
+    QSGImageNode* node = window->createImageNode();
+    node->setTexture(texture);
+    node->setOwnsTexture(false);
+    node->setRect(rect);
+    node->setFiltering(QSGTexture::Linear);
+    parent->appendChildNode(node);
 }
 
 QSGTransformNode* text_node(QQuickWindow* window, QTextLayout* layout, const QColor& color) {
@@ -164,6 +217,28 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
     static const std::vector<Match> no_matches;
     const std::vector<Match>& matches = search_ != nullptr ? search_->matches() : no_matches;
     auto match = std::ranges::lower_bound(matches, layouts_.at(top_).begin, {}, &Match::end);
+    const bool folds = canFold();
+    ViewNode::Pictures& pictures = root->pictures;
+    if (folds && (pictures.ratio != ratio || pictures.weak != gutter_color_ ||
+                  pictures.ink != caret_line_color_ || pictures.fill != match_color_)) {
+        const auto badge = [this](QPainter& painter) {
+            painter.setPen(Qt::NoPen);
+            painter.setBrush(match_color_);
+            painter.drawRoundedRect(QRectF({}, badge_size), 6, 6);
+            painter.setBrush(caret_line_color_);
+            for (const double x : {6.0, 11.0, 16.0}) {
+                painter.drawEllipse(QPointF(x, 6), 1.3, 1.3);
+            }
+        };
+        pictures.open = arrow(window(), ratio, gutter_color_, true);
+        pictures.hovered = arrow(window(), ratio, caret_line_color_, true);
+        pictures.folded = arrow(window(), ratio, caret_line_color_, false);
+        pictures.badge = picture(window(), badge_size, ratio, badge);
+        pictures.weak = gutter_color_;
+        pictures.ink = caret_line_color_;
+        pictures.fill = match_color_;
+        pictures.ratio = ratio;
+    }
     struct Bar {
         const LineChange* change;
         double top;
@@ -241,6 +316,24 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
         }
 
         const double top = y - scroll;
+        if (folds && id->part == 0) {
+            const bool is_folded = layouts_.folded().at(id->line) != nullptr;
+            const bool hovered = hovered_row_line_ == static_cast<int>(id->line);
+            if (is_folded || (hovered_row_line_ >= 0 &&
+                              std::ranges::binary_search(foldable(), id->line, {}, &Fold::first))) {
+                const std::unique_ptr<QSGTexture>& sign = is_folded ? pictures.folded
+                                                          : hovered ? pictures.hovered
+                                                                    : pictures.open;
+                add_picture(window(), &root->marks, sign.get(),
+                            {QPointF(snap(arrowLeft() + 2),
+                                     snap(y - scroll + ((lineHeight() - arrow_size.height()) / 2))),
+                             arrow_size});
+            }
+            if (is_folded) {
+                add_picture(window(), &root->matches, pictures.badge.get(),
+                            badgeRect(*id, y - scroll));
+            }
+        }
         for (; change != changes.end() && change->begin <= id->line; ++change) {
             if (change->kind() == LineChange::Kind::Deleted) {
                 if (change->begin == id->line && id->part == 0) {

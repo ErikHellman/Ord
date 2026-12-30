@@ -196,6 +196,13 @@ void EditorView::hoverMoveEvent(QHoverEvent* event) {
     const double x = event->position().x();
     const bool in_gutter = x < gutter_width_;
     setCursor(in_gutter ? Qt::ArrowCursor : Qt::IBeamCursor);
+    const int row_line = in_gutter && revision_ != 0 && canFold()
+                             ? static_cast<int>(text().line_of(placeAt(event->position()).offset))
+                             : -1;
+    if (row_line != hovered_row_line_) { // the arrows
+        hovered_row_line_ = row_line;
+        update();
+    }
     int line = -1;
     if (x < blame_width_ && revision_ != 0) {
         line = static_cast<int>(text().line_of(placeAt(event->position()).offset));
@@ -217,6 +224,10 @@ void EditorView::hoverMoveEvent(QHoverEvent* event) {
 
 void EditorView::hoverLeaveEvent(QHoverEvent* event) {
     hovered_line_ = -1;
+    if (hovered_row_line_ != -1) {
+        hovered_row_line_ = -1;
+        update();
+    }
     card_wait_.stop();
     if (card_from_pointer_) {
         setCardLine(-1);

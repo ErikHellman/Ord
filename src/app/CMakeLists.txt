@@ -35,7 +35,7 @@ qt_add_qml_module(ord
         qml/ScrollMark.qml qml/ScrollThumb.qml qml/Shadow.qml qml/Sidebar.qml qml/NameField.qml qml/SplitGrip.qml qml/StartHint.qml qml/StatusBar.qml qml/StatusItem.qml
         qml/TabStrip.qml qml/Tip.qml qml/WindowButton.qml
     SOURCES desktop_settings.cpp desktop_settings.h document.cpp document.h
-        editor_git.cpp editor_input.cpp editor_paint.cpp editor_view.cpp editor_view.h
+        editor_folding.cpp editor_git.cpp editor_input.cpp editor_paint.cpp editor_view.cpp editor_view.h
         git_file.cpp git_file.h git_runner.cpp git_runner.h repository.cpp repository.h tree_watch.cpp tree_watch.h
         highlighter.cpp highlighter.h icon.cpp icon.h picker.cpp picker.h search.cpp search.h settings.cpp settings.h theme.cpp theme.h palettes.h
         workspace.cpp workspace_folder.cpp workspace_split.cpp side.h workspace.h file_icon.cpp file_icon.h folder_model.cpp folder_model.h

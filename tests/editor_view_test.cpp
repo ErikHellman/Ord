@@ -607,3 +607,79 @@ TEST_F(View, MovesNothingWithoutMotion) {
     view->goTo(3, 1);
     EXPECT_GT(green(), 0); // the line pulses
 }
+
+class Folds : public View {
+protected:
+    void SetUp() override {
+        View::SetUp();
+        view->setText(Text("{\n  \"a\": [\n    1,\n    2\n  ],\n  \"b\": 3\n}\n"));
+        view->document()->setLanguage(*ord::language_by_id("json"));
+    }
+    void put(std::size_t line, std::size_t column) { // from 1
+        view->goTo(line, column);
+    }
+    std::size_t line() const { return view->buffer().text().line_of(view->caret()) + 1; }
+    std::size_t hidden() const { return view->foldedLines().count(); }
+};
+
+TEST_F(Folds, TheSmallestPartFoldsFirst) {
+    put(3, 5);
+    view->run(ord::CommandId::Fold);
+    EXPECT_EQ(hidden(), 2U);
+    EXPECT_EQ(line(), 2U); // the caret does not stay in a hidden line
+    view->run(ord::CommandId::Fold);
+    EXPECT_EQ(hidden(), 5U);
+    EXPECT_EQ(line(), 1U);
+    view->run(ord::CommandId::Unfold);
+    EXPECT_EQ(hidden(), 2U);
+    view->run(ord::CommandId::UnfoldAll);
+    EXPECT_EQ(hidden(), 0U);
+    view->run(ord::CommandId::FoldAll); // but not the outer object
+    EXPECT_EQ(hidden(), 2U);
+}
+
+TEST_F(Folds, KeysPassOverHiddenLinesAndAPlaceInThemOpens) {
+    put(2, 8);
+    view->run(ord::CommandId::FoldAll);
+    ASSERT_EQ(hidden(), 2U);
+    key(Qt::Key_Down);
+    EXPECT_EQ(line(), 5U);
+    key(Qt::Key_Up);
+    EXPECT_EQ(line(), 2U);
+    key(Qt::Key_End);
+    key(Qt::Key_Right);
+    EXPECT_EQ(line(), 5U);
+    key(Qt::Key_Left);
+    EXPECT_EQ(line(), 2U);
+    EXPECT_EQ(hidden(), 2U);
+    put(4, 1); // as Go to Line and Find do
+    EXPECT_EQ(hidden(), 0U);
+}
+
+TEST_F(Folds, EditsKeepOrOpenTheFold) {
+    view->run(ord::CommandId::FoldAll);
+    put(1, 2);
+    key(Qt::Key_Return);
+    EXPECT_EQ(hidden(), 2U);
+    EXPECT_EQ(view->foldedLines().folds().front().first, 2U);
+    const std::string before = text();
+    key(Qt::Key_A, Qt::ControlModifier);
+    key(Qt::Key_C, Qt::ControlModifier);
+    EXPECT_EQ(QGuiApplication::clipboard()->text().toStdString(), before);
+    view->document()->setLanguage(ord::plain_text());
+    EXPECT_EQ(hidden(), 0U);
+}
+
+TEST_F(Folds, AClickInTheGutterFoldsAndOpens) {
+    window.resize(400, 400);
+    view->setSize(QSizeF(400, 400));
+    for (const std::size_t wanted : {2U, 0U}) {
+        bool done = false;
+        for (double x = view->textLeft() - 1; x > 0 && !done; x -= 2) {
+            mouse(QEvent::MouseButtonPress, {x, row(1)});
+            mouse(QEvent::MouseButtonRelease, {x, row(1)});
+            done = hidden() == wanted;
+        }
+        EXPECT_TRUE(done);
+    }
+}

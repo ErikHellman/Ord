@@ -10,7 +10,9 @@
 #include <QList>
 #include <QTextLayout>
 
+#include "core/folding.h"
 #include <array>
+
 #include <compare>
 #include <functional>
 #include <map>
@@ -64,6 +66,11 @@ public:
     // Lines wrap at this width, or only the very long ones do.
     void setWrap(double width, bool wrap);
     void setTabSize(int columns);
+    // next() and previous() pass over the lines that hide.
+    void setFolded(Folded folded) { folded_ = std::move(folded); }
+    const Folded& folded() const { return folded_; }
+    BlockId visible(BlockId id) const; // the line that stays, for one that hides
+    std::size_t shownLines() const { return text_.line_count() - folded_.count(); }
     void setComposition(Composition composition);
 
     using SyntaxColors = std::array<QColor, 13>; // of plain text, and of the kinds up to Escape
@@ -105,6 +112,7 @@ private:
     std::size_t partBegin(std::size_t line, std::size_t part) const;
 
     Text text_;
+    Folded folded_;
     QFont font_;
     double row_height_ = 20;
     double baseline_ = 15;

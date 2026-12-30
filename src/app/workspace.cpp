@@ -1272,6 +1272,10 @@ void Workspace::run(CommandId command) {
     case CommandId::AddCaretAbove:
     case CommandId::AddCaretBelow:
     case CommandId::MultiLine:
+    case CommandId::Fold:
+    case CommandId::Unfold:
+    case CommandId::FoldAll:
+    case CommandId::UnfoldAll:
     case CommandId::ShowBlame:
     case CommandId::ShowChange:
     case CommandId::NextChange:

@@ -138,6 +138,12 @@ void EditorView::setDocument(Document* document) {
     connect(&document->highlighter(), &Highlighter::colored, this, &EditorView::updateSyntax);
     connect(document, &Document::loadedChanged, this, &EditorView::load);
     connect(document, &Document::edited, this, &EditorView::documentEdited);
+    connect(document, &Document::languageChanged, this, [this] {
+        if (started_ && revision_ != 0) {
+            layouts_.setFolded({});
+            updateColumns();
+        }
+    });
     connect(document, &Document::indentationChanged, this, &EditorView::updateTabs);
     connect(document, &Document::selectionsRestored, this, [this](const Selections& selections) {
         if (!selections.empty()) {
@@ -200,6 +206,7 @@ ViewState EditorView::viewState() const {
     state.top = layouts_.offsetOf(top_, layout.lineAt(row).textStart());
     state.top_hidden = top_hidden_ - (row * lineHeight());
     state.scroll_x = scroll_x_;
+    state.folds = layouts_.folded().folds();
     return state;
 }
 
@@ -252,6 +259,9 @@ void EditorView::goTo(std::size_t line, std::size_t column) {
 
 void EditorView::restoreState() {
     const ViewState& state = document_->view;
+    if (document_->loaded()) {
+        restoreFolds(state.folds);
+    }
     carets_.clear();
     for (const Selection& selection : state.selections) {
         carets_.push_back(Caret{{.anchor = std::min(selection.anchor, text().size()),
@@ -271,7 +281,7 @@ void EditorView::showTop(std::size_t offset, double hidden) {
         return;
     }
     offset = std::min(offset, text().size());
-    top_ = layouts_.blockOf(offset);
+    top_ = layouts_.visible(layouts_.blockOf(offset));
     const QTextLine row =
         layouts_.at(top_).layout->lineForTextPosition(layouts_.columnOf(top_, offset));
     top_hidden_ = (std::max(0, row.lineNumber()) * lineHeight()) + hidden;
@@ -284,7 +294,10 @@ void EditorView::documentEdited(const Text& /*old*/, const Change& change) {
     setShownChange(-1);
     const std::size_t top = layouts_.at(top_).begin;
     layouts_.edited(document_->text(), change);
-    top_ = layouts_.blockOf(moved(top, change));
+    if (!canFold()) { // it is too large now
+        layouts_.setFolded({});
+    }
+    top_ = layouts_.visible(layouts_.blockOf(moved(top, change)));
     top_hidden_ = std::min(top_hidden_, layouts_.height(top_));
     for (Caret& caret : carets_) {
         caret = Caret{{.anchor = moved(caret.anchor, change), .caret = moved(caret.caret, change)}};
@@ -381,7 +394,7 @@ void EditorView::updateWidths() {
     }
     blame_width_ = wantedBlameWidth();
     gutter_width_ =
-        blame_width_ +
+        blame_width_ + arrowRoom() +
         (line_numbers_ ? std::ceil((gutter_digits_ + 3) * layouts_.characterWidth()) : markRoom());
     layouts_.setWrap(width() - gutter_width_ - layouts_.characterWidth(), wrap_);
 }
@@ -635,8 +648,8 @@ std::size_t EditorView::step(std::size_t from, bool forward, Unit unit) const {
     const int column = layouts_.columnOf(id, from);
     if (forward) {
         if (from >= block.end) {
-            return id.line + 1 < text().line_count() ? text().line_start(id.line + 1)
-                                                     : text().size();
+            const auto after = layouts_.next(id);
+            return after ? text().line_start(after->line) : text().size();
         }
         return layouts_.offsetOf(id, block.layout->nextCursorPosition(column, mode));
     }
@@ -649,7 +662,7 @@ std::size_t EditorView::step(std::size_t from, bool forward, Unit unit) const {
         const auto end = static_cast<int>(layout.text().size());
         return layouts_.offsetOf(before, layout.previousCursorPosition(end, mode));
     }
-    return id.line > 0 ? text().line_end(id.line - 1) : 0;
+    return id.line > 0 ? text().line_end(layouts_.folded().previous(id.line)) : 0;
 }
 
 EditorView::TextRange EditorView::unitAt(std::size_t offset, Unit unit) const {
@@ -677,7 +690,8 @@ EditorView::TextRange EditorView::unitAt(std::size_t offset, Unit unit) const {
 // ---------------------------------------------------------------- scroll
 
 double EditorView::scrollY() const {
-    return (static_cast<double>(top_.line) * lineHeight()) + top_hidden_;
+    return (static_cast<double>(layouts_.folded().index_of(top_.line)) * lineHeight()) +
+           top_hidden_;
 }
 
 void EditorView::scrollTo(double x, double y) {
@@ -707,9 +721,11 @@ void EditorView::moveTop(double dy) {
     double hidden = top_hidden_ + dy;
     if (std::abs(dy) > jump_height) {
         const auto lines = static_cast<std::ptrdiff_t>(dy / lineHeight());
-        const auto target = static_cast<std::ptrdiff_t>(top_.line) + lines;
-        const auto last = static_cast<std::ptrdiff_t>(text().line_count() - 1);
-        top_ = {.line = static_cast<std::size_t>(std::clamp<std::ptrdiff_t>(target, 0, last))};
+        const auto target =
+            static_cast<std::ptrdiff_t>(layouts_.folded().index_of(top_.line)) + lines;
+        const auto last = static_cast<std::ptrdiff_t>(layouts_.shownLines() - 1);
+        top_ = {.line = layouts_.folded().line_at(
+                    static_cast<std::size_t>(std::clamp<std::ptrdiff_t>(target, 0, last)))};
         top_canvas_ = 0;
         hidden = target < 0 ? -top_inset_ : hidden - (static_cast<double>(lines) * lineHeight());
     }
@@ -755,19 +771,21 @@ void EditorView::moveTop(double dy) {
 
 double EditorView::scrollPosition() const {
     const double inside = std::max(0.0, top_hidden_) / layouts_.height(top_);
-    return (static_cast<double>(top_.line) + (top_.part == 0 ? inside : 0)) /
-           static_cast<double>(text().line_count());
+    return (static_cast<double>(layouts_.folded().index_of(top_.line)) +
+            (top_.part == 0 ? inside : 0)) /
+           static_cast<double>(layouts_.shownLines());
 }
 
 double EditorView::visiblePart() const {
-    return height() / lineHeight() / static_cast<double>(text().line_count());
+    return height() / lineHeight() / static_cast<double>(layouts_.shownLines());
 }
 
 void EditorView::scrollToPart(double position) {
     Q_EMIT scrolledByUser();
-    const double lines = std::clamp(position, 0.0, 1.0) * static_cast<double>(text().line_count());
-    const auto line = std::min(static_cast<std::size_t>(lines), text().line_count() - 1);
-    top_ = {.line = line};
+    const double lines =
+        std::clamp(position, 0.0, 1.0) * static_cast<double>(layouts_.shownLines());
+    const auto line = std::min(static_cast<std::size_t>(lines), layouts_.shownLines() - 1);
+    top_ = {.line = layouts_.folded().line_at(line)};
     top_canvas_ = 0;
     top_hidden_ = (lines - static_cast<double>(line)) * layouts_.height(top_);
     moveTop(0);
@@ -778,6 +796,7 @@ void EditorView::ensureVisible(const Caret& caret) {
     if (width() <= 0 || height() <= 0) {
         return;
     }
+    reveal(caret.caret);
     const RowId row = rowOf(caret);
     const auto top = topOf(row.block);
     const double lowest = std::max(lineHeight(), height() - bottom_inset_);

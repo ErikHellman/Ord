@@ -121,6 +121,8 @@ public:
     double scrollPosition() const;
     double visiblePart() const;
     double lineHeight() const { return layouts_.rowHeight(); }
+    // What hides, for tests
+    const Folded& foldedLines() const { return layouts_.folded(); }
     double textLeft() const { return gutter_width_; }
 
     // Number of the last edit, and of the last edit that is in the scene graph. The
@@ -178,6 +180,7 @@ Q_SIGNALS:
     void changeMarksChanged();
     void shownChangeChanged();
     void cardLineChanged();
+    void folded(); // lines hide or show again
     void colorsChanged();
     void scrolled();
     // By the user, and not by the program
@@ -237,6 +240,20 @@ private:
     void updateSyntax();
     void updateColors();
     void updateWidths();
+
+    // Folding
+    bool canFold() const;
+    const std::vector<Fold>& foldable() const;
+    double arrowRoom() const;
+    double arrowLeft() const;
+    QRectF badgeRect(BlockId id, double top) const;
+    void setFolded(Folded folded);
+    // Shows the line of this place. False if it shows already.
+    bool reveal(std::size_t offset);
+    void toggleFold(std::size_t line);
+    void runFold(CommandId command);
+    void restoreFolds(const std::vector<Fold>& folds);
+    bool clickFold(QPointF point);
 
     // Git
     void updateColumns();
@@ -328,6 +345,11 @@ private:
     double bottom_inset_ = 0;
     double gutter_width_ = 0;
     int gutter_digits_ = 0;
+
+    mutable Text foldable_text_; // `foldable_` is for this text
+    mutable const Language* foldable_language_ = nullptr;
+    mutable std::vector<Fold> foldable_;
+    int hovered_row_line_ = -1; // the line of the pointer in the gutter
 
     QPointer<GitFile> git_;
     bool change_marks_ = true;

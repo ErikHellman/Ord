@@ -19,6 +19,7 @@ constexpr double unlimited_width = 1e7;
 
 void TextLayouts::setText(const Text& text) {
     text_ = text;
+    folded_ = {};
     composition_ = {};
     clear();
 }
@@ -27,6 +28,9 @@ void TextLayouts::edited(const Text& now, const Change& change) {
     // Keep the layouts of all other lines, so that a key press lays out one line.
     const std::size_t first = text_.line_of(change.offset);
     const std::size_t old_last = text_.line_of(change.offset + change.removed);
+    folded_.edited(first, old_last,
+                   static_cast<std::ptrdiff_t>(now.line_count()) -
+                       static_cast<std::ptrdiff_t>(text_.line_count()));
     const std::size_t new_last = now.line_of(change.offset + change.inserted);
     std::map<BlockId, Block> kept;
     for (auto& [id, block] : blocks_) {
@@ -301,8 +305,8 @@ std::optional<BlockId> TextLayouts::next(BlockId id) const {
     if (id.part + 1 < parts(id.line)) {
         return BlockId{.line = id.line, .part = id.part + 1};
     }
-    if (id.line + 1 < text_.line_count()) {
-        return BlockId{.line = id.line + 1, .part = 0};
+    if (const std::size_t line = folded_.next(id.line); line < text_.line_count()) {
+        return BlockId{.line = line, .part = 0};
     }
     return std::nullopt;
 }
@@ -312,13 +316,18 @@ std::optional<BlockId> TextLayouts::previous(BlockId id) const {
         return BlockId{.line = id.line, .part = id.part - 1};
     }
     if (id.line > 0) {
-        return BlockId{.line = id.line - 1, .part = parts(id.line - 1) - 1};
+        const std::size_t line = folded_.previous(id.line);
+        return BlockId{.line = line, .part = parts(line) - 1};
     }
     return std::nullopt;
 }
 
+BlockId TextLayouts::visible(BlockId id) const {
+    return folded_.hides(id.line) ? BlockId{.line = folded_.previous(id.line + 1)} : id;
+}
+
 BlockId TextLayouts::last() const {
-    const std::size_t line = text_.line_count() - 1;
+    const std::size_t line = visible({.line = text_.line_count() - 1}).line;
     return {.line = line, .part = parts(line) - 1};
 }
 

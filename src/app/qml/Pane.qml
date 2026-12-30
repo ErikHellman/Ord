@@ -60,6 +60,8 @@ FocusScope {
                 NumberAnimation { target: editor; property: "opacity"; from: 0; to: 1; duration: Theme.moves ? Theme.medium : Theme.quick }
                 NumberAnimation { target: rise; property: "y"; from: Theme.moves ? 4 : 0; to: 0; duration: Theme.mediumMove; easing.type: Easing.OutCubic }
             }
+            NumberAnimation { id: foldFade; target: editor; property: "opacity"; from: 0.4; to: 1; duration: Theme.quick }
+            onFolded: if (Theme.quick > 0) foldFade.restart()
             Connections {
                 target: pane.workspace
                 function onArrived(): void {

@@ -11,7 +11,7 @@ add_library(ord_core STATIC
     edit_commands.cpp edit_commands.h
     encoding.cpp encoding.h
     file.cpp file.h
-    fields.h folder.cpp folder.h git.cpp git.h line_diff.cpp line_diff.h
+    fields.h folder.cpp folder.h git.cpp git.h line_diff.cpp line_diff.h folding.cpp folding.h
     indentation.cpp indentation.h
     language.cpp language.h
     lexer.cpp lexer.h

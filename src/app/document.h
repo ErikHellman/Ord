@@ -3,6 +3,7 @@
 #pragma once
 
 #include "core/file.h"
+#include "core/folding.h"
 #include "core/language.h"
 #include "core/recovery.h"
 #include "core/text_buffer.h"
@@ -27,6 +28,7 @@ struct ViewState {
     std::size_t top = 0;   // offset of the first visible row
     double top_hidden = 0; // height of the part of this row that is above the view
     double scroll_x = 0;
+    std::vector<Fold> folds;
 };
 
 // An open text: its undo steps, its file, and the recovery copy of unsaved changes.
