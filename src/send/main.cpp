@@ -60,6 +60,8 @@ int main(int argc, char** argv) {
         QCoreApplication::exec();
         status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
     }
-    std::printf("%d\n", status); // NOLINT(*-vararg)
-    return 0;
+    QFile out;
+    const bool said =
+        out.open(stdout, QIODevice::WriteOnly) && out.write(QByteArray::number(status) + '\n') > 0;
+    return said ? 0 : 1;
 }
