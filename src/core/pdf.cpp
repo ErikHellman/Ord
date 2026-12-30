@@ -311,8 +311,8 @@ std::string Pdf::rewritten() {
         static_cast<Writer*>(self)->bytes.append(static_cast<const char*>(data), size);
         return 1;
     };
-    const bool done =
-        functions().FPDF_SaveAsCopy(parts_->document, &writer, FPDF_NO_INCREMENTAL) != 0;
+    const bool done = functions().FPDF_SaveAsCopy(parts_->document, &writer,
+                                                  FPDF_NO_INCREMENTAL | FPDF_REMOVE_SECURITY) != 0;
     return done ? std::move(writer.bytes) : std::string();
 }
 

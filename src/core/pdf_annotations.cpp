@@ -478,7 +478,7 @@ std::vector<PdfPen::Curve> PdfPen::curves(const std::vector<PdfPoint>& points) {
 // ---------------------------------------------------------------- reading
 
 std::expected<PdfAnnotations, PdfLimit>
-PdfAnnotations::open(std::shared_ptr<const std::string> bytes) {
+PdfAnnotations::open(std::shared_ptr<const std::string> bytes, bool only_to_read) {
     if (bytes->size() > most_bytes) {
         return std::unexpected(PdfLimit::TooLarge);
     }
@@ -490,7 +490,7 @@ PdfAnnotations::open(std::shared_ptr<const std::string> bytes) {
     const PdfValue& root = file->at(file->trailer()["Root"]);
     const PdfValue& form = file->at(root["AcroForm"]);
     const auto flags = file->at(form["SigFlags"]).integer().value_or(0);
-    if ((flags & 1) != 0 || !file->at(root["Perms"]).empty()) {
+    if (!only_to_read && ((flags & 1) != 0 || !file->at(root["Perms"]).empty())) {
         // Only a field that has a signature counts.
         std::vector<PdfValue> fields{form["Fields"]};
         std::size_t seen = 0;
@@ -1348,7 +1348,7 @@ void PdfAnnotations::set_text_box(std::uint32_t id, Pdf::Rect area, const TextLo
 
 // ---------------------------------------------------------------- writing
 
-PdfFile::Update PdfAnnotations::update() const {
+PdfFile::Update PdfAnnotations::update(std::uint32_t hidden) const {
     std::map<std::uint32_t, PdfFile::Object> objects;
     std::set<std::uint32_t> erase;
     const auto& pages = file_.pages();
@@ -1365,7 +1365,8 @@ PdfFile::Update PdfAnnotations::update() const {
         }
     };
     for (std::size_t i = 0; i < pages.size(); ++i) {
-        const auto& list = lists_[i];
+        std::vector<std::uint32_t> list = lists_[i];
+        std::erase(list, hidden);
         const auto& first = first_lists_[i];
         const bool changed = std::ranges::any_of(
             list, [this](std::uint32_t each) { return objects_.contains(each); });
@@ -1411,15 +1412,7 @@ PdfFile::Update PdfAnnotations::update() const {
 }
 
 std::string PdfAnnotations::bytes() const {
-    std::string result = file_.bytes();
-    if (state() == 0) {
-        return result;
-    }
-    const PdfFile::Update change = update();
-    for (const auto& [at, length] : change.erased) {
-        std::fill_n(result.begin() + static_cast<std::ptrdiff_t>(at), length, ' ');
-    }
-    return result + change.added;
+    return state() == 0 ? file_.bytes() : PdfFile::with(file_.bytes(), update());
 }
 
 bool PdfAnnotations::matches(const std::string& bytes) const {

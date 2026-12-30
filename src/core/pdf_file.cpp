@@ -14,6 +14,8 @@
 namespace ord {
 namespace {
 
+constexpr std::size_t worth_packing = 1024;
+
 constexpr int most_depth = 60;
 constexpr std::uint32_t most_objects = 20'000'000;
 constexpr std::size_t most_pages = 100'000;
@@ -244,6 +246,15 @@ std::optional<PdfValue> read_value(std::string_view text, std::size_t& at, int d
         }
     }
     return read_number(text, at);
+}
+
+std::string deflated(const std::string& open) {
+    uLongf size = compressBound(open.size());
+    std::string packed(size, '\0');
+    const int code = compress(reinterpret_cast<Bytef*>(packed.data()), &size,
+                              reinterpret_cast<const Bytef*>(open.data()), open.size());
+    packed.resize(code == Z_OK ? size : 0);
+    return packed;
 }
 
 std::optional<std::string> inflated(std::string_view packed) {
@@ -802,6 +813,16 @@ void PdfFile::read_pages() {
 
 // ---------------------------------------------------------------- writing
 
+std::string PdfFile::with(const std::string& bytes, const Update& update) {
+    std::string result;
+    result.reserve(bytes.size() + update.added.size());
+    result = bytes;
+    for (const auto& [at, length] : update.erased) {
+        std::fill_n(result.begin() + static_cast<std::ptrdiff_t>(at), length, ' ');
+    }
+    return result += update.added;
+}
+
 PdfFile::Update PdfFile::update(const std::map<std::uint32_t, Object>& objects,
                                 const std::set<std::uint32_t>& erase) const {
     Update result;
@@ -820,12 +841,19 @@ PdfFile::Update PdfFile::update(const std::map<std::uint32_t, Object>& objects,
         written[number] = {here(), generation};
         to += std::format("{} {} obj\n", number, generation);
         PdfValue value = object.value;
+        std::string content = object.stream.value_or(std::string());
         if (object.stream) {
-            value.set("Length", static_cast<std::int64_t>(object.stream->size()));
+            if (content.size() > worth_packing && value["Filter"].empty()) {
+                if (std::string packed = deflated(content); !packed.empty()) {
+                    content = std::move(packed);
+                    value.set("Filter", PdfValue::Name{"FlateDecode"});
+                }
+            }
+            value.set("Length", static_cast<std::int64_t>(content.size()));
         }
         value.write(to);
         if (object.stream) {
-            to += "\nstream\n" + *object.stream + "\nendstream";
+            to += "\nstream\n" + content + "\nendstream";
         }
         to += "\nendobj\n";
     }

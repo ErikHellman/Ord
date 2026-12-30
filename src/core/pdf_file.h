@@ -107,6 +107,8 @@ public:
     // filled with spaces if they have a place of their own, so what they said is really gone.
     Update update(const std::map<std::uint32_t, Object>& objects,
                   const std::set<std::uint32_t>& erase) const;
+    static std::string with(const std::string& bytes, const Update& update);
+    const std::shared_ptr<const std::string>& shared() const { return bytes_; }
 
 private:
     struct Place {

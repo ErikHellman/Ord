@@ -56,7 +56,8 @@ public:
     // A file in memory with a change that is not saved
     static std::expected<std::shared_ptr<Pdf>, Error> open(std::shared_ptr<const std::string> bytes,
                                                            PdfFile::Update change);
-    // Writes the whole file again, which repairs a damaged one. Empty if that fails.
+    // Writes the whole file again, which repairs a damaged one, and without a password. Empty if
+    // that fails.
     std::string rewritten();
     ~Pdf();
     Pdf(const Pdf&) = delete;

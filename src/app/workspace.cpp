@@ -1879,6 +1879,17 @@ bool Workspace::handleKey(const QKeyEvent& event) {
         run(command->id);
         return true;
     }
+    // Copy, undo and their like belong to the field or the editor with the keyboard. What only
+    // shows a file has no keys for them.
+    const auto* const window = qobject_cast<QQuickWindow*>(window_.data());
+    const QQuickItem* const item = window != nullptr ? window->activeFocusItem() : nullptr;
+    const Document* const document = this->document();
+    if (command != nullptr && item != nullptr && !sidebar_active_ && picker_ == nullptr &&
+        !item->flags().testFlag(QQuickItem::ItemAcceptsInputMethod) && document != nullptr &&
+        (document->viewer() != nullptr || document->preview() != nullptr)) {
+        run(command->id);
+        return true;
+    }
     return false;
 }
 

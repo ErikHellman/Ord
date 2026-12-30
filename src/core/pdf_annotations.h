@@ -96,7 +96,9 @@ public:
     static constexpr std::size_t most_bytes = std::size_t{256} * 1024 * 1024;
     static constexpr float note_side = 24;
 
-    static std::expected<PdfAnnotations, PdfLimit> open(std::shared_ptr<const std::string> bytes);
+    // With `only_to_read`, also a signed file opens. The caller must not write that.
+    static std::expected<PdfAnnotations, PdfLimit> open(std::shared_ptr<const std::string> bytes,
+                                                        bool only_to_read = false);
     // The same file without its signatures. Nothing if Ord cannot read it.
     static std::optional<std::string> unsigned_copy(std::shared_ptr<const std::string> bytes);
 
@@ -144,7 +146,8 @@ public:
     std::uint64_t state() const;
     bool is_changed() const { return state() != 0; } // from the file
 
-    PdfFile::Update update() const;
+    // Without the annotation `hidden`, if it is not 0
+    PdfFile::Update update(std::uint32_t hidden = 0) const;
     // The complete new file
     std::string bytes() const;
     // True if `bytes` has the same pages and annotations as this.
