@@ -102,7 +102,7 @@ private:
     std::string_view string(bool many_lines) {
         const std::size_t begin = at_;
         const char quote = peek();
-        const std::string_view three = quote == '"' ? "\"\"\"" : "'''";
+        const std::string_view three = quote == '"' ? R"(""")" : "'''";
         const bool long_one = starts(three);
         if (long_one && !many_lines) {
             stop("A name cannot be a text of many lines", at_);

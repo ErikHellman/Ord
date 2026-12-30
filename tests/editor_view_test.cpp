@@ -459,6 +459,9 @@ TEST_F(View, DrawsLineNumbersBesideTheText) {
 
 int main(int argc, char** argv) {
     testing::InitGoogleTest(&argc, argv);
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) { // where CTest asks for the names
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
     const QGuiApplication application(argc, argv);
     return RUN_ALL_TESTS();
 }

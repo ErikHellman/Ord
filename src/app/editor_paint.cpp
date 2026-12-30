@@ -18,6 +18,7 @@
 #include <functional>
 #include <memory>
 #include <unordered_map>
+#include <utility>
 
 namespace ord {
 
@@ -288,7 +289,7 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
         const double top = y - scroll;
         if (folds && id->part == 0) {
             const bool is_folded = layouts_.folded().at(id->line) != nullptr;
-            const bool hovered = hovered_row_line_ == static_cast<int>(id->line);
+            const bool hovered = std::cmp_equal(hovered_row_line_, id->line);
             if (is_folded || (hovered_row_line_ >= 0 &&
                               std::ranges::binary_search(foldable(), id->line, {}, &Fold::first))) {
                 const std::unique_ptr<QSGTexture>& sign = is_folded ? pictures.folded
@@ -429,7 +430,9 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
     for (const double at : wedges) {
         constexpr double size = 4;
         const double step = 1 / ratio;
-        for (double dy = -size; dy < size; dy += step) {
+        const int rows = static_cast<int>(std::ceil(2 * size * ratio));
+        for (int row = 0; row < rows; ++row) {
+            const double dy = (row * step) - size;
             add_rectangle(window(), &root->marks,
                           {mark_left, snap(at + dy), (size - std::abs(dy)) * 1.5, step},
                           deleted_color_);

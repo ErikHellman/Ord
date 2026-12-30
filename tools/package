@@ -1,0 +1,42 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Builds the packages in containers, so that they fit the distributions and change nothing here.
+#
+#   tools/package arch|fedora|ubuntu
+#
+# The results are in build/packages. The Ubuntu package brings its own Qt, because Ubuntu has an
+# older one. It needs the archives of Qt 6.12.1 in the folder ORD_QT.
+set -e
+cd "$(dirname "$0")/.."
+version=$(sed -n 's/^project(ord VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+distribution=$1
+out=$PWD/build/packages/$distribution
+[ -d "packaging/$distribution" ] && [ "$distribution" ] || { sed -n '/^#  /s/^# *//p' "$0"; exit 2; }
+rm -rf "$out"
+mkdir -p "$out"
+# All that git knows, with the changes that have no commit yet
+git ls-files -z | tar --null -T - --transform "s,^,ord-$version/," -czf "$out/ord-$version.tar.gz"
+cp packaging/"$distribution"/* "$out"
+
+podman build -q -t "ord-build-$distribution" -f "packaging/$distribution/Containerfile" packaging
+run() {
+    podman run --rm --network=none --security-opt label=disable -v "$out:/work" "$@"
+}
+case $distribution in
+arch)
+    run -w /work ord-build-arch sh -c 'chown -R builder /work && su builder -c "makepkg -f" ;
+        status=$?; chown -R root /work; exit $status'
+    ;;
+fedora)
+    run -w /work ord-build-fedora sh -c 'rpmbuild -bb --define "_topdir /tmp/rpm" \
+        --define "_sourcedir /work" --define "_rpmdir /work" ord.spec'
+    find "$out" -name '*.rpm' -mindepth 2 -exec mv {} "$out" \;
+    ;;
+ubuntu)
+    run -w /work -v "${ORD_QT:?The folder with the archives of Qt}:/qt:ro" \
+        ord-build-ubuntu sh build-deb "$version"
+    ;;
+esac
+ls -l "$out"

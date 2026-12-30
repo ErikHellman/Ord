@@ -44,7 +44,7 @@ GitFile::~GitFile() {
 }
 
 template <typename Then>
-void GitFile::ask(std::vector<std::string> arguments, std::string input, Then then) {
+void GitFile::ask(std::vector<std::string> arguments, std::string input, const Then& then) {
     git_.runner().run([self = QPointer(this), stop = stop_.get_token(), then,
                        run = GitRun{.folder = document_->file().parent_path(),
                                     .arguments = std::move(arguments),
@@ -244,7 +244,7 @@ void GitFile::revert(int change) {
     if (!lines.empty() && !lines.ends_with('\n') && now.end() < text.size()) {
         lines += '\n';
     }
-    if (!lines.empty() && now.begin() == text.size() && text.size() > 0 &&
+    if (!lines.empty() && now.begin() == text.size() && !text.empty() &&
         text.substr(text.size() - 1, 1) != "\n") {
         lines.insert(0, "\n");
     }

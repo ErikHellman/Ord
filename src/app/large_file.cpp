@@ -126,6 +126,9 @@ void LargeFind::restart() {
 
 // Goes on where the last search ended.
 void LargeFind::search() {
+    if (!pattern_) {
+        return;
+    }
     stop_ = {};
     running_ = true;
     worker_.run([self = QPointer(this), text = file_->text(), pattern = *pattern_, from = searched_,

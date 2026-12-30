@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace ord {
 namespace {
@@ -162,7 +163,7 @@ void EditorView::runForGit(CommandId command) {
         if (!git_->blameShown()) {
             git_->setBlameShown(true);
         }
-        setCardLine(card_line_ == static_cast<int>(line) ? -1 : static_cast<int>(line));
+        setCardLine(std::cmp_equal(card_line_, line) ? -1 : static_cast<int>(line));
         break;
     case CommandId::ShowChange: {
         const int change = git_->changeAt(line);

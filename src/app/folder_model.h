@@ -33,7 +33,7 @@ class FolderModel : public QAbstractListModel {
     // The search for names
     Q_PROPERTY(QString query READ query NOTIFY matchesChanged FINAL)
     Q_PROPERTY(int matches READ matches NOTIFY matchesChanged FINAL)
-    Q_PROPERTY(int match READ match NOTIFY matchesChanged FINAL) // from 1, or 0
+    Q_PROPERTY(int match READ currentMatch NOTIFY matchesChanged FINAL) // from 1, or 0
 
 public:
     enum Role : std::uint16_t {
@@ -90,7 +90,7 @@ public:
     // They open when their folders do.
     void setOpenFolders(const std::vector<std::string>& paths);
     void setTabs(std::map<std::string, TabState> tabs);
-    void setMarks(std::map<std::string, Mark> marks);
+    void setMarks(const std::map<std::string, Mark>& marks);
     // Reads the open folders again.
     void refresh();
 
@@ -100,7 +100,7 @@ public:
 
     QString query() const { return query_; }
     int matches() const { return static_cast<int>(matches_.size()); }
-    int match() const { return match_ + 1; }
+    int currentMatch() const { return match_ + 1; }
     // Goes to the first match at or after this row.
     Q_INVOKABLE void search(const QString& query, int from);
     Q_INVOKABLE void nextMatch(bool forward);

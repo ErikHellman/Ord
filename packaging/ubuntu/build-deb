@@ -1,0 +1,86 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Runs in the container of tools/package: /work has the source, /qt the archives of Qt.
+set -e
+version=$1
+qt=/opt/qt
+mkdir -p $qt
+for archive in /qt/*.7z; do
+    cmake -E chdir $qt cmake -E tar xf "$archive"
+done
+export LD_LIBRARY_PATH=$qt/lib
+tar -xf "ord-$version.tar.gz" -C /tmp
+root=/tmp/ord-package
+own=$root/usr/lib/ord/qt
+cmake -S "/tmp/ord-$version" -B /tmp/build -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    -DCMAKE_C_COMPILER=gcc-16 -DCMAKE_CXX_COMPILER=g++-16 -DCMAKE_PREFIX_PATH=$qt \
+    -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_RPATH='$ORIGIN/../lib/ord/qt/lib' \
+    -DORD_WERROR=OFF -DORD_BENCH_HOOKS=OFF
+cmake --build /tmp/build
+ctest --test-dir /tmp/build --output-on-failure -j "$(nproc)"
+DESTDIR=$root cmake --install /tmp/build --strip
+
+# Only the parts of Qt that Ord loads
+mkdir -p $own/lib $own/plugins $own/qml
+for plugin in platforms/libqwayland.so platforms/libqxcb.so platforms/libqoffscreen.so \
+    platforminputcontexts platformthemes/libqxdgdesktopportal.so platformthemes/libqgtk3.so \
+    wayland-shell-integration wayland-graphics-integration-client wayland-decoration-client \
+    xcbglintegrations egldeviceintegrations/none; do
+    [ -e "$qt/plugins/$plugin" ] || continue
+    mkdir -p "$own/plugins/$(dirname "$plugin")"
+    cp -r "$qt/plugins/$plugin" "$own/plugins/$plugin"
+done
+rm -f $own/plugins/platforminputcontexts/*virtualkeyboard* $own/plugins/platformthemes/libqgtk3.so
+for module in QtQml QtQuick/Effects QtQuick/Window; do
+    mkdir -p "$own/qml/$(dirname $module)"
+    cp -r "$qt/qml/$module" "$own/qml/$module"
+done
+cp $qt/qml/QtQuick/qmldir $qt/qml/QtQuick/*.so $own/qml/QtQuick/
+find $own \( -name '*.debug' -o -name '*.qmltypes' \) -delete
+# What they need, again and again until nothing new comes
+while :; do
+    before=$(ls $own/lib | wc -l)
+    find $root -type f \( -name '*.so*' -o -path '*/bin/ord' \) -exec objdump -p {} + |
+        awk '/NEEDED/ {print $2}' | sort -u | while read -r name; do
+        if [ -e "$qt/lib/$name" ] && [ ! -e "$own/lib/$name" ]; then
+            cp -L "$qt/lib/$name" "$own/lib/$name"
+        fi
+    done
+    [ "$before" = "$(ls $own/lib | wc -l)" ] && break
+done
+find $own -name '*.so*' -exec strip --strip-unneeded {} +
+mkdir -p $root/usr/share/doc/ord $root/DEBIAN
+cp /usr/share/common-licenses/LGPL-3 /usr/share/common-licenses/GPL-3 $root/usr/share/licenses/ord/
+cat > $root/usr/share/doc/ord/copyright <<EOF
+Ord is under the Apache License 2.0. The colors of the languages and the font Nunito have
+licenses of their own, in /usr/share/licenses/ord.
+
+/usr/lib/ord/qt has libraries of Qt 6.12.1, under the GNU LGPL version 3. Their source is on
+https://download.qt.io/official_releases/qt/6.12/6.12.1/. You can replace them with your own
+build. It also has ICU, under the Unicode License 3.0.
+EOF
+
+# The libraries of Ubuntu that all of this needs
+mkdir -p /tmp/deps/debian
+printf 'Source: ord\n\nPackage: ord\nArchitecture: amd64\n' > /tmp/deps/debian/control
+find $root -type f \( -name '*.so*' -o -path '*/bin/ord' \) > /tmp/deps/files
+depends=$(cd /tmp/deps && dpkg-shlibdeps --ignore-missing-info -l$own/lib -O $(sed 's/^/-e/' files) |
+    sed -n 's/^shlibs:Depends=//p')
+size=$(du -sk $root/usr | cut -f1)
+cat > $root/DEBIAN/control <<EOF
+Package: ord
+Version: $version
+Architecture: amd64
+Maintainer: The Ord authors <ord@localhost>
+Installed-Size: $size
+Depends: $depends, hicolor-icon-theme
+Recommends: git, xdg-desktop-portal
+Section: editors
+Priority: optional
+Description: Beautiful and fast text editor
+ Ord opens text files at once, and only a save changes them. It has tabs, a sidebar for folders,
+ colors for many languages, git changes, and themes for light and dark desktops.
+EOF
+dpkg-deb --root-owner-group --build $root "/work/ord_${version}_amd64.deb"

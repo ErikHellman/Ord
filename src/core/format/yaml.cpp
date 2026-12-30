@@ -432,7 +432,8 @@ private:
 
     void takeBlockComment(YamlEntry& entry) {
         if (block_comment_) {
-            entry.after_key.push_back(*std::exchange(block_comment_, std::nullopt));
+            entry.after_key.push_back(*std::move(block_comment_));
+            block_comment_.reset();
         }
     }
 

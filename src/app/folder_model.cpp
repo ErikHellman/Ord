@@ -150,7 +150,7 @@ void FolderModel::setTabs(std::map<std::string, TabState> tabs) {
     }
 }
 
-void FolderModel::setMarks(std::map<std::string, Mark> marks) {
+void FolderModel::setMarks(const std::map<std::string, Mark>& marks) {
     std::map<std::string, Mark> all = marks;
     for (const auto& [path, mark] : marks) {
         // An added or untracked file does not make its folder "changed", but a deleted one does.
@@ -368,8 +368,9 @@ int FolderModel::parentOf(int row) const {
         return -1;
     }
     const int level = rows_[static_cast<std::size_t>(row)]->level;
-    while (--row >= 0 && rows_[static_cast<std::size_t>(row)]->level >= level) {
-    }
+    do {
+        --row;
+    } while (row >= 0 && rows_[static_cast<std::size_t>(row)]->level >= level);
     return row;
 }
 

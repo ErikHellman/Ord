@@ -1,0 +1,35 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Installs a package of tools/package in a new container of its distribution, and starts Ord there
+# on a compositor without a screen.
+#
+#   tools/test-package arch|fedora|ubuntu
+set -e
+cd "$(dirname "$0")/.."
+distribution=$1
+out=$PWD/build/packages/$distribution
+case $distribution in
+arch)
+    image=docker.io/library/archlinux:latest
+    install='pacman -Syu --noconfirm >/dev/null && pacman -U --noconfirm /work/ord-[0-9]*.pkg.tar.zst && pacman -S --noconfirm weston mesa noto-fonts'
+    remove='pacman -R --noconfirm ord'
+    ;;
+fedora)
+    image=registry.fedoraproject.org/fedora:45
+    install='dnf -y install --setopt=install_weak_deps=False $(ls /work/ord-*.rpm | grep -v debug) weston mesa-dri-drivers google-noto-sans-mono-fonts'
+    remove='dnf -y remove ord'
+    ;;
+ubuntu)
+    image=docker.io/library/ubuntu:26.04
+    install='apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends /work/ord_*.deb weston libgl1-mesa-dri fonts-noto-mono'
+    remove='apt-get remove -y ord'
+    ;;
+*) sed -n '/^#  /s/^# *//p' "$0"; exit 2 ;;
+esac
+cp tools/start-installed "$out"
+podman run --rm --security-opt label=disable -v "$out:/work" $image sh -c "
+    ($install) >/work/install.log 2>&1 || { tail -20 /work/install.log; exit 1; }
+    useradd -m tester && install -d -o tester /work/pictures && su tester -c 'sh /work/start-installed' || exit 1
+    ($remove) >>/work/install.log 2>&1 && ! command -v ord && echo 'Installed, started and removed'"

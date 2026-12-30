@@ -4,6 +4,9 @@
 
 #include "core/folder.h"
 
+#include <QCoreApplication>
+#include <QPointer>
+
 #include <array>
 #include <cstring>
 #include <mutex>
@@ -11,6 +14,7 @@
 #include <sys/inotify.h>
 #include <unistd.h>
 #include <unordered_map>
+#include <utility>
 
 namespace ord {
 namespace {
@@ -50,7 +54,7 @@ void TreeWatch::addFolder(const std::filesystem::path& folder) {
 }
 
 void TreeWatch::addTree(const std::filesystem::path& root) {
-    worker_.run([this, root, stop = stop_.get_token()] {
+    worker_.run([this, self = QPointer(this), root, stop = stop_.get_token()] {
         std::vector<std::filesystem::path> folders{root};
         while (!folders.empty() && !stop.stop_requested()) {
             const std::filesystem::path folder = std::move(folders.back());
@@ -73,6 +77,14 @@ void TreeWatch::addTree(const std::filesystem::path& root) {
                 }
             }
         }
+        // What changed before a folder had its watch would go unseen.
+        if (!stop.stop_requested()) {
+            QMetaObject::invokeMethod(QCoreApplication::instance(), [self] {
+                if (self != nullptr) {
+                    Q_EMIT self->changed();
+                }
+            });
+        }
     });
 }
 
@@ -84,7 +96,7 @@ void TreeWatch::read() {
         if (size <= 0) {
             break;
         }
-        for (std::size_t at = 0; at < static_cast<std::size_t>(size);) {
+        for (std::size_t at = 0; std::cmp_less(at, size);) {
             inotify_event event{};
             std::memcpy(&event, &buffer.at(at), sizeof(event));
             const char* begin = &buffer.at(at) + sizeof(event);
@@ -102,8 +114,8 @@ void TreeWatch::read() {
             if (!name.ends_with(".lock")) {
                 any = true;
             }
-            const bool new_folder =
-                (event.mask & IN_ISDIR) != 0 && (event.mask & (IN_CREATE | IN_MOVED_TO)) != 0;
+            constexpr std::uint32_t arrived = std::uint32_t{IN_CREATE} | std::uint32_t{IN_MOVED_TO};
+            const bool new_folder = (event.mask & IN_ISDIR) != 0 && (event.mask & arrived) != 0;
             if (new_folder && folder != state_->trees.end() && !holds_work_of_tools(name) &&
                 name != ".git") {
                 addTree(folder->second / name);

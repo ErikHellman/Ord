@@ -9,6 +9,8 @@
 namespace ord::format {
 
 void stop(const char* message, std::optional<std::size_t> offset) {
+    // Only for a jump out of the recursion. It never leaves format_text().
+    // NOLINTNEXTLINE(bugprone-std-exception-baseclass)
     throw Stop{FormatProblem{.message = message, .offset = offset}};
 }
 

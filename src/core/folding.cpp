@@ -65,7 +65,7 @@ public:
                 skipLine();
             } else if (!toml && rest().starts_with("/*")) {
                 skipTo("*/", 2);
-            } else if (toml && (rest().starts_with("\"\"\"") || rest().starts_with("'''"))) {
+            } else if (toml && (rest().starts_with(R"(""")") || rest().starts_with("'''"))) {
                 skipTo(text_.substr(at_, 3), 3);
             } else if (c == '"' || (c == '\'' && !hcl)) {
                 skipString(c, !(toml && c == '\''));

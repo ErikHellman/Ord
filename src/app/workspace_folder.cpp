@@ -100,7 +100,7 @@ void Workspace::updateFolderMarks() {
             }
         }
     }
-    folder_->setMarks(std::move(marks));
+    folder_->setMarks(marks);
 }
 
 void Workspace::setSidebarShown(bool shown) {

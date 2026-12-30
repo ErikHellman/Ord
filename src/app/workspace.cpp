@@ -779,7 +779,7 @@ void Workspace::restore(const Session::Window& window, std::unique_ptr<Document>
         const Session::Tab& tab = window.tabs[i];
         const bool same = front != nullptr && !tab.file.empty() && tab.file == front->file();
         std::unique_ptr<Document> document =
-            same ? std::move(front) : std::make_unique<Document>(&services_.storage);
+            same ? std::exchange(front, nullptr) : std::make_unique<Document>(&services_.storage);
         if (const Language* language = language_by_id(tab.language)) {
             document->setLanguage(*language);
         }
@@ -813,7 +813,7 @@ void Workspace::restore(const Session::Window& window, std::unique_ptr<Document>
     }
     endResetModel();
     if (beside != documentAt(current)) {
-        beside_ = beside;
+        beside_ = std::move(beside);
         beside_left_ = window.beside_is_left;
     }
     split_part_ = std::clamp(window.split, 0.05, 0.95);

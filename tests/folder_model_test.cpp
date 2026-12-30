@@ -110,19 +110,19 @@ TEST_F(Tree, FindsNamesInClosedFolders) {
     model->search(QStringLiteral("T"), 1); // from "b"
     ASSERT_TRUE(wait([&] { return found >= 0; }));
     EXPECT_EQ(model->matches(), 4); // one.txt has a t, too
-    EXPECT_EQ(model->match(), 3);
+    EXPECT_EQ(model->currentMatch(), 3);
     EXPECT_EQ(model->fileAt(found), root / "b/three.txt");
     model->nextMatch(true);
-    EXPECT_EQ(model->match(), 4);
+    EXPECT_EQ(model->currentMatch(), 4);
     model->nextMatch(true);
-    EXPECT_EQ(model->match(), 1);
+    EXPECT_EQ(model->currentMatch(), 1);
     model->nextMatch(false);
-    EXPECT_EQ(model->match(), 4);
+    EXPECT_EQ(model->currentMatch(), 4);
     model->search(QStringLiteral("atta"), -1);
     EXPECT_EQ(model->matches(), 1);
     model->search(QStringLiteral("nothing"), -1);
     EXPECT_EQ(model->matches(), 0);
-    EXPECT_EQ(model->match(), 0);
+    EXPECT_EQ(model->currentMatch(), 0);
 }
 
 TEST_F(Tree, ShowsTabsAndMarks) {

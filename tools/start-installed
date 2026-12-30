@@ -1,0 +1,28 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Runs in the container of tools/test-package, as a normal user.
+fail() { echo "$1"; cat /tmp/ord.log; exit 1; }
+export XDG_RUNTIME_DIR=/tmp/run LIBGL_ALWAYS_SOFTWARE=1
+unset DISPLAY
+mkdir -m 700 $XDG_RUNTIME_DIR
+weston --backend=headless --renderer=gl --width=1100 --height=720 --socket=w --idle-time=0 --no-config --debug >/tmp/weston.log 2>&1 &
+for _ in $(seq 50); do [ -S $XDG_RUNTIME_DIR/w ] && break; sleep 0.1; done
+export WAYLAND_DISPLAY=w
+cd /tmp && printf '#include <string>\n\n// Colors come from the modules of the package.\nint main() {\n    return std::string("Ord").size() == 3 ? 0 : 1;\n}\n' >main.cpp
+echo 'second file' >second.txt
+WAYLAND_DEBUG=client ord main.cpp >/tmp/ord.log 2>&1 &
+first=$!
+for _ in $(seq 100); do [ -S $XDG_RUNTIME_DIR/ord-w ] && break; sleep 0.1; done
+[ -S $XDG_RUNTIME_DIR/ord-w ] || fail 'Ord did not start'
+sleep 1
+grep -q 'wl_surface.*attach(wl_buffer' /tmp/ord.log || fail 'Ord showed nothing'
+(cd /work/pictures && weston-screenshooter) || echo 'No picture'
+ord second.txt || fail 'The running Ord did not take a file'
+sleep 0.5
+kill $first
+wait $first || fail 'Ord did not end well'
+grep -q second.txt "$HOME/.local/state/ord/session" || fail 'The tabs were not kept'
+grep -iE 'qrc:|qt\.|error|not found' /tmp/ord.log | grep -v wl_ | sort -u | head
+ord --version

@@ -81,7 +81,7 @@ private:
     void compare();
     void readBlame();
     template <typename Then>
-    void ask(std::vector<std::string> arguments, std::string input, Then then);
+    void ask(std::vector<std::string> arguments, std::string input, const Then& then);
 
     Document* document_;
     Git& git_;

@@ -124,9 +124,11 @@ void Document::runFormat(FormatJob& job) {
     job.rules.base = job.base;
     const bool with_base = job.part && job.language->id == "yaml";
     job.result = format_text(*job.language, with_base ? job.base + job.old : job.old, job.rules);
-    if (!job.result && job.result.error().offset) {
-        std::size_t& offset = *job.result.error().offset;
-        offset = job.begin + (with_base ? offset - std::min(offset, job.base.size()) : offset);
+    if (!job.result) {
+        std::optional<std::size_t>& offset = job.result.error().offset;
+        offset = offset.transform([&](std::size_t at) {
+            return job.begin + (with_base ? at - std::min(at, job.base.size()) : at);
+        });
     }
 }
 

@@ -82,7 +82,7 @@ void Application::restoreRest(const Session& session, QQuickWindow* front) {
     }
     if (session.windows.size() > 1) {
         // The one that the user saw last is in front again.
-        std::rotate(windows_.begin(), windows_.begin() + 1, windows_.end());
+        std::ranges::rotate(windows_, windows_.begin() + 1);
         front->raise();
         front->requestActivate();
         front_ = front;
@@ -179,7 +179,7 @@ void Application::keepTexts(const std::function<void(bool all)>& then) {
         QPointer<Workspace> tells;
     };
     const auto work = std::make_shared<Work>();
-    const auto done = [this, work, then](bool good) {
+    const auto done = [work, then](bool good) {
         work->all = work->all && good;
         if (--work->left == 0 && !work->cancelled) {
             if (work->tells != nullptr) {

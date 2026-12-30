@@ -27,7 +27,8 @@ void Session::Window::remove(std::size_t tab) {
     if (beside == tab) {
         beside.reset();
     } else if (current == tab && beside) { // the other side gets the window
-        current = moved(*std::exchange(beside, std::nullopt));
+        current = moved(*beside);
+        beside.reset();
     } else {
         current = std::min(moved(current), tabs.empty() ? 0 : tabs.size() - 1);
         if (beside) {
@@ -50,7 +51,7 @@ std::string Session::encode() const {
             number(tab.read_only ? 1 : 0);
         }
         number(window.current);
-        number(window.beside ? *window.beside + 1 : 0);
+        number(window.beside.transform([](std::size_t tab) { return tab + 1; }).value_or(0));
         number(window.beside_is_left ? 1 : 0);
         number(static_cast<std::size_t>(std::clamp(window.split, 0.0, 1.0) * parts));
         number(static_cast<std::size_t>(std::max(window.width, 0)));
