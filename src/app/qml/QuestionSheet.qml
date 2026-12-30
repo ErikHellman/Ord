@@ -63,8 +63,8 @@ Rectangle {
             focus: true
             Component.onCompleted: {
                 if (loader.question.input) {
-                    field.forceActiveFocus();
-                    field.cursorPosition = field.text.length;
+                    field.input.forceActiveFocus();
+                    field.input.cursorPosition = field.text.length;
                 } else {
                     forceActiveFocus();
                 }
@@ -106,26 +106,13 @@ Rectangle {
                     font { family: Theme.font; pixelSize: 14 }
                     textFormat: Text.PlainText
                 }
-                Rectangle {
+                Field {
+                    id: field
                     visible: loader.question.input
                     width: parent.width
                     height: 34
-                    radius: 12
-                    color: Theme.surface2
-                    border { color: field.activeFocus ? Theme.focus : Theme.line; width: field.activeFocus ? 2 : 1 }
-                    TextInput {
-                        id: field
-                        anchors { fill: parent; leftMargin: 12; rightMargin: 12 }
-                        verticalAlignment: TextInput.AlignVCenter
-                        clip: true
-                        text: loader.question.value
-                        color: Theme.fg
-                        selectionColor: Theme.selection
-                        selectedTextColor: Theme.fg
-                        font { family: Theme.font; pixelSize: 14 }
-                        Keys.onReturnPressed: box.answer(0)
-                        Keys.onEscapePressed: box.answer(box.buttons.length - 1)
-                    }
+                    text: loader.question.value
+                    onSubmitted: box.answer(0)
                 }
                 Item { width: 1; height: 4 }
                 Row {

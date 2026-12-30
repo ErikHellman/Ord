@@ -25,16 +25,16 @@ target_include_directories(ord_wayland_protocols SYSTEM PUBLIC ${CMAKE_CURRENT_B
 target_link_libraries(ord_wayland_protocols PUBLIC PkgConfig::WaylandClient)
 
 qt_add_executable(ord main.cpp application.cpp application.h commands.cpp commands.h
-    file_chooser.cpp file_chooser.h startup_trace.cpp startup_trace.h storage.cpp storage.h
+    file_chooser.cpp file_chooser.h startup_trace.cpp startup_trace.h storage.h worker.cpp worker.h
     text_layouts.cpp text_layouts.h warm_up.cpp warm_up.h)
 qt_add_qml_module(ord
     URI Ord
     NO_PLUGIN
-    QML_FILES qml/IconButton.qml qml/Main.qml qml/QuestionSheet.qml qml/SaveButton.qml
+    QML_FILES qml/Field.qml qml/FindBar.qml qml/IconButton.qml qml/Main.qml qml/QuestionSheet.qml qml/SaveButton.qml
         qml/ScrollMark.qml qml/Shadow.qml qml/TabStrip.qml qml/Tip.qml qml/WindowButton.qml
     SOURCES desktop_settings.cpp desktop_settings.h document.cpp document.h
         editor_input.cpp editor_paint.cpp editor_view.cpp editor_view.h
-        icon.cpp icon.h settings.cpp settings.h theme.cpp theme.h
+        icon.cpp icon.h search.cpp search.h settings.cpp settings.h theme.cpp theme.h
         workspace.cpp workspace.h
         window_frame.cpp window_frame.h)
 qt_add_resources(ord fonts PREFIX /fonts BASE ${PROJECT_SOURCE_DIR}/assets/fonts

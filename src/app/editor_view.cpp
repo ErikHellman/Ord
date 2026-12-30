@@ -141,7 +141,7 @@ void EditorView::storeState() const {
     ViewState& state = document_->view;
     state.selections = selections();
     state.primary = primary_;
-    const int row = static_cast<int>(top_hidden_ / lineHeight());
+    const int row = std::max(0, static_cast<int>(top_hidden_ / lineHeight()));
     const QTextLayout& layout = *layouts_.at(top_).layout;
     state.top = layouts_.offsetOf(top_, layout.lineAt(row).textStart());
     state.top_hidden = top_hidden_ - (row * lineHeight());
@@ -228,7 +228,7 @@ void EditorView::geometryChange(const QRectF& now, const QRectF& before) {
         return;
     }
     // The first visible text stays, also when it wraps in another way.
-    const int row = static_cast<int>(top_hidden_ / lineHeight());
+    const int row = std::max(0, static_cast<int>(top_hidden_ / lineHeight()));
     const std::size_t top =
         layouts_.offsetOf(top_, layouts_.at(top_).layout->lineAt(row).textStart());
     const double hidden = top_hidden_ - (row * lineHeight());
@@ -276,6 +276,49 @@ void EditorView::setLineNumbers(bool shown) {
         showTop(top, 0);
         update();
         Q_EMIT lineNumbersChanged();
+    }
+}
+
+void EditorView::setTopInset(double inset) {
+    if (inset == top_inset_) {
+        return;
+    }
+    const bool at_start = top_ == BlockId{} && top_hidden_ <= 0;
+    top_inset_ = inset;
+    if (at_start) {
+        top_hidden_ = -inset;
+    }
+    moveTop(0);
+    update();
+    Q_EMIT topInsetChanged();
+    Q_EMIT scrolled();
+}
+
+void EditorView::setSearch(Search* search) {
+    if (search == search_) {
+        return;
+    }
+    if (search_ != nullptr) {
+        search_->disconnect(this);
+    }
+    search_ = search;
+    if (search != nullptr) {
+        connect(search, &Search::matchesChanged, this, &QQuickItem::update);
+        connect(search, &Search::matchShown, this, &EditorView::showMatch);
+    }
+    update();
+    Q_EMIT searchChanged();
+}
+
+void EditorView::showMatch(const Match& match, bool select) {
+    if (select) {
+        setSelections({{.anchor = match.begin, .caret = match.end}}, 0);
+        return;
+    }
+    const Caret end{{.anchor = match.end, .caret = match.end}};
+    ensureVisible(Caret{{.anchor = match.begin, .caret = match.begin}});
+    if (layouts_.blockOf(match.begin) == layouts_.blockOf(match.end)) {
+        ensureVisible(end);
     }
 }
 
@@ -344,7 +387,7 @@ EditorView::Place EditorView::placeInRow(RowId row, double x) const {
 }
 
 EditorView::Place EditorView::placeAt(QPointF point) const {
-    const int first = static_cast<int>(top_hidden_ / lineHeight());
+    const int first = std::max(0, static_cast<int>(top_hidden_ / lineHeight()));
     const double y = point.y() + top_hidden_ - (first * lineHeight());
     const auto rows = static_cast<std::ptrdiff_t>(std::floor(y / lineHeight()));
     const auto row = rowFrom({.block = top_, .row = first}, rows);
@@ -487,13 +530,13 @@ void EditorView::moveTop(double dy) {
         const auto last = static_cast<std::ptrdiff_t>(text().line_count() - 1);
         top_ = {.line = static_cast<std::size_t>(std::clamp<std::ptrdiff_t>(target, 0, last))};
         top_canvas_ = 0;
-        hidden = target < 0 ? 0 : hidden - (static_cast<double>(lines) * lineHeight());
+        hidden = target < 0 ? -top_inset_ : hidden - (static_cast<double>(lines) * lineHeight());
     }
     const auto up = [&] {
         while (hidden < 0) {
             const auto before = layouts_.previous(top_);
-            if (!before) {
-                hidden = 0;
+            if (!before) { // the bar at the top covers no text at the start
+                hidden = std::max(hidden, -top_inset_);
                 return;
             }
             top_ = *before;
@@ -530,7 +573,7 @@ void EditorView::moveTop(double dy) {
 }
 
 double EditorView::scrollPosition() const {
-    const double inside = top_hidden_ / layouts_.height(top_);
+    const double inside = std::max(0.0, top_hidden_) / layouts_.height(top_);
     return (static_cast<double>(top_.line) + (top_.part == 0 ? inside : 0)) /
            static_cast<double>(text().line_count());
 }
@@ -549,11 +592,10 @@ void EditorView::scrollToPart(double position) {
     scrollChanged();
 }
 
-void EditorView::ensureCaretVisible() {
+void EditorView::ensureVisible(const Caret& caret) {
     if (width() <= 0 || height() <= 0) {
         return;
     }
-    const Caret& caret = carets_[primary_];
     const RowId row = rowOf(caret);
     const auto top = topOf(row.block);
     const double lowest = std::max(lineHeight(), height() - bottom_inset_);
@@ -566,7 +608,9 @@ void EditorView::ensureCaretVisible() {
         scrollChanged();
     } else {
         const double y = *top + (row.row * lineHeight());
-        const double dy = y < 0 ? y : y + lineHeight() > lowest ? y + lineHeight() - lowest : 0.0;
+        const double dy = y < top_inset_              ? y - top_inset_
+                          : y + lineHeight() > lowest ? y + lineHeight() - lowest
+                                                      : 0.0;
         if (dy != 0) {
             wheel_glide_.stop();
             scrollBy(0, dy);

@@ -18,6 +18,7 @@ namespace {
 
 // The scene graph uses 32-bit floats, so the canvas starts again from 0 after this height.
 constexpr double tallest_canvas = 200'000;
+constexpr double empty_match_width = 2;
 
 struct BlockNode {
     QSGTransformNode* text = nullptr;
@@ -32,12 +33,12 @@ public:
     ViewNode() {
         clip.setIsRectangular(true);
         clip.setGeometry(&clip_geometry);
-        for (QSGNode* node : {static_cast<QSGNode*>(&highlight), static_cast<QSGNode*>(&clip),
-                              static_cast<QSGNode*>(&gutter)}) {
+        for (QSGNode* node :
+             {&highlight, static_cast<QSGNode*>(&clip), static_cast<QSGNode*>(&gutter)}) {
             node->setFlag(OwnedByParent, false);
             appendChildNode(node);
         }
-        for (QSGNode* node : {&selection, static_cast<QSGNode*>(&text), &carets}) {
+        for (QSGNode* node : {&matches, &selection, static_cast<QSGNode*>(&text), &carets}) {
             node->setFlag(OwnedByParent, false);
             clip.appendChildNode(node);
         }
@@ -46,6 +47,7 @@ public:
     QSGNode highlight;
     QSGGeometry clip_geometry{QSGGeometry::defaultAttributes_Point2D(), 4};
     QSGClipNode clip; // keeps text that is scrolled to the side off the line numbers
+    QSGNode matches;
     QSGNode selection;
     QSGTransformNode text; // holds the scroll position
     QSGNode carets;
@@ -100,6 +102,7 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
         root = new ViewNode;
     }
     remove_children(&root->highlight);
+    remove_children(&root->matches);
     remove_children(&root->selection);
     remove_children(&root->carets);
     if (root->text_color != text_color_ || root->gutter_color != gutter_color_ || revision_ == 0) {
@@ -140,6 +143,9 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
     BlockId last = top_;
     double y = top_canvas_;
     auto selected = carets_.begin();
+    static const std::vector<Match> no_matches;
+    const std::vector<Match>& matches = search_ != nullptr ? search_->matches() : no_matches;
+    auto match = std::ranges::lower_bound(matches, layouts_.at(top_).begin, {}, &Match::end);
     for (std::optional<BlockId> id = top_; id && y - scroll < height(); id = layouts_.next(*id)) {
         last = *id;
         const TextLayouts::Block& block = layouts_.at(*id);
@@ -166,7 +172,7 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
                 layout.beginLayout();
                 QTextLine line = layout.createLine();
                 line.setLineWidth(gutter_width_);
-                const double free = static_cast<double>(gutter_digits_ + 1 - number.size());
+                const auto free = static_cast<double>(gutter_digits_ + 1 - number.size());
                 line.setPosition(
                     QPointF(free * layouts_.characterWidth(), layouts_.baseline() - line.ascent()));
                 layout.endLayout();
@@ -187,38 +193,62 @@ QSGNode* EditorView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/
                           current_line_color_);
         }
 
+        // Calls `draw` with the rectangle of each row that has a part of this text.
+        const auto for_rows = [&](std::size_t begin, std::size_t end, bool with_line_break,
+                                  const auto& draw) {
+            const int from = layouts_.columnOf(*id, begin);
+            const int to = layouts_.columnOf(*id, end);
+            const bool line_break = with_line_break && end > block.end;
+            for (int row = 0; row < block.rows(); ++row) {
+                const QTextLine line = block.layout->lineAt(row);
+                const int first = line.textStart();
+                const int behind = first + line.textLength();
+                const bool last_row = row + 1 == block.rows();
+                if (to < first || from > behind ||
+                    (to == first && from < to && !(line_break && last_row)) ||
+                    (from == behind && !last_row)) {
+                    continue;
+                }
+                const double x = from <= first ? 0 : line.cursorToX(from);
+                double right = to < behind ? line.cursorToX(to) : line.cursorToX(behind);
+                if (with_line_break && (to > behind || (line_break && last_row))) {
+                    right += lineHeight() * 0.3; // shows that the line break is selected
+                }
+                draw(QRectF(snap(left + x), top + (row * lineHeight()), right - x, lineHeight()));
+            }
+        };
+
         while (selected != carets_.end() && selected->end() < block.begin) {
             ++selected;
         }
         for (auto caret = selected; caret != carets_.end() && caret->begin() <= block.end;
              ++caret) {
-            if (caret->empty()) {
-                continue;
+            if (!caret->empty()) {
+                for_rows(caret->begin(), caret->end(), true, [&](const QRectF& rect) {
+                    if (rect.width() > 0) {
+                        add_rectangle(window(), &root->selection, rect, selection_color_);
+                    }
+                });
             }
-            const int from = layouts_.columnOf(*id, caret->begin());
-            const int to = layouts_.columnOf(*id, caret->end());
-            const bool line_break = caret->end() > block.end;
-            for (int row = 0; row < block.rows(); ++row) {
-                const QTextLine line = block.layout->lineAt(row);
-                const int begin = line.textStart();
-                const int end = begin + line.textLength();
-                const bool last_row = row + 1 == block.rows();
-                if (to < begin || from > end || (to == begin && !(line_break && last_row)) ||
-                    (from == end && !last_row)) {
-                    continue;
+        }
+
+        while (match != matches.end() && match->end < block.begin) {
+            ++match;
+        }
+        for (auto shown = match; shown != matches.end() && shown->begin <= block.end; ++shown) {
+            const bool is_current =
+                search_->current() == static_cast<std::size_t>(shown - matches.begin());
+            for_rows(shown->begin, shown->end, false, [&](QRectF rect) {
+                rect.setWidth(std::max(rect.width(), empty_match_width));
+                if (!is_current) {
+                    add_rectangle(window(), &root->matches, rect, match_color_);
+                    return;
                 }
-                const double x = from <= begin ? 0 : line.cursorToX(from);
-                double right = to < end ? line.cursorToX(to) : line.cursorToX(end);
-                if (to > end || (line_break && last_row)) {
-                    right += lineHeight() * 0.3; // shows that the line break is selected
-                }
-                if (right > x) {
-                    add_rectangle(
-                        window(), &root->selection,
-                        {snap(left + x), top + (row * lineHeight()), right - x, lineHeight()},
-                        selection_color_);
-                }
-            }
+                add_rectangle(window(), &root->matches, rect.adjusted(-1.5, 0, 1.5, 0),
+                              match_border_color_);
+                add_rectangle(window(), &root->matches, rect.adjusted(0, 1.5, 0, -1.5),
+                              selection_color_);
+            });
         }
         y += block_height;
     }

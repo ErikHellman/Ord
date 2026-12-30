@@ -57,6 +57,19 @@ Document* Workspace::document() const {
     return current_ >= 0 ? documentAt(current_) : nullptr;
 }
 
+Search* Workspace::search() const {
+    const auto found = searches_.find(document());
+    return found != searches_.end() ? found->second.get() : nullptr;
+}
+
+Search* Workspace::makeSearch() {
+    if (search() == nullptr && document() != nullptr) {
+        searches_[document()] = std::make_unique<Search>(document());
+        Q_EMIT searchChanged();
+    }
+    return search();
+}
+
 int Workspace::indexOf(const Document* document) const {
     const auto found = std::ranges::find(tabs_, document, &std::unique_ptr<Document>::get);
     return found != tabs_.end() ? static_cast<int>(found - tabs_.begin()) : -1;
@@ -133,6 +146,7 @@ Document* Workspace::openFile(const std::filesystem::path& file) {
 void Workspace::show(int index) {
     current_ = index;
     Q_EMIT currentChanged();
+    Q_EMIT searchChanged();
 }
 
 void Workspace::select(int index) {
@@ -164,9 +178,12 @@ void Workspace::remove(int index) {
     tabs_.erase(tabs_.begin() + index);
     endRemoveRows();
     removed->discardRecovery();
+    // The views leave the search with the signal below.
+    const auto search = searches_.extract(removed.get());
     if (tabs_.empty()) {
         current_ = -1;
         Q_EMIT currentChanged();
+        Q_EMIT searchChanged();
     } else if (next != current_ || index == current_) {
         show(std::max(0, next));
     }
@@ -500,6 +517,27 @@ void Workspace::run(CommandId command) {
         break;
     case CommandId::PreviousTab:
         select((current_ + count() - 1) % std::max(1, count()));
+        break;
+    case CommandId::Find:
+    case CommandId::Replace:
+        if (Search* search = makeSearch()) {
+            search->openBar(command == CommandId::Replace);
+        }
+        break;
+    case CommandId::FindNext:
+        if (Search* search = makeSearch()) {
+            search->next();
+        }
+        break;
+    case CommandId::FindPrevious:
+        if (Search* search = makeSearch()) {
+            search->previous();
+        }
+        break;
+    case CommandId::UseSelectionForFind:
+        if (Search* search = makeSearch()) {
+            search->useSelection();
+        }
         break;
     case CommandId::WrapLines:
         settings.setWrap(!settings.wrap());

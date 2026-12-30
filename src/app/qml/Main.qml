@@ -138,12 +138,30 @@ Window {
                     font { family: Settings.fontFamily; pixelSize: Settings.fontSize }
                     wrap: Settings.wrap
                     lineNumbers: Settings.lineNumbers
+                    search: root.workspace.search
+                    topInset: findBar.active ? findBar.height + 8 : 0
                     bottomInset: 44
                     textColor: Theme.fg
                     caretColor: Theme.focus
                     selectionColor: Theme.selection
                     currentLineColor: Theme.currentLine
+                    matchColor: Theme.accentSoft
+                    matchBorderColor: Theme.accent
                     gutterColor: Theme.gutter
+                    Keys.onEscapePressed: {
+                        if (root.workspace.search)
+                            root.workspace.search.close();
+                    }
+                }
+                Loader {
+                    id: findBar
+                    anchors { top: parent.top; topMargin: 12; horizontalCenter: parent.horizontalCenter }
+                    active: root.workspace.search !== null && root.workspace.search.open
+                    sourceComponent: FindBar {
+                        width: Math.min(560, paper.width - 24)
+                        search: root.workspace.search
+                        onClosed: editor.forceActiveFocus()
+                    }
                 }
                 WheelHandler {
                     acceptedModifiers: Qt.ControlModifier

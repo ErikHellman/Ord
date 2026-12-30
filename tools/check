@@ -33,7 +33,7 @@ preset() {
 
 lint() {
     if [ "$quick" ]; then
-        files=$({ git diff --name-only HEAD; git ls-files -o --exclude-standard; } | grep '^src/.*\.cpp$')
+        files=$({ git diff --name-only --diff-filter=d HEAD; git ls-files -o --exclude-standard; } | grep '^src/.*\.cpp$')
     else
         files=$(sources 'src/*.cpp')
     fi

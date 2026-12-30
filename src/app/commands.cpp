@@ -18,6 +18,7 @@ template <int... Keys>
 constexpr std::array<int, sizeof...(Keys)> keys{Keys...};
 
 constexpr auto files = QT_TRANSLATE_NOOP("Command", "Files and tabs");
+constexpr auto find = QT_TRANSLATE_NOOP("Command", "Find and replace");
 constexpr auto view = QT_TRANSLATE_NOOP("Command", "View");
 constexpr auto app = QT_TRANSLATE_NOOP("Command", "Ord");
 
@@ -43,6 +44,16 @@ constexpr std::array table{
     Command{
         CommandId::PreviousTab, "previous-tab", QT_TRANSLATE_NOOP("Command", "Previous Tab"), files,
         keys<ctrl + shift + Qt::Key_Backtab, ctrl + shift + Qt::Key_Tab, ctrl + Qt::Key_PageUp>},
+    Command{CommandId::Find, "find", QT_TRANSLATE_NOOP("Command", "Find…"), find,
+            keys<ctrl + Qt::Key_F>},
+    Command{CommandId::Replace, "replace", QT_TRANSLATE_NOOP("Command", "Find and Replace…"), find,
+            keys<ctrl + Qt::Key_H>},
+    Command{CommandId::FindNext, "find-next", QT_TRANSLATE_NOOP("Command", "Find Next"), find,
+            keys<static_cast<int>(Qt::Key_F3), ctrl + Qt::Key_G>},
+    Command{CommandId::FindPrevious, "find-previous", QT_TRANSLATE_NOOP("Command", "Find Previous"),
+            find, keys<shift + Qt::Key_F3, ctrl + shift + Qt::Key_G>},
+    Command{CommandId::UseSelectionForFind, "use-selection-for-find",
+            QT_TRANSLATE_NOOP("Command", "Use Selection for Find"), find, keys<ctrl + Qt::Key_E>},
     Command{CommandId::WrapLines, "wrap-lines", QT_TRANSLATE_NOOP("Command", "Wrap Lines"), view,
             keys<alt + Qt::Key_Z>},
     Command{CommandId::LineNumbers,

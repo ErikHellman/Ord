@@ -4,6 +4,7 @@
 
 #include "commands.h"
 #include "document.h"
+#include "search.h"
 
 #include <QAbstractListModel>
 #include <QPointer>
@@ -14,6 +15,7 @@
 #include <deque>
 #include <functional>
 #include <memory>
+#include <unordered_map>
 #include <vector>
 
 class QKeyEvent;
@@ -38,6 +40,8 @@ class Workspace : public QAbstractListModel {
     Q_PROPERTY(int count READ count NOTIFY countChanged FINAL)
     Q_PROPERTY(int current READ current NOTIFY currentChanged FINAL)
     Q_PROPERTY(ord::Document* document READ document NOTIFY currentChanged FINAL)
+    // The search in the current document, or null if there was none.
+    Q_PROPERTY(ord::Search* search READ search NOTIFY searchChanged FINAL)
     // What the window asks now, or an empty map: title, text, buttons, and for a question that
     // needs text, input. The first button is the default, and the last one cancels.
     Q_PROPERTY(QVariantMap question READ question NOTIFY questionChanged FINAL)
@@ -55,6 +59,7 @@ public:
     int count() const { return static_cast<int>(tabs_.size()); }
     int current() const { return current_; }
     Document* document() const;
+    Search* search() const;
     Document* documentAt(int index) const {
         return tabs_.at(static_cast<std::size_t>(index)).get();
     }
@@ -86,6 +91,7 @@ public:
 Q_SIGNALS:
     void countChanged();
     void currentChanged();
+    void searchChanged();
     void questionChanged();
     void closeWindow(); // ends in requestClose() again
     void closeCancelled();
@@ -111,6 +117,7 @@ private:
     void saveDocument(Document* document, const Saved& then);
     void saveAs(Document* document, const Saved& then);
     void write(Document* document, const Saved& then, const std::function<void()>& start);
+    Search* makeSearch();
     void explain(Document* document, const SaveError& error, const Saved& then);
     void openWithDialog();
     void closeAll(const std::vector<Document*>& documents, bool window);
@@ -122,6 +129,7 @@ private:
 
     Services services_;
     std::vector<std::unique_ptr<Document>> tabs_;
+    std::unordered_map<const Document*, std::unique_ptr<Search>> searches_;
     int current_ = -1;
     QPointer<QWindow> window_;
     std::deque<Question> questions_;

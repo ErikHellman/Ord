@@ -1,10 +1,10 @@
 // SPDX-FileCopyrightText: 2026 The Ord authors
 // SPDX-License-Identifier: Apache-2.0
-#include "storage.h"
+#include "worker.h"
 
 namespace ord {
 
-Storage::~Storage() {
+Worker::~Worker() {
     {
         const std::scoped_lock lock(mutex_);
         finish_ = true;
@@ -12,7 +12,7 @@ Storage::~Storage() {
     wake_.notify_one();
 }
 
-void Storage::run(std::function<void()> task) {
+void Worker::run(std::function<void()> task) {
     {
         const std::scoped_lock lock(mutex_);
         tasks_.push_back(std::move(task));
@@ -23,7 +23,7 @@ void Storage::run(std::function<void()> task) {
     wake_.notify_one();
 }
 
-void Storage::work() {
+void Worker::work() {
     std::unique_lock lock(mutex_);
     while (true) {
         wake_.wait(lock, [this] { return finish_ || !tasks_.empty(); });

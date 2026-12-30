@@ -3,6 +3,7 @@
 #pragma once
 
 #include "document.h"
+#include "search.h"
 #include "text_layouts.h"
 
 #include <QColor>
@@ -31,12 +32,18 @@ class EditorView : public QQuickItem {
     Q_PROPERTY(bool wrap READ wrap WRITE setWrap NOTIFY wrapChanged FINAL)
     Q_PROPERTY(
         bool lineNumbers READ lineNumbers WRITE setLineNumbers NOTIFY lineNumbersChanged FINAL)
+    // The matches of this search are marked, and its current match is shown.
+    Q_PROPERTY(ord::Search* search READ search WRITE setSearch NOTIFY searchChanged FINAL)
+    // Parts at the edges that bars cover. The text can scroll out from under them.
+    Q_PROPERTY(double topInset MEMBER top_inset_ WRITE setTopInset NOTIFY topInsetChanged FINAL)
     Q_PROPERTY(double bottomInset MEMBER bottom_inset_ WRITE setBottomInset NOTIFY
                    bottomInsetChanged FINAL)
     Q_PROPERTY(QColor textColor MEMBER text_color_ NOTIFY colorsChanged FINAL)
     Q_PROPERTY(QColor caretColor MEMBER caret_color_ NOTIFY colorsChanged FINAL)
     Q_PROPERTY(QColor selectionColor MEMBER selection_color_ NOTIFY colorsChanged FINAL)
     Q_PROPERTY(QColor currentLineColor MEMBER current_line_color_ NOTIFY colorsChanged FINAL)
+    Q_PROPERTY(QColor matchColor MEMBER match_color_ NOTIFY colorsChanged FINAL)
+    Q_PROPERTY(QColor matchBorderColor MEMBER match_border_color_ NOTIFY colorsChanged FINAL)
     Q_PROPERTY(QColor gutterColor MEMBER gutter_color_ NOTIFY colorsChanged FINAL)
     // For a scroll bar: the line at the top and the visible lines, as parts of all lines.
     Q_PROPERTY(double scrollPosition READ scrollPosition NOTIFY scrolled FINAL)
@@ -81,7 +88,10 @@ public:
     void setWrap(bool wrap);
     bool lineNumbers() const { return line_numbers_; }
     void setLineNumbers(bool shown);
+    void setTopInset(double inset);
     void setBottomInset(double inset);
+    Search* search() const { return search_; }
+    void setSearch(Search* search);
 
     QVariant inputMethodQuery(Qt::InputMethodQuery query) const override;
 
@@ -90,7 +100,9 @@ Q_SIGNALS:
     void fontChanged();
     void wrapChanged();
     void lineNumbersChanged();
+    void topInsetChanged();
     void bottomInsetChanged();
+    void searchChanged();
     void colorsChanged();
     void scrolled();
     void selectionChanged();
@@ -169,7 +181,9 @@ private:
     void offerPrimarySelection() const;
     void dragTo(QPointF point);
     void restartBlink();
-    void ensureCaretVisible();
+    void ensureCaretVisible() { ensureVisible(carets_[primary_]); }
+    void ensureVisible(const Caret& caret);
+    void showMatch(const Match& match, bool select);
     void moveTop(double dy);
     void commitComposition();
     void scrollChanged();
@@ -178,6 +192,7 @@ private:
 
     QPointer<Document> document_;
     std::unique_ptr<Document> own_document_; // of setText()
+    QPointer<Search> search_;
     TextLayouts layouts_;
     std::vector<Caret> carets_{Caret{}}; // ascending, without overlap, never empty
     std::size_t primary_ = 0;
@@ -192,6 +207,9 @@ private:
     QColor gutter_color_ = Qt::gray;
     bool wrap_ = false;
     bool line_numbers_ = false;
+    QColor match_color_ = Qt::yellow;
+    QColor match_border_color_ = Qt::black;
+    double top_inset_ = 0;
     double bottom_inset_ = 0;
     double gutter_width_ = 0;
     int gutter_digits_ = 0;

@@ -28,6 +28,11 @@ enum class CommandId : std::uint8_t {
     ZoomIn,
     ZoomOut,
     ZoomReset,
+    Find,
+    Replace,
+    FindNext,
+    FindPrevious,
+    UseSelectionForFind,
 };
 
 // Something the user can do with a key, and later with the command palette.
