@@ -31,5 +31,8 @@ esac
 cp tools/start-installed "$out"
 podman run --rm --security-opt label=disable -v "$out:/work" $image sh -c "
     ($install) >/work/install.log 2>&1 || { tail -20 /work/install.log; exit 1; }
-    useradd -m tester && install -d -o tester /work/pictures && su tester -c 'sh /work/start-installed' || exit 1
+    useradd -m tester && install -d -o tester /work/pictures && su tester -c 'sh /work/start-installed'
+    status=\$?
+    chown -R root:root /work # the pictures, so that tools/package can delete them
+    [ \$status = 0 ] || exit 1
     ($remove) >>/work/install.log 2>&1 && ! command -v ord && echo 'Installed, started and removed'"
