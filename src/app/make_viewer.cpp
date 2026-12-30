@@ -3,11 +3,14 @@
 #include "make_viewer.h"
 
 #include "archive_viewer.h"
+#include "certificate_viewer.h"
+#include "font_viewer.h"
 #include "picture_viewer.h"
 #include "program_viewer.h"
 
 #include "core/archive.h"
 #include "core/file_kind.h"
+#include "core/font.h"
 #include "core/program/program.h"
 
 namespace ord {
@@ -21,6 +24,12 @@ Viewer* make_viewer(const std::filesystem::path& file, std::string_view first, Q
     }
     if (is_program(first)) {
         return new ProgramViewer(file, parent);
+    }
+    if (is_font(first)) {
+        return new FontViewer(file, parent);
+    }
+    if (is_certificate(first)) {
+        return new CertificateViewer(file, parent);
     }
     return nullptr;
 }

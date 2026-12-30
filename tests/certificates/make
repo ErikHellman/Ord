@@ -1,0 +1,33 @@
+#!/bin/sh
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Makes the certificate and the provisioning profile for the tests again, with a key that it forgets.
+set -eu
+cd "$(dirname "$0")"
+work=$(mktemp -d)
+trap 'rm -r "$work"' EXIT
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout "$work/key" \
+    -not_before 20260101000000Z -not_after 20960101000000Z \
+    -subj "/C=SE/L=Malmö/O=Ord Tests/CN=test.example" -utf8 \
+    -addext "subjectAltName=DNS:test.example,DNS:www.test.example" -out "$work/pem"
+openssl x509 -in "$work/pem" -outform der -out sample.cer
+cat >"$work/profile" <<END
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>AppIDName</key><string>Sample App</string>
+<key>CreationDate</key><date>2026-01-01T00:00:00Z</date>
+<key>DeveloperCertificates</key><array><data>$(base64 -w0 sample.cer)</data></array>
+<key>Entitlements</key><dict><key>application-identifier</key><string>TEAM123456.example.app</string>
+<key>get-task-allow</key><true/><key>keychain-access-groups</key><array><string>a</string><string>b</string></array></dict>
+<key>ExpirationDate</key><date>2027-01-01T00:00:00Z</date>
+<key>Name</key><string>Sample Profile</string>
+<key>ProvisionedDevices</key><array><string>1</string><string>2</string><string>3</string></array>
+<key>TeamIdentifier</key><array><string>TEAM123456</string></array>
+<key>TeamName</key><string>Ord Tests</string>
+<key>UUID</key><string>01234567-89ab-cdef-0123-456789abcdef</string>
+</dict></plist>
+END
+openssl cms -sign -in "$work/profile" -signer "$work/pem" -inkey "$work/key" -nodetach -binary \
+    -outform der -out sample.mobileprovision

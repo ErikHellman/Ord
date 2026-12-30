@@ -19,6 +19,8 @@ struct Decoded {
 // Decodes the code point that starts at `at`, which must be less than text.size().
 Decoded decode(std::string_view text, std::size_t at) noexcept;
 
+void append(std::string& out, char32_t code_point);
+
 std::u16string to_utf16(std::string_view text);
 
 // UTF-16 code units needed for `text`.

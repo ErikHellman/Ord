@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 #include "core/encoding.h"
 
+#include "core/utf8.h"
+
 #include <algorithm>
 #include <array>
 #include <cstring>
@@ -92,25 +94,6 @@ bool is_utf8(std::string_view bytes) {
     }
 }
 
-void append_utf8(std::string& out, char32_t code_point) {
-    const auto put = [&](char32_t bits) { out.push_back(static_cast<char>(bits)); };
-    if (code_point < 0x80U) {
-        put(code_point);
-    } else if (code_point < 0x800U) {
-        put(0xC0U | (code_point >> 6U));
-        put(0x80U | (code_point & 0x3FU));
-    } else if (code_point < 0x10000U) {
-        put(0xE0U | (code_point >> 12U));
-        put(0x80U | ((code_point >> 6U) & 0x3FU));
-        put(0x80U | (code_point & 0x3FU));
-    } else {
-        put(0xF0U | (code_point >> 18U));
-        put(0x80U | ((code_point >> 12U) & 0x3FU));
-        put(0x80U | ((code_point >> 6U) & 0x3FU));
-        put(0x80U | (code_point & 0x3FU));
-    }
-}
-
 std::size_t unit_size(Encoding encoding) {
     switch (encoding) {
     case Encoding::Utf16Le:
@@ -178,7 +161,7 @@ std::optional<std::string> wide_to_utf8(std::string_view bytes, Encoding encodin
         if (size == 4 && value >= 0xD800U && value <= 0xDFFFU) {
             return std::nullopt;
         }
-        append_utf8(out, value);
+        utf8::append(out, value);
     }
     return out;
 }
@@ -188,7 +171,7 @@ std::string windows_1252_to_utf8(std::string_view bytes) {
     out.reserve(bytes.size() + (bytes.size() / 8));
     for (std::size_t at = 0; at < bytes.size(); ++at) {
         const std::uint8_t byte = byte_at(bytes, at);
-        append_utf8(out, byte >= 0x80U && byte < 0xA0U ? windows_1252.at(byte - 0x80U) : byte);
+        utf8::append(out, byte >= 0x80U && byte < 0xA0U ? windows_1252.at(byte - 0x80U) : byte);
     }
     return out;
 }
