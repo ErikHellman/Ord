@@ -11,8 +11,8 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     for (const std::string& file : {bytes, "ord-crash 1\nsignal 11\n" + bytes}) {
         if (const auto report = ord::read_crash_report(file)) {
             const std::string item = ord::crash_item({}, *report, "event");
-            CHECK(!item.contains('\n') && item.ends_with('}'));
-            CHECK(!ord::ended_session_item({}, *report).empty());
+            fuzz::check(!item.contains('\n') && item.ends_with('}'));
+            fuzz::check(!ord::ended_session_item({}, *report).empty());
         }
     }
     ord::VakaQueue queue;
@@ -20,9 +20,9 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     queue.decode("10:ord-vaka 1" + bytes);
     ord::VakaQueue again;
     again.decode(queue.encode());
-    CHECK(again.size() == queue.size());
+    fuzz::check(again.size() == queue.size());
     if (const auto query = ord::reportable_query(bytes)) {
-        CHECK(!query->contains('/') && !query->contains('@') && query->size() <= 400);
+        fuzz::check(!query->contains('/') && !query->contains('@') && query->size() <= 400);
     }
     return 0;
 }
