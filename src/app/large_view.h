@@ -3,6 +3,7 @@
 #pragma once
 
 #include "large_file.h"
+#include "spoken.h"
 #include "text_layouts.h"
 
 #include <QPointer>
@@ -14,7 +15,7 @@ namespace ord {
 
 // Shows the lines of a LargeFile. It holds only some screens of them as a text, which it lays out
 // as the editor does. The scroll position is the first line and the hidden part of its height.
-class LargeView : public QQuickItem {
+class LargeView : public QQuickItem, public Spoken {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(ord::LargeFile* file READ file WRITE setFile NOTIFY fileChanged FINAL)
@@ -34,6 +35,7 @@ class LargeView : public QQuickItem {
     Q_PROPERTY(double visiblePart READ visiblePart NOTIFY scrolled FINAL)
     // "Ln 1,234, Col 5"
     Q_PROPERTY(QString place READ place NOTIFY placeChanged FINAL)
+    Q_PROPERTY(QString caretLine READ caretLine NOTIFY placeChanged FINAL) // its text
 
 public:
     explicit LargeView(QQuickItem* parent = nullptr);
@@ -61,7 +63,10 @@ public:
     std::uint64_t anchor() const { return anchor_; }
     std::uint64_t caret() const { return caret_; }
     void setCaret(std::uint64_t offset, bool select = false);
-    // The lines on the screen, for tests
+    // The lines on the screen
+    QString spokenText() const override { return shownLines().join(u'\n'); }
+    qsizetype spokenPlace() const override;
+    QString caretLine() const;
     QStringList shownLines() const;
     std::uint64_t topLine() const;
 

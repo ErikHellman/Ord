@@ -36,6 +36,7 @@ FocusScope {
             page.pane.menuWanted("edit", clicked);
         }
         Item { id: clicked; height: 20 }
+        Speaker { text: view.activeFocus ? page.file.spoken : "" }
         Keys.onEscapePressed: {
             if (page.document.problem !== "")
                 page.document.forgetProblem();

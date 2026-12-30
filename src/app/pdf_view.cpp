@@ -439,6 +439,11 @@ std::shared_ptr<const Pdf::Text> PdfView::textOf(int page) const {
     return found != texts_.end() ? found->second : nullptr;
 }
 
+QString PdfView::spokenText() const {
+    const auto text = viewer_ != nullptr ? textOf(viewer_->currentPage() - 1) : nullptr;
+    return text != nullptr ? QString::fromStdString(text->text) : QString();
+}
+
 QSGNode* PdfView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {
     auto* root = static_cast<ViewNode*>(old);
     if (root == nullptr) {

@@ -4,6 +4,7 @@
 
 #include "background.h"
 #include "pdf_viewer.h"
+#include "spoken.h"
 
 #include <QColor>
 #include <QImage>
@@ -23,7 +24,7 @@ namespace ord {
 
 // Draws the pages that are on the screen, in tiles. A tile shows as it was, in another size, until
 // the sharp one is there.
-class PdfView : public QQuickItem {
+class PdfView : public QQuickItem, public Spoken {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(ord::PdfViewer* viewer READ viewer WRITE setViewer NOTIFY viewerChanged FINAL)
@@ -56,6 +57,10 @@ public:
     Q_INVOKABLE void zoomAt(QPointF point, double factor);
     Q_INVOKABLE void fit();
     void scrollBy(double dx, double dy);
+
+    // The page that shows
+    QString spokenText() const override;
+    qsizetype spokenPlace() const override { return 0; }
 
     // For tests
     QRectF areaOf(int page) const;

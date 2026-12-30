@@ -661,6 +661,23 @@ QStringList LargeView::shownLines() const {
     return result;
 }
 
+qsizetype LargeView::spokenPlace() const {
+    if (entries_.empty()) {
+        return 0;
+    }
+    const BlockId here = layouts_.blockOf(textOf(caret_));
+    qsizetype place = 0;
+    for (std::size_t line = top_.line; line < here.line; ++line) {
+        place += layouts_.at({.line = line}).layout->text().size() + 1;
+    }
+    return here.line < top_.line ? 0 : place + layouts_.columnOf(here, textOf(caret_));
+}
+
+QString LargeView::caretLine() const {
+    return entries_.empty() ? QString()
+                            : layouts_.at(layouts_.blockOf(textOf(caret_))).layout->text();
+}
+
 QSGNode* LargeView::updatePaintNode(QSGNode* old, UpdatePaintNodeData* /*data*/) {
     auto* root = static_cast<ViewNode*>(old);
     if (root == nullptr) {

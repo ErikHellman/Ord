@@ -267,3 +267,24 @@ TEST(PagePicturesTest, Names) {
     EXPECT_TRUE(path("ftp://host/x.png").isEmpty());
     EXPECT_TRUE(path("#x").isEmpty());
 }
+
+TEST_F(PageViews, SayTheirTextToScreenReaders) {
+    SpokenAccessible::install();
+    show("# Title\n\nSome *text* here.\n\n3. three\n4. four\n\n- [x] ready\n\n| a | b "
+         "|\n|---|---|\n| 1 "
+         "| 2 |\n");
+    EXPECT_EQ(view->spokenText().toStdString(), "Title\nSome text here.\n3. three\n4. four\n"
+                                                "Done: ready\na\tb\n1\t2\n");
+    EXPECT_EQ(view->spokenPlace(), 0);
+    QAccessibleInterface* all = QAccessible::queryAccessibleInterface(view);
+    ASSERT_NE(all, nullptr);
+    ASSERT_NE(all->textInterface(), nullptr);
+    int start = -1;
+    int end = -1;
+    EXPECT_EQ(all->textInterface()->textAtOffset(8, QAccessible::LineBoundary, &start, &end),
+              u"Some text here.\n");
+    EXPECT_EQ(all->textInterface()->text(0, 5), u"Title");
+    EXPECT_EQ(all->textInterface()->text(-5, 9999).size(), view->spokenText().size());
+    EXPECT_TRUE(all->state().readOnly);
+    EXPECT_EQ(all->editableTextInterface(), nullptr);
+}

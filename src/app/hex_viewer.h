@@ -75,6 +75,8 @@ class HexViewer : public Viewer {
     Q_PROPERTY(QString size READ sizeText NOTIFY bytesChanged FINAL)
     // "0x1F (31)"
     Q_PROPERTY(QString place READ place NOTIFY caretChanged FINAL)
+    // For screen readers: the byte and its place
+    Q_PROPERTY(QString spoken READ spoken NOTIFY caretChanged FINAL)
     // "16 bytes", or nothing
     Q_PROPERTY(QString selection READ selectionText NOTIFY caretChanged FINAL)
     Q_PROPERTY(bool editing READ isEditing WRITE setEditing NOTIFY editingChanged FINAL)
@@ -97,6 +99,7 @@ public:
     const HexFile& bytes() const { return bytes_; }
     QString sizeText() const;
     QString place() const;
+    QString spoken() const;
     QString selectionText() const;
     bool isEditing() const { return editing_; }
     void setEditing(bool on);

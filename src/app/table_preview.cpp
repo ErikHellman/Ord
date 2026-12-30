@@ -404,6 +404,19 @@ void TablePreview::choose(const QString& menu, int index) {
     }
 }
 
+QString TablePreview::spokenRow(std::uint32_t row) const {
+    constexpr std::size_t most_columns = 50;
+    QStringList cells;
+    for (std::size_t i = 0; i < std::min(table_->columns(), most_columns); ++i) {
+        const std::string cell = table_->cell(row, i);
+        if (!cell.empty()) {
+            cells.push_back(
+                tr("%1: %2").arg(nameOf(static_cast<int>(i)), QString::fromStdString(cell)));
+        }
+    }
+    return cells.isEmpty() ? tr("Empty row") : cells.join(QStringLiteral(", "));
+}
+
 void TablePreview::copyCell() const {
     if (table_ != nullptr && menu_column_ && menu_row_ < table_->rows()) {
         QGuiApplication::clipboard()->setText(

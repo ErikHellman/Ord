@@ -9,6 +9,10 @@ Item {
 
     required property Picker picker
     readonly property real rowHeight: 30
+    // The chosen row, because the keyboard stays in the field
+    readonly property string spoken: picker.message !== "" ? picker.message
+                                     : picker.count === 0 ? qsTr("No results")
+                                     : rows.currentItem ? rows.currentItem.Accessible.name : ""
     readonly property real mostRows: picker.sections ? 14 : 8
 
     MouseArea {
@@ -86,6 +90,7 @@ Item {
                 visible: input.activeFocus
             }
             Accessible.name: panel.picker.hint
+            Speaker { text: panel.spoken }
             Accessible.description: qsTr("%n result(s)", "", panel.picker.count)
 
             Text {

@@ -39,6 +39,10 @@ FocusScope {
             page.pane.menuWanted("edit", clicked);
         }
         Item { id: clicked; height: 20 }
+        Speaker { text: view.activeFocus ? view.caretLine : "" }
+        Accessible.role: Accessible.Document
+        Accessible.name: qsTr("Text of %1").arg(page.document.name)
+        Accessible.description: view.place
         Keys.onEscapePressed: {
             if (page.document.problem !== "")
                 page.document.forgetProblem();

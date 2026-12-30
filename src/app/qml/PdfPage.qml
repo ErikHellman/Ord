@@ -43,6 +43,7 @@ FocusScope {
             height: view.linkArea.height
             Tip { shown: view.link !== ""; text: view.link }
         }
+        Speaker { text: page.file.ready ? qsTr("Page %1 of %2").arg(page.file.number).arg(page.file.pages) : "" }
         Accessible.role: Accessible.Document
         Accessible.name: page.document.name
         Accessible.description: qsTr("Page %1 of %2").arg(page.file.number).arg(page.file.pages)

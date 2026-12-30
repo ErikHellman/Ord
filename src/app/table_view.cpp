@@ -4,6 +4,7 @@
 
 #include "scene.h"
 
+#include <QAccessible>
 #include <QKeyEvent>
 #include <QLocale>
 #include <QQuickWindow>
@@ -524,6 +525,10 @@ void TableView::keyPressEvent(QKeyEvent* event) {
         }
         selectTo(place, false);
         showPlace(place);
+        if (QAccessible::isActive()) {
+            spoken_row_ = table_->spokenRow(table_->rows()[place]);
+            Q_EMIT rowSpoken();
+        }
     };
     const auto page = static_cast<std::ptrdiff_t>(std::max(1.0, contentHeight() / row_height_ - 1));
     const auto all = static_cast<std::ptrdiff_t>(count());

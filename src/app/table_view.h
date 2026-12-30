@@ -39,6 +39,8 @@ class TableView : public QQuickItem {
     Q_PROPERTY(double visiblePart READ visiblePart NOTIFY scrolled FINAL)
     // The whole text of the cell below the pointer, if a part of it does not show
     Q_PROPERTY(QString hiddenText READ hiddenText NOTIFY hoverChanged FINAL)
+    // For screen readers: "City: Oslo, People: 700,000" of the row that the keyboard chose
+    Q_PROPERTY(QString spokenRow MEMBER spoken_row_ NOTIFY rowSpoken FINAL)
     Q_PROPERTY(QRectF hiddenTextArea READ hiddenTextArea NOTIFY hoverChanged FINAL)
 
 public:
@@ -80,6 +82,7 @@ Q_SIGNALS:
     void scrolledByUser();
     void hoverChanged();
     void menuWanted(QPointF at);
+    void rowSpoken();
     void headerWanted(); // the keyboard goes to the header
 
 protected:
@@ -98,6 +101,7 @@ protected:
     void focusOutEvent(QFocusEvent* event) override;
 
 private:
+    QString spoken_row_;
     double contentHeight() const { return height() - headerHeight() - bottom_inset_; }
     std::size_t count() const { return table_ != nullptr ? table_->rows().size() : 0; }
     std::optional<int> columnAt(double x) const;

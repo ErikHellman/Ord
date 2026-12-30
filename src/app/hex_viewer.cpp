@@ -238,6 +238,19 @@ QString HexViewer::place() const {
     return tr("%1 (%2)").arg(hex_number(caret_), QLocale().toString(qulonglong{caret_}));
 }
 
+QString HexViewer::spoken() const {
+    const std::string byte = bytes_.read(caret_, 1);
+    if (byte.empty()) {
+        return {};
+    }
+    const auto value = static_cast<unsigned char>(byte.front());
+    const QString hex = QStringLiteral("%1").arg(value, 2, 16, QLatin1Char('0')).toUpper();
+    return value > 0x20 && value < 0x7F
+               ? tr("%1, %2, at %3")
+                     .arg(hex, QString(QLatin1Char(byte.front())), hex_number(caret_))
+               : tr("%1, at %2").arg(hex, hex_number(caret_));
+}
+
 QString HexViewer::selectionText() const {
     const auto [first, last] = selected();
     return hasSelection() ? tr("%1 bytes").arg(QLocale().toString(qulonglong{last - first + 1}))

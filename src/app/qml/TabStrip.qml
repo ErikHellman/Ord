@@ -213,4 +213,5 @@ Rectangle {
         }
     }
     Accessible.role: Accessible.PageTabList
+    Accessible.name: qsTr("Tabs")
 }

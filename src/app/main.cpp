@@ -6,6 +6,7 @@
 #include "editor_view.h"
 #include "instance.h"
 #include "remotes.h"
+#include "spoken.h"
 #include "startup_trace.h"
 #include "warm_up.h"
 #include "window_frame.h"
@@ -268,6 +269,7 @@ int main(int argc, char** argv) {
     // The first item with a role connects to the accessibility bus, which takes some milliseconds.
     // It is not necessary for the first frame: a screen reader asks for the items later.
     ord::EditorAccessible::install();
+    ord::SpokenAccessible::install();
     QAccessible::installUpdateHandler([](QAccessibleEvent* /*event*/) {});
 
     choose_text_rendering();

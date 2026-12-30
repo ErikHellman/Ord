@@ -42,6 +42,8 @@ FocusScope {
             page.pane.menuWanted("preview-row", clicked);
         }
         Item { id: clicked; height: 20 }
+        Speaker { text: view.spokenRow }
+        Speaker { text: page.file.rowsText }
         Item {
             x: view.hiddenTextArea.x
             y: view.hiddenTextArea.y

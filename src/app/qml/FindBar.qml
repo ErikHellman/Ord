@@ -98,6 +98,7 @@ Rectangle {
 
             Binding { target: field; property: "text"; value: bar.search.text }
 
+            Speaker { text: bar.search.status; wait: 600 }
             Text {
                 id: status
                 anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }

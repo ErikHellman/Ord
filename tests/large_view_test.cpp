@@ -246,3 +246,11 @@ TEST_F(LargeViews, ADocumentGoesFromTheViewerToTheEditor) {
     EXPECT_EQ(document.text().substr(0, 100), "one\ntwo\n");
     EXPECT_FALSE(document.modified());
 }
+
+TEST_F(LargeViews, SayTheLineOfTheCaret) {
+    show(1000);
+    view->setCaret(9); // in the second line
+    EXPECT_EQ(view->caretLine(), u"line 1");
+    EXPECT_EQ(view->spokenPlace(), 9);
+    EXPECT_TRUE(view->spokenText().startsWith(QStringLiteral("line 0\nline 1\n")));
+}

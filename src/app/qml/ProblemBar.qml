@@ -63,6 +63,7 @@ Rectangle {
             onClicked: bar.wanted(bar.document.problemLine, bar.document.problemColumn)
         }
     }
+    Speaker { text: words.text; urgent: true }
     Accessible.role: Accessible.AlertMessage
     Accessible.name: words.text
     NumberAnimation on opacity { from: 0; to: 1; duration: Theme.quick }

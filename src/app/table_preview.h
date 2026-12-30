@@ -157,6 +157,7 @@ public:
         menu_row_ = row;
         menu_column_ = column;
     }
+    QString spokenRow(std::uint32_t row) const; // with the names of the columns
     static std::string fold(std::string_view text);
 
     // Of the view, which can come and go. In places of rows, and in pixels

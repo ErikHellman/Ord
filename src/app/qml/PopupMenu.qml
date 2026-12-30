@@ -35,6 +35,9 @@ Item {
         event.accepted = true;
     }
 
+    Accessible.role: Accessible.PopupMenu
+    Accessible.name: qsTr("Menu")
+
     MouseArea {
         anchors.fill: parent
         acceptedButtons: Qt.AllButtons
@@ -115,6 +118,9 @@ Item {
                     TapHandler { onTapped: menu.chosen(row.index) }
                     Accessible.role: Accessible.MenuItem
                     Accessible.name: row.modelData.label
+                    Accessible.focusable: true
+                    Accessible.focused: menu.marked === row.index
+                    Accessible.checkable: row.modelData.checked === true
                     Accessible.checked: row.modelData.checked
                     Accessible.onPressAction: menu.chosen(row.index)
                 }

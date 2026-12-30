@@ -4,6 +4,7 @@
 
 #include "page_layout.h"
 #include "page_preview.h"
+#include "spoken.h"
 
 #include <QPointer>
 #include <QQuickItem>
@@ -19,7 +20,7 @@
 namespace ord {
 
 // Draws a page: the blocks that are on the screen, each with its text, shapes and pictures.
-class PageView : public QQuickItem {
+class PageView : public QQuickItem, public Spoken {
     Q_OBJECT
     QML_ELEMENT
     Q_PROPERTY(ord::PagePreview* page READ page WRITE setPage NOTIFY lookChanged FINAL)
@@ -73,6 +74,9 @@ public:
     // Goes to the heading of a link such as #name. False if there is none.
     Q_INVOKABLE bool showAnchor(const QString& name);
     void showLine(double line);
+
+    QString spokenText() const override;
+    qsizetype spokenPlace() const override;
 
     // For tests
     PageLayout* layout() const { return layout_.get(); }

@@ -747,6 +747,47 @@ QString PageView::selectedText() const {
     return all;
 }
 
+QString PageView::spokenText() const {
+    QString all;
+    if (layout_ == nullptr) {
+        return all;
+    }
+    const Page& page = layout_->page();
+    std::int32_t item = -1;
+    for (const PageBlock& block : page.blocks) {
+        // The number or the point of an item, before its first block
+        if (block.container >= 0 && block.container != item) {
+            const PageContainer& around =
+                page.containers[static_cast<std::size_t>(block.container)];
+            if (around.kind == PageContainer::Kind::Item) {
+                all += around.task == PageContainer::Task::Done ? tr("Done:") + u' '
+                       : around.task == PageContainer::Task::Open
+                           ? tr("Not done:") + u' '
+                           : QString::fromStdString(around.marker) + u' ';
+            }
+        }
+        item = block.container;
+        all += QString::fromStdString(block.text.text);
+        for (const std::vector<PageCell>& row : block.rows) {
+            for (const PageCell& cell : row) {
+                all +=
+                    QString::fromStdString(cell.text.text) + (&cell == &row.back() ? u'\n' : u'\t');
+            }
+        }
+        if (!all.isEmpty() && !all.endsWith(u'\n')) {
+            all += u'\n';
+        }
+    }
+    all.replace(QChar::LineSeparator, u'\n');
+    all.replace(QChar::Nbsp, u' ');
+    return all;
+}
+
+qsizetype PageView::spokenPlace() const {
+    const auto end = static_cast<double>(spokenText().size());
+    return static_cast<qsizetype>(scrollPosition() * end);
+}
+
 void PageView::copy() const {
     if (hasSelection()) {
         QGuiApplication::clipboard()->setText(selectedText());
