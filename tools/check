@@ -2,10 +2,13 @@
 # SPDX-FileCopyrightText: 2026 The Ord authors
 # SPDX-License-Identifier: Apache-2.0
 #
-# All checks of Ord. There is no server for them, so run this before a commit.
+# All checks of Ord. GitHub runs them for each pull request (.github/workflows/checks.yml).
 #
 #   tools/check            everything
 #   tools/check --quick    only files that differ from the last commit get the lint check
+#   tools/check format licenses    only these: format, licenses, debug, release, asan, tsan, lint
+#
+# Lint needs the build of asan. Release is not in "everything", because debug has the same tests.
 cd "$(dirname "$0")/.." || exit 1
 logs=$(mktemp -d)
 # The tools that read stacks would load debug data of the system libraries from the network.
@@ -45,7 +48,10 @@ lint() {
 run() {
     name=$1
     shift
-    if "$@" >"$logs/$name" 2>&1; then
+    case " $checks " in *" $name "*) ;; *) return ;; esac
+    if [ "$CI" ]; then # the page of the run shows the whole log
+        "$@" || { echo "FAILED  $name"; touch "$logs/failed"; }
+    elif "$@" >"$logs/$name" 2>&1; then
         echo "ok      $name"
     else
         echo "FAILED  $name"
@@ -54,13 +60,22 @@ run() {
     fi
 }
 
-[ "$1" = --quick ] && quick=1
-jobs=$(($(nproc) / 2))
+[ "$1" = --quick ] && quick=1 && shift
+for name; do
+    case $name in
+    format | licenses | debug | release | asan | tsan | lint) ;;
+    *) sed -n '/^#  /s/^# *//p' "$0"; exit 2 ;;
+    esac
+done
+jobs=$(nproc)
+[ $# = 1 ] || jobs=$((jobs / 2)) # two at a time
+checks=${*:-format licenses debug asan tsan lint}
 run format format
 run licenses licenses
 run debug preset debug &
 run asan preset asan &
 wait
+run release preset release &
 run tsan preset tsan &
 run lint lint &
 wait

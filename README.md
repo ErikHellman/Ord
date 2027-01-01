@@ -28,6 +28,7 @@ build/release/src/app/ord --dark README.md
 
 Ord is light or dark like the desktop. `--light` and `--dark` override that.
 `tools/check` runs all checks: format, licenses, lint, and the tests with each sanitizer.
+GitHub runs the same checks for each pull request, and the tests of the release build.
 
 `tools/fuzz` gives random files to all readers.
 `tools/help-pictures build/release/src/app/ord` makes the pictures of the help again.
@@ -45,6 +46,16 @@ tools/test-package arch
 They need podman, and build in containers. The results are in `build/packages`. Ubuntu has an older
 Qt, so its package brings one: put the archives of Qt 6.12.1 (with Multimedia) from download.qt.io in a folder, and
 its path in `ORD_QT`.
+
+### Releases
+
+1. Raise the version in `CMakeLists.txt`, `packaging/arch/PKGBUILD` and `packaging/fedora/ord.spec`.
+2. When that is on `main`, run `gh workflow run release.yml`. It builds and tests the three packages and
+   makes a draft of the release.
+3. Read the draft on GitHub and publish it. That also makes the tag.
+
+The packages need the secret `VAKA_INGEST_KEY` of the repository to send crash reports. With the
+secret `VAKA_TOKEN`, the workflow sends the names of functions for them to Vaka.
 
 ## Layout
 

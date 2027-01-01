@@ -1,0 +1,94 @@
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# All checks and tests of tools/check, for each pull request. "All checks" is the one that the rules
+# of main require. The run on main fills the caches, which all pull requests can read.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Format and licenses, id: format, checks: format licenses }
+          - { name: Debug tests (GCC), id: debug, checks: debug }
+          - { name: Release tests (GCC), id: release, checks: release }
+          - { name: Address sanitizer tests and lint (Clang), id: asan, checks: asan, then: lint }
+          - { name: Thread sanitizer tests (Clang), id: tsan, checks: tsan }
+    # Arch has the newest compilers and Qt, as Ord needs.
+    container:
+      image: archlinux:latest
+      # The sanitizers turn off random addresses and read the program from outside. The keyring locks
+      # its memory.
+      options: --security-opt seccomp=unconfined --cap-add SYS_PTRACE --cap-add IPC_LOCK
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.cache/ccache
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 500M
+    steps:
+      - name: Install the tools
+        run: pacman -Syu --noconfirm --needed clang git
+
+      - name: Install Qt and the libraries
+        if: matrix.id != 'format'
+        run: >
+          pacman -S --noconfirm --needed base-devel ccache cmake dbus fontconfig freetype2
+          gnome-keyring gtest harfbuzz libarchive libglvnd libreoffice-fresh libsecret llvm md4c mold
+          ninja openssh pcre2 qt6-base qt6-declarative qt6-imageformats qt6-multimedia qt6-svg
+          qt6-wayland tree-sitter wayland wayland-protocols zlib
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the compiled files of earlier runs
+        if: matrix.id != 'format'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .cache/ccache
+          key: ccache-${{ matrix.id }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: ccache-${{ matrix.id }}-
+
+      # Not as root, which can read and write all files, so that some tests would have no meaning.
+      - name: Make a normal user
+        run: |
+          useradd -m builder
+          mkdir -p .cache
+          chown -R builder .
+
+      - name: Get the library for PDFs
+        if: matrix.id != 'format'
+        run: su builder -c tools/get-pdfium
+
+      - name: ${{ matrix.checks }}
+        run: su builder -c 'tools/check ${{ matrix.checks }}'
+
+      - name: ${{ matrix.then || 'nothing more' }}
+        if: matrix.then && !cancelled()
+        run: su builder -c 'tools/check ${{ matrix.then }}'
+
+  all:
+    name: All checks
+    if: always()
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: All of them must be good
+        run: '[ "${{ needs.check.result }}" = success ]'
