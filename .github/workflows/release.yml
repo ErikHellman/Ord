@@ -107,7 +107,7 @@ jobs:
         with:
           persist-credentials: false
 
-      # Ubuntu has an older Qt, so its package brings one. aqt compares the checksums.
+      # Ubuntu has an older Qt, so its package brings one.
       - name: Get Qt
         if: matrix.distribution == 'ubuntu'
         run: |
@@ -117,7 +117,7 @@ jobs:
               --keep --archive-dest "$RUNNER_TEMP/qt-archives" --outputdir "$RUNNER_TEMP/qt"
           find "$RUNNER_TEMP/qt-archives" -name '*.7z' -mindepth 2 -exec mv -t "$RUNNER_TEMP/qt-archives" {} +
           cd "$RUNNER_TEMP/qt-archives"
-          sha256sum -- *.7z
+          sha256sum -c "$GITHUB_WORKSPACE/packaging/ubuntu/qt-$QT_VERSION.sha256"
           set -- *.7z
           [ $# = 6 ] # tools/package takes all that are there
           echo "ORD_QT=$RUNNER_TEMP/qt-archives" >>"$GITHUB_ENV"
