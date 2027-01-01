@@ -1,0 +1,248 @@
+<!doctype html>
+<!-- SPDX-FileCopyrightText: 2026 The Ord authors -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en" data-theme-name="honey">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ord: a beautiful, fast text editor for Linux</title>
+  <meta name="description" content="Ord is a free, native text editor for the Linux desktop. It opens in a tenth of a second, edits files on other computers through ssh, and shows PDFs, tables, pictures, archives, programs and logs of any size.">
+  <meta name="theme-color" content="#F5EEE1" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#16120E" media="(prefers-color-scheme: dark)">
+  <link rel="canonical" href="https://erikhellman.github.io/Ord/">
+  <link rel="icon" type="image/svg+xml" href="assets/ord.svg">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://erikhellman.github.io/Ord/">
+  <meta property="og:title" content="Ord: a beautiful, fast text editor for Linux">
+  <meta property="og:description" content="Free and native. Opens in a tenth of a second, edits files through ssh, and shows almost any file that you have.">
+  <meta property="og:image" content="https://erikhellman.github.io/Ord/assets/og.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preload" href="fonts/Nunito-800.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="themes.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="main.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Go to the content</a>
+  <header class="nav">
+    <a class="brand" href="#top" aria-label="Ord, to the top"><img src="assets/ord.svg" alt="" width="36" height="36">Ord</a>
+    <nav aria-label="Sections">
+      <a href="#speed">Speed</a>
+      <a href="#formats">Formats</a>
+      <a href="#code">Code</a>
+      <a href="#remote">Remote files</a>
+      <a href="#desktop">Desktop</a>
+      <a href="https://github.com/ErikHellman/Ord">GitHub</a>
+    </nav>
+    <a class="btn small" href="#get">Get Ord</a>
+  </header>
+
+  <main id="main">
+    <section class="hero" id="top">
+      <img class="hero-icon" src="assets/ord.svg" alt="The Ord icon: a cream letter o and a yellow text cursor on blue" width="84" height="84">
+      <h1>A beautiful, fast text editor for&nbsp;Linux<span class="caret" aria-hidden="true"></span></h1>
+      <p class="lead">Ord opens in a tenth of a second. It edits the files on your computer and on your servers, and it shows almost everything else: PDFs, tables, pictures, archives, even programs.</p>
+      <div class="cta">
+        <a class="btn" href="#get">Get Ord</a>
+        <a class="btn quiet" href="https://github.com/ErikHellman/Ord">Source on GitHub</a>
+      </div>
+      <p class="fine">Free and open source · Ubuntu, Fedora and Arch</p>
+      <figure class="window hero-window">
+        <picture>
+          <source srcset="shots/hero-honey-dark.webp" media="(prefers-color-scheme: dark)">
+          <img src="shots/hero-honey-light.webp" data-shot="hero" alt="Ord with a C++ file, three tabs, and a folder in the sidebar with its changed and new files in color" width="1600" height="1133">
+        </picture>
+      </figure>
+      <div class="themebar js-only" hidden>
+        <p id="theme-label">Ord has six themes. Try one on this page.</p>
+        <div class="swatches" role="radiogroup" aria-labelledby="theme-label"></div>
+        <button class="look" type="button"></button>
+      </div>
+    </section>
+
+    <section class="section" id="speed">
+      <div class="row">
+        <div class="text">
+          <h2>Open before you let go of the key</h2>
+          <p>Ord is native C++ and Qt, without a web browser inside. It loads the video player when you open a video, not before.</p>
+          <p>Big files do not slow it down. A log of 5.1 GB opens at once, because Ord reads only the part that you see. A search through all of it takes half a second.</p>
+        </div>
+        <figure class="window"><picture>
+          <source srcset="shots/log-honey-dark.webp" media="(prefers-color-scheme: dark)">
+          <img src="shots/log-honey-light.webp" data-shot="log" alt="A log with two million lines in Ord, and a search for ERROR with the number of matches" width="1600" height="1133" loading="lazy">
+        </picture></figure>
+      </div>
+      <dl class="figures">
+        <div><dt>from start to the first text on the screen</dt><dd>0.11&nbsp;s</dd></div>
+        <div><dt>from a key to its letter, before the next frame</dt><dd>10&nbsp;ms</dd></div>
+        <div><dt>of memory with a source file open</dt><dd>63&nbsp;MB</dd></div>
+      </dl>
+      <p class="fine center">Medians of Ord 0.5 on a Framework laptop with a Ryzen 7 7840U, in power-saver mode. The window also uses 141 MB of graphics memory.</p>
+    </section>
+
+    <section class="section" id="formats">
+      <h2 class="center">Whatever the file is, open it</h2>
+      <p class="lead center">What Ord cannot show in any other way opens as bytes, not as an error.</p>
+      <div class="picks js-only" role="tablist" aria-label="Kind of file" hidden>
+        <button role="tab" id="pick-pdf" aria-controls="format-shot" aria-selected="true">PDF</button>
+        <button role="tab" id="pick-markdown" aria-controls="format-shot" aria-selected="false" tabindex="-1">Markdown</button>
+        <button role="tab" id="pick-table" aria-controls="format-shot" aria-selected="false" tabindex="-1">CSV</button>
+        <button role="tab" id="pick-program" aria-controls="format-shot" aria-selected="false" tabindex="-1">Programs</button>
+      </div>
+      <div id="format-shot" role="tabpanel" aria-labelledby="pick-pdf">
+        <p class="pick-text">Highlight text, add notes and text boxes, and draw with a pen. Ord saves it all in the PDF.</p>
+        <figure class="window wide"><picture>
+          <source srcset="shots/pdf-honey-dark.webp" media="(prefers-color-scheme: dark)">
+          <img src="shots/pdf-honey-light.webp" data-shot="pdf" alt="A PDF in Ord with the bar for annotations" width="1600" height="1133" loading="lazy">
+        </picture></figure>
+      </div>
+      <div class="lists">
+        <div><h3>Text and code</h3><p>C, C++, Rust, Go, Python, TypeScript, Java, Kotlin, Swift, Zig, shell, SQL, HTML, CSS, JSON, YAML, TOML, Markdown and more</p></div>
+        <div><h3>Documents</h3><p>PDF, and Word, Excel, PowerPoint and OpenDocument if LibreOffice is there</p></div>
+        <div><h3>Data and mail</h3><p>CSV as a table, calendars, mails, RTF, certificates</p></div>
+        <div><h3>Pictures and sound</h3><p>PNG, JPEG, SVG, WebP, videos, music and MIDI</p></div>
+        <div><h3>Archives</h3><p>ZIP, tar and others, with a list of what is inside</p></div>
+        <div><h3>Programs and bytes</h3><p>The symbols of ELF, PE and Mach-O files, fonts, and a hex view that can edit</p></div>
+      </div>
+    </section>
+
+    <section class="section rows" id="code">
+      <div class="row">
+        <div class="text">
+          <h2>Find everything with one key</h2>
+          <p><kbd>Ctrl</kbd> <kbd>K</kbd> and a few letters find a command, a file, a tab or a theme. Each command shows its own key, so this is also where you learn them.</p>
+        </div>
+        <figure class="window"><picture>
+          <source srcset="shots/palette-honey-dark.webp" media="(prefers-color-scheme: dark)">
+          <img src="shots/palette-honey-light.webp" data-shot="palette" alt="The search of Ord over a source file, with the commands that match the letters spl" width="1600" height="1133" loading="lazy">
+        </picture></figure>
+      </div>
+      <div class="row flip">
+        <div class="text">
+          <h2>Your changes, beside the line numbers</h2>
+          <p>In a git repository, marks show what is new, changed or deleted since the last commit. <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>C</kbd> shows the old text below the line, and one click takes the change back.</p>
+        </div>
+        <figure class="window"><picture>
+          <source srcset="shots/changes-honey-dark.webp" media="(prefers-color-scheme: dark)">
+          <img src="shots/changes-honey-light.webp" data-shot="changes" alt="A changed line in Ord, with the committed text in a card below it" width="1600" height="1133" loading="lazy">
+        </picture></figure>
+      </div>
+      <div class="row">
+        <div class="text">
+          <h2>Who changed this line, and why</h2>
+          <p><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>B</kbd> shows a name beside each line. <kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>B</kbd> opens the commit of the line, with its whole message.</p>
+        </div>
+        <figure class="window"><picture>
+          <source srcset="shots/blame-honey-dark.webp" media="(prefers-color-scheme: dark)">
+          <img src="shots/blame-honey-light.webp" data-shot="blame" alt="Names beside the lines of a source file, and a card with one commit" width="1600" height="1133" loading="lazy">
+        </picture></figure>
+      </div>
+      <div class="row flip">
+        <div class="text">
+          <h2>Type once, change every line</h2>
+          <p><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>↓</kbd> adds a caret in the next line. All carets write, delete, copy and paste together, and <kbd>Esc</kbd> goes back to one.</p>
+        </div>
+        <figure class="window"><picture>
+          <source srcset="shots/carets-honey-dark.webp" media="(prefers-color-scheme: dark)">
+          <img src="shots/carets-honey-light.webp" data-shot="carets" alt="Six carets in six lines of a source file, which write the same word" width="1600" height="1133" loading="lazy">
+        </picture></figure>
+      </div>
+    </section>
+
+    <section class="section" id="remote">
+      <div class="row">
+        <div class="text">
+          <h2>Your servers, one key away</h2>
+          <p><kbd>Ctrl</kbd> <kbd>Alt</kbd> <kbd>O</kbd> lists the hosts of your <code>~/.ssh/config</code>. Open a file or a whole folder there. It gets tabs, a sidebar and colors, like the files on your computer.</p>
+          <p>Ord uses the <code>ssh</code> of your system, with your keys and settings. If the connection breaks, your text stays. If a file belongs to root, Ord offers to save it with <code>sudo</code>.</p>
+        </div>
+        <figure class="window"><picture>
+          <source srcset="shots/remote-honey-dark.webp" media="(prefers-color-scheme: dark)">
+          <img src="shots/remote-honey-light.webp" data-shot="remote" alt="The list of ssh hosts in Ord" width="1600" height="1133" loading="lazy">
+        </picture></figure>
+      </div>
+    </section>
+
+    <section class="section" id="desktop">
+      <h2 class="center">At home on your desktop</h2>
+      <ul class="facts">
+        <li><h3>Looks like it belongs</h3><p>Ord follows light and dark, high contrast and the side of the window buttons. In Hyprland, Sway and niri it has no title bar at all.</p></li>
+        <li><h3>Nothing is lost</h3><p>After you quit, after a crash and after a restart, your tabs come back, also the text that you did not save.</p></li>
+        <li><h3>Two things side by side</h3><p><kbd>Ctrl</kbd> <kbd>\</kbd> splits the window. Put code beside notes, or a Markdown text beside its page.</p></li>
+        <li><h3>Find and replace</h3><p>Matches light up while you type. Regular expressions, whole words, and <code>$1</code> in the replacement.</p></li>
+        <li><h3>Fold and format</h3><p>Hide the parts of a data file that you do not need. <kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>I</kbd> lays out JSON, YAML, TOML and XML.</p></li>
+        <li><h3>Your own keys</h3><p><kbd>F1</kbd> lists all keys, and the settings change them. The help always shows the keys that you have.</p></li>
+        <li><h3>Works with Orca</h3><p>The screen reader reads the text, the tables, the PDFs and each panel. Input methods show their text at the caret.</p></li>
+        <li><h3>As calm as you like</h3><p>Typing has small animations. Choose fewer, or none. Ord also follows the setting of your desktop.</p></li>
+      </ul>
+    </section>
+
+    <section class="section" id="terminal">
+      <div class="row">
+        <div class="text">
+          <h2>And in your terminal</h2>
+          <p>Open files, folders and hosts from a shell. Ord uses the window that is already open.</p>
+          <p>Send it the output of any program. Output that goes on, such as a log, is followed live.</p>
+        </div>
+        <pre class="term" tabindex="0" aria-label="Examples of the ord command"><code><i># at line 42, column 5</i>
+<b>$</b> ord src/main.cpp:42:5
+<i># a folder, with its files in a sidebar</i>
+<b>$</b> ord ~/project
+<i># a file on another computer</i>
+<b>$</b> ord web:/etc/hosts
+<i># the output of another program</i>
+<b>$</b> git diff | ord -
+<b>$</b> journalctl -f | ord -
+<i># the editor of git</i>
+<b>$</b> git config --global core.editor "ord -w"</code></pre>
+      </div>
+    </section>
+
+    <section class="section get" id="get">
+      <img src="assets/ord.svg" alt="" width="88" height="88" loading="lazy">
+      <h2>Get Ord</h2>
+      <p class="notice">The first release is not out yet. These commands work as soon as it is. Until then, you can <a href="https://github.com/ErikHellman/Ord#build">build Ord from its source</a>.</p>
+      <div class="picks js-only" role="tablist" aria-label="Distribution" hidden>
+        <button role="tab" id="get-ubuntu" aria-controls="panel-ubuntu" aria-selected="true">Ubuntu 26.04</button>
+        <button role="tab" id="get-fedora" aria-controls="panel-fedora" aria-selected="false" tabindex="-1">Fedora 45</button>
+        <button role="tab" id="get-arch" aria-controls="panel-arch" aria-selected="false" tabindex="-1">Arch</button>
+      </div>
+      <div class="panel" id="panel-ubuntu" role="tabpanel" aria-labelledby="get-ubuntu">
+        <h3>Ubuntu 26.04</h3>
+        <pre class="term" tabindex="0"><code>curl -fsSL https://erikhellman.github.io/Ord/packages/ord.sources | sudo tee /etc/apt/sources.list.d/ord.sources
+sudo apt update
+sudo apt install ord</code></pre>
+      </div>
+      <div class="panel" id="panel-fedora" role="tabpanel" aria-labelledby="get-fedora">
+        <h3>Fedora 45</h3>
+        <pre class="term" tabindex="0"><code>curl -fsSL https://erikhellman.github.io/Ord/packages/ord.repo | sudo tee /etc/yum.repos.d/ord.repo
+sudo dnf install ord</code></pre>
+      </div>
+      <div class="panel" id="panel-arch" role="tabpanel" aria-labelledby="get-arch">
+        <h3>Arch</h3>
+        <!-- FINGERPRINT: the one of the signing key, when Erik has made it -->
+        <pre class="term" tabindex="0"><code>curl -fsSLO https://erikhellman.github.io/Ord/packages/ord.asc
+sudo pacman-key --add ord.asc
+sudo pacman-key --lsign-key FINGERPRINT
+printf '\n[ord]\nSigLevel = Required\nServer = https://erikhellman.github.io/Ord/packages/arch/$arch\n' | sudo tee -a /etc/pacman.conf
+sudo pacman -Syu ord</code></pre>
+      </div>
+      <p class="fine">For 64-bit Intel and AMD computers. Updates come with those of your system. <a href="https://github.com/ErikHellman/Ord/releases">All releases</a></p>
+    </section>
+
+    <section class="section privacy" id="privacy">
+      <h2>Ord asks first</h2>
+      <p>Ord can send anonymous crash reports and counts of the features that you use. It sends nothing until you allow it, and never your files, their names or what you write in them. <a href="https://github.com/ErikHellman/Ord/blob/main/docs/privacy.md">All that Ord can send</a></p>
+      <p>This website has no cookies and counts nobody.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p><i lang="sv">Ord</i> is the Swedish word for “word”. Made in Sweden by <a href="https://hellsoft.se">Hellman Software AB</a>.</p>
+    <p><a href="https://github.com/ErikHellman/Ord/issues">Report a problem</a> <a href="https://github.com/ErikHellman/Ord/blob/main/LICENSE">Apache License 2.0</a> <a href="https://kiri.hellsoft.se">Kiri, for the Mac</a> <a href="fonts/OFL.txt">Set in Nunito</a></p>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,31 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+"""Writes website/themes.css, the colors of the website, from the palettes of the app.
+
+usage: tools/website-themes
+"""
+import pathlib, re
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+NAMES = ["honey", "matcha", "sakura", "tide", "lavender", "graphite"]
+header = (ROOT / "src/app/theme.h").read_text()
+fields = re.findall(r"^    (\w+),", header[header.index("enum class Token"):].split("};")[0], re.M)
+colors = re.findall(r"0xFF([0-9A-F]{6})", (ROOT / "src/app/palettes.h").read_text())
+assert len(colors) == len(NAMES) * 4 * len(fields), (len(colors), fields)
+
+WANTED = ["Canvas", "Surface", "Surface2", "Line", "Fg", "FgMuted", "Accent", "AccentFg", "AccentInk", "AccentSoft",
+          "Focus"]
+
+
+def values(theme, look):
+    start = (theme * 4 + look) * len(fields)
+    return dict(zip(fields, colors[start:start + len(fields)]))
+
+
+out = ["/* Made by tools/website-themes from the palettes of the app. Do not edit. */"]
+for index, name in enumerate(NAMES):
+    light, dark = values(index, 0), values(index, 1)
+    pairs = "".join(f"  --{re.sub('(?<=[a-z])(?=[A-Z])', '-', field).lower()}: light-dark(#{light[field]}, #{dark[field]});\n" for field in WANTED)
+    out.append((":root, " if index == 0 else "") + f"[data-theme-name={name}] {{\n{pairs}}}")
+(ROOT / "website/themes.css").write_text("\n".join(out) + "\n")

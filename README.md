@@ -56,6 +56,7 @@ its path in `ORD_QT`.
 | `bench` | `bench.py` measures launch, memory, typing and scrolling. |
 | `packaging` | Files for the packages of Arch, Fedora and Ubuntu. |
 | `docs` | Findings and decisions. |
+| `website` | The website, and how to make its pictures and colors. |
 
 ## Settings for development
 

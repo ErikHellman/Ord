@@ -1,0 +1,22 @@
+#include "route.h"
+
+int main() {
+    Route route("Summer", 5.5);
+    route.add({"Sandhamn", 12});
+    route.add({"Nynäshamn", 38});
+    route.add({"Landsort", 48});
+    route.add({"Trosa", 55});
+    route.add({"Arholma", 52});
+    route.add({"Öregrund", 74});
+
+    if (const Harbor* harbor = route.farthest()) {
+        std::println("{} is the farthest", harbor->name);
+    }
+
+    Route weekend("Weekend", 6);
+    weekend.add({"Grinda", 9});
+    weekend.add({"Finnhamn", 22});
+    weekend.print();
+
+    route.print();
+}

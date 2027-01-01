@@ -1,0 +1,25 @@
+#pragma once
+
+#include <string>
+#include <vector>
+
+struct Harbor {
+    std::string name;
+    double miles = 0;
+    bool guest_berths = true;
+};
+
+class Route {
+public:
+    Route(std::string name, double knots);
+
+    void add(Harbor harbor);
+    double hours() const;
+    const Harbor* farthest() const;
+    void print() const;
+
+private:
+    std::string name_;
+    double knots_ = 5.5;
+    std::vector<Harbor> harbors_;
+};
