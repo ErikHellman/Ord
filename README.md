@@ -6,15 +6,20 @@ read-only view of very large files, and six themes. It shows Markdown with diagr
 pictures, calendars, mails, RTF, PDFs, office documents, videos, sounds, archives, programs, fonts,
 certificates and the bytes of all files. It edits files on other computers through ssh. [docs/progress.md](docs/progress.md) lists what is there and what is not.
 
+The project is at <https://github.com/ErikHellman/Ord>.
+
 ## Build
 
 You need GCC 16, CMake 4.2, Ninja, mold, ccache, Qt 6.12 (Base, Declarative, Wayland, Svg, with
 private headers), md4c, libarchive, freetype, harfbuzz, zlib, wayland-protocols and GoogleTest.
-`tools/get-pdfium` gets the library for PDFs. These are optional and load at their first use: Qt
+`tools/get-pdfium` gets the library for PDFs from its release on GitHub. These are optional and load at their first use: Qt
 Multimedia for videos and sounds, LibreOffice for office documents, FluidSynth for MIDI files,
 OpenSSH for other computers and libsecret for their passwords. The `asan` and `tsan` presets use Clang.
 
 ```sh
+git clone https://github.com/ErikHellman/Ord.git
+cd Ord
+tools/get-pdfium
 cmake --preset release
 cmake --build --preset release
 ctest --preset release

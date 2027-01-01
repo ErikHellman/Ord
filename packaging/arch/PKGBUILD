@@ -6,6 +6,7 @@ pkgver=0.6.0
 pkgrel=1
 pkgdesc='A beautiful and fast text editor'
 arch=(x86_64)
+url='https://github.com/ErikHellman/Ord'
 license=(Apache-2.0 BSD-3-Clause MIT OFL-1.1)
 options=(debug strip) # The package ord-debug has the names for crash reports.
 depends=(libgcc libstdc++ glibc fontconfig freetype2 harfbuzz hicolor-icon-theme libarchive libglvnd

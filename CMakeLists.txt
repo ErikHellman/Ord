@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 The Ord authors
 # SPDX-License-Identifier: Apache-2.0
 cmake_minimum_required(VERSION 4.2)
-project(ord VERSION 0.6.0 LANGUAGES C CXX DESCRIPTION "A beautiful and fast text editor for Linux")
+project(ord VERSION 0.6.0 LANGUAGES C CXX DESCRIPTION "A beautiful and fast text editor for Linux"
+    HOMEPAGE_URL "https://github.com/ErikHellman/Ord")
 
 option(ORD_WERROR "Treat warnings as errors" ON)
 option(ORD_BENCH_HOOKS "Build the benchmark driver into ord (inactive unless ORD_BENCH is set)" ON)

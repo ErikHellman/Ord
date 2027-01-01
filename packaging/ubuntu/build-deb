@@ -86,6 +86,7 @@ Package: ord
 Version: $version
 Architecture: amd64
 Maintainer: The Ord authors <ord@localhost>
+Homepage: https://github.com/ErikHellman/Ord
 Installed-Size: $size
 Depends: $depends, libarchive13t64, libfreetype6, libharfbuzz0b, libssl3t64, ca-certificates, hicolor-icon-theme
 Recommends: git, openssh-client, libsecret-1-0, xdg-desktop-portal

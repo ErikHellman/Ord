@@ -9,6 +9,7 @@ Version:        0.6.0
 Release:        1%{?dist}
 Summary:        A beautiful and fast text editor
 License:        Apache-2.0 AND BSD-3-Clause AND MIT AND OFL-1.1
+URL:            https://github.com/ErikHellman/Ord
 Source0:        %{name}-%{version}.tar.gz
 ExclusiveArch:  x86_64 aarch64
 
