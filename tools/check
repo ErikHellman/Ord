@@ -33,7 +33,7 @@ licenses() {
 
 # Builds a preset and runs its tests. Two at a time use most of the machine.
 preset() {
-    cmake --preset "$1" >/dev/null && nice cmake --build --preset "$1" -j "$jobs" && ctest --preset "$1"
+    cmake --preset "$1" >/dev/null && nice cmake --build --preset "$1" -j "$jobs" && ctest --preset "$1" -j "$jobs"
 }
 
 lint() {
