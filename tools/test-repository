@@ -1,0 +1,120 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Makes repositories with tools/repository from small stand-ins for the packages and a key that only
+# this test has. Then apt, dnf and pacman install from them in containers, get a newer version, and
+# must refuse a package, a list and a key that somebody changed.
+#
+#   tools/test-repository
+#
+# CONTAINERS can be "docker" in place of podman.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+containers=${CONTAINERS:-podman}
+work=$(mktemp -d)
+server=
+trap '[ -z "$server" ] || kill "$server"; gpgconf --kill all; rm -rf "$work"' EXIT
+export GNUPGHOME=$work/keys
+mkdir -m 700 "$GNUPGHOME"
+gpg --batch --quiet --passphrase '' --quick-gen-key 'Test of the Ord packages' rsa3072 sign never
+
+# stand_ins <version>
+stand_ins() {
+    local version=$1 root=$work/root-$1
+    mkdir -p "$work/packages" "$root/usr/share/ord-test" "$root/DEBIAN"
+    echo "$version" >"$root/usr/share/ord-test/version"
+    printf 'Package: ord\nVersion: %s\nArchitecture: amd64\nMaintainer: Test <ord@localhost>\nDescription: Test\n' \
+        "$version" >"$root/DEBIAN/control"
+    dpkg-deb --root-owner-group --build "$root" "$work/packages/ord_${version}_amd64.deb" >/dev/null
+    printf 'Name: ord\nVersion: %s\nRelease: 1.fc45\nSummary: Test\nLicense: Apache-2.0\n%%description\nTest\n%%install\ncp -r %s/usr %%{buildroot}\n%%files\n/usr/share/ord-test\n' \
+        "$version" "$root" >"$work/ord.spec"
+    rpmbuild --quiet -bb --target x86_64 --define "_topdir $work/rpm" --define "_rpmdir $work/packages" \
+        --define '_rpmfilename %%{NAME}-%%{VERSION}-%%{RELEASE}.%%{ARCH}.rpm' "$work/ord.spec"
+    printf 'pkgname = ord\npkgbase = ord\npkgver = %s-1\npkgdesc = Test\nurl = https://localhost\nbuilddate = %s\npackager = Test\nsize = 6\narch = x86_64\n' \
+        "$version" "$(date +%s)" >"$root/.PKGINFO"
+    bsdtar --uid 0 --gid 0 -C "$root" --zstd -cf "$work/packages/ord-$version-1-x86_64.pkg.tar.zst" .PKGINFO usr
+}
+
+cat >"$work/ubuntu" <<'END'
+printf 'Acquire::Check-Valid-Until "0";\n' >/etc/apt/apt.conf.d/test
+rm -f /etc/apt/sources.list.d/* /etc/apt/sources.list
+cp /site/ord.sources /etc/apt/sources.list.d/
+get() { apt-get update && apt-get install -y ord && grep -qx "$1" /usr/share/ord-test/version; }
+forget() { apt-get purge -y ord || true; apt-get clean; rm -rf /var/lib/apt/lists/*; }
+change_list() { sed -i 's/^Date: .*/Date: Thu, 01 Jan 2026 00:00:00 UTC/' /site/ubuntu/dists/*/InRelease; }
+change_package() { echo >>$(ls /site/ubuntu/pool/*0.2*.deb); }
+END
+cat >"$work/fedora" <<'END'
+only='--repo=ord' # not the repositories of Fedora, which this test does not need
+cp /site/ord.repo /etc/yum.repos.d/
+get() { dnf -y install $only --refresh ord && dnf -y upgrade $only --refresh ord && grep -qx "$1" /usr/share/ord-test/version; }
+forget() { dnf -y remove ord || true; dnf clean all; }
+change_list() { echo >>$(ls /site/fedora/45/x86_64/repodata/repomd.xml); }
+# Also the list is new and signed here, so that only the signature of the package is wrong.
+change_package() { cp -r /unsigned/fedora /site/; }
+END
+cat >"$work/arch" <<'END'
+pacman-key --init
+pacman-key --add /site/ord.asc
+pacman-key --lsign-key "$(gpg --show-keys --with-colons /site/ord.asc | awk -F: '/^fpr/ {print $10; exit}')"
+sed -i '/^\[core\]/,$d' /etc/pacman.conf
+printf '[ord]\nSigLevel = Required\nServer = %s/arch/$arch\n' "$ADDRESS" >>/etc/pacman.conf
+get() { pacman -Syyu --noconfirm ord && grep -qx "$1" /usr/share/ord-test/version; }
+forget() { pacman -R --noconfirm ord || true; rm -rf /var/cache/pacman/pkg/* /var/lib/pacman/sync/*; }
+change_list() { echo >>/site/arch/x86_64/ord.db; }
+change_package() { echo >>$(ls /site/arch/x86_64/*.zst); }
+END
+cat >"$work/steps" <<'END'
+set -e
+# /site is a copy for this container, and the server of the test gives it out.
+exec 3>&1 >/tmp/log 2>&1
+trap '[ $? = 0 ] || tail -40 /tmp/log >&3' EXIT
+say() { echo "$DISTRIBUTION: $1" >&3; }
+# The sleep gives the files another time, which the server compares in seconds.
+serve() { sleep 1; find /site -mindepth 1 -delete; cp -r "$1"/. /site; }
+refuse() { if get "$1"; then echo "It did install $1"; exit 1; fi; }
+serve /old; . /distribution; get 0.1.0; say "installs"
+serve /new; get 0.2.0; say "gets the newer version"
+serve /new; forget; change_list; refuse 0.2.0; say "refuses a changed list"
+serve /new; forget; change_package; refuse 0.2.0; say "refuses a changed package"
+serve /new; forget; get 0.2.0; say "installs again"
+END
+
+port=8471
+stand_ins 0.1.0
+make() { tools/repository "$work/packages" "$work/$1" "http://127.0.0.1:$port/$2"; }
+for distribution in ubuntu fedora arch; do make "old-$distribution" $distribution; done
+cp -r "$work/old-fedora" "$work/again"
+make same fedora
+cmp "$work"/{again,same}/fedora/45/x86_64/ord-0.1.0-1.fc45.x86_64.rpm # the same file each time
+stand_ins 0.2.0
+for distribution in ubuntu fedora arch; do make "new-$distribution" $distribution; done
+# A good list for a package without a signature
+mkdir -p "$work/unsigned/fedora/45/x86_64"
+cp "$work"/packages/*.rpm "$work/unsigned/fedora/45/x86_64"
+createrepo_c --quiet "$work/unsigned/fedora/45/x86_64"
+gpg --batch --quiet --armor --detach-sign "$work/unsigned/fedora/45/x86_64/repodata/repomd.xml"
+
+mkdir -p "$work"/site/{ubuntu,fedora,arch}
+chmod 755 "$work"
+python3 -m http.server --bind 127.0.0.1 --directory "$work/site" $port >/dev/null 2>&1 &
+server=$!
+tests=()
+for distribution in ubuntu fedora arch; do
+    case $distribution in
+    ubuntu) image=docker.io/library/ubuntu:26.04 ;;
+    fedora) image=registry.fedoraproject.org/fedora:45 ;;
+    arch) image=docker.io/library/archlinux:latest ;;
+    esac
+    image_name=ORD_TEST_IMAGE_$distribution
+    "$containers" run --rm --network=host --security-opt label=disable \
+        -e DISTRIBUTION=$distribution -e ADDRESS="http://127.0.0.1:$port/$distribution" \
+        -v "$work/site/$distribution:/site" -v "$work/old-$distribution:/old:ro" \
+        -v "$work/new-$distribution:/new:ro" -v "$work/unsigned:/unsigned:ro" \
+        -v "$work/$distribution:/distribution:ro" -v "$work/steps:/steps:ro" \
+        "${!image_name:-$image}" bash /steps &
+    tests+=($!)
+done
+for test in "${tests[@]}"; do wait "$test"; done
+echo "All three install, update and refuse what is not signed"
