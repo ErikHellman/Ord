@@ -6,10 +6,12 @@
 #   gh workflow run release.yml
 #
 # The version is that of CMakeLists.txt on main. Nobody sees the draft until you publish it on GitHub,
-# and that also makes the tag. Secrets of the repository:
+# and that also makes the tag. The packages can send crash reports and usage counts (docs/privacy.md)
+# only if the repository has all of these. Without one of them, they have no code for that.
 #
-#   VAKA_INGEST_KEY   the packages send crash reports and usage counts with it (docs/privacy.md)
-#   VAKA_TOKEN        uploads the names of functions for crash reports. Optional.
+#   VAKA_URL          variable: the address of the server
+#   VAKA_INGEST_KEY   secret: what the packages send with
+#   VAKA_TOKEN        secret: uploads the names of functions for crash reports
 #
 # A pull request that changes the packages builds and tests them too, without secrets or a release.
 name: Release
@@ -45,6 +47,7 @@ jobs:
       contents: write # to see drafts
     outputs:
       version: ${{ steps.version.outputs.version }}
+      vaka: ${{ steps.vaka.outputs.vaka }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,15 +67,31 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
-          HAS_KEY: ${{ secrets.VAKA_INGEST_KEY != '' }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           fail() { echo "::error::$1"; exit 1; }
           [ "$GITHUB_REF" = refs/heads/main ] || fail "Releases come from main."
-          [ "$HAS_KEY" = true ] || fail "The secret VAKA_INGEST_KEY is missing."
           releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
           ! grep -qxF "v$VERSION" <<<"$releases" ||
               fail "There is a release or a draft v$VERSION. Raise the version, or delete the draft."
+
+      - name: With or without crash reports
+        id: vaka
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          HAS_URL: ${{ vars.VAKA_URL != '' }}
+          HAS_KEY: ${{ secrets.VAKA_INGEST_KEY != '' }}
+          HAS_TOKEN: ${{ secrets.VAKA_TOKEN != '' }}
+        run: |
+          missing=
+          [ "$HAS_URL" = true ] || missing="$missing VAKA_URL"
+          [ "$HAS_KEY" = true ] || missing="$missing VAKA_INGEST_KEY"
+          [ "$HAS_TOKEN" = true ] || missing="$missing VAKA_TOKEN"
+          if [ "$missing" ]; then
+              echo "::warning::The packages cannot send crash reports or usage counts. Missing:$missing"
+          else
+              echo "vaka=true" >>"$GITHUB_OUTPUT"
+          fi
 
   package:
     name: Package for ${{ matrix.distribution }}
@@ -103,11 +122,14 @@ jobs:
           [ $# = 6 ] # tools/package takes all that are there
           echo "ORD_QT=$RUNNER_TEMP/qt-archives" >>"$GITHUB_ENV"
 
-      - name: The key for crash reports
-        if: github.event_name == 'workflow_dispatch'
+      - name: The key and the server for crash reports
+        if: needs.version.outputs.vaka == 'true'
         env:
           VAKA_INGEST_KEY: ${{ secrets.VAKA_INGEST_KEY }}
-        run: printf %s "$VAKA_INGEST_KEY" >vaka-key
+          VAKA_URL: ${{ vars.VAKA_URL }}
+        run: |
+          printf %s "$VAKA_INGEST_KEY" >vaka-key
+          echo "VAKA_URL=$VAKA_URL" >>"$GITHUB_ENV"
 
       - name: Build and run the tests
         run: tools/package ${{ matrix.distribution }}
@@ -181,17 +203,13 @@ jobs:
 
       # Before the draft, so that no release is without them. Vaka finds a file by its build ID.
       - name: Send the names for crash reports to Vaka
-        if: github.event_name == 'workflow_dispatch'
+        if: needs.version.outputs.vaka == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VAKA_TOKEN: ${{ secrets.VAKA_TOKEN }}
-          VAKA_URL: https://vaka.hellman.cloud
+          VAKA_URL: ${{ vars.VAKA_URL }}
           VAKA_PROJECT: ord-linux
         run: |
-          if [ -z "$VAKA_TOKEN" ]; then
-              echo "::warning::Without the secret VAKA_TOKEN, crash reports have no names of functions."
-              exit 0
-          fi
           gh release download v0.9.3 --repo ErikHellman/vaka --pattern vaka-x86_64-unknown-linux-gnu.tar.gz --dir "$RUNNER_TEMP"
           mkdir "$RUNNER_TEMP/vaka"
           tar -xzf "$RUNNER_TEMP/vaka-x86_64-unknown-linux-gnu.tar.gz" -C "$RUNNER_TEMP/vaka"
@@ -201,6 +219,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
+          VAKA: ${{ needs.version.outputs.vaka }}
         run: |
           cat >notes.md <<EOF
           | Distribution | Install |
@@ -211,5 +230,7 @@ jobs:
 
           The Ubuntu package contains Qt $QT_VERSION and FFmpeg under the LGPL. Their source is in \`ord-$VERSION-ubuntu-libraries-source.tar\`.
           EOF
+          [ "$VAKA" = true ] ||
+              printf '\nThese packages cannot send crash reports or usage counts.\n' >>notes.md
           gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "Ord $VERSION" \
               --notes-file notes.md --generate-notes release/*

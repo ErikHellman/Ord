@@ -54,8 +54,9 @@ its path in `ORD_QT`.
    makes a draft of the release.
 3. Read the draft on GitHub and publish it. That also makes the tag.
 
-The packages need the secret `VAKA_INGEST_KEY` of the repository to send crash reports. With the
-secret `VAKA_TOKEN`, the workflow sends the names of functions for them to Vaka.
+The packages can send crash reports and usage counts only if the repository has the variable `VAKA_URL`
+and the secrets `VAKA_INGEST_KEY` and `VAKA_TOKEN`. Without one of them, they have no code for that. A
+local build needs `ORD_VAKA_ENDPOINT` and `ORD_VAKA_KEY`.
 
 ## Layout
 
