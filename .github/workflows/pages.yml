@@ -1,0 +1,157 @@
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Publishes the site of Ord on GitHub Pages: the folder website at its root, and the repositories for
+# apt, dnf and pacman in packages/ (docs/packages.md). Each run replaces the whole site, so both come
+# from here. It runs when the website changes, when a release is published, and by hand:
+#
+#   gh workflow run pages.yml
+#
+# The packages come from the three newest published releases. Without packaging/repository/ord.asc,
+# which tools/make-package-key makes, the site has no packages.
+#
+#   PACKAGE_SIGNING_KEY   secret of the environment github-pages, which only main can use
+name: Pages
+
+on:
+  workflow_dispatch:
+  release:
+    types: [published, unpublished, deleted]
+  push:
+    branches: [main]
+    paths:
+      - website/**
+      - packaging/repository/**
+      - tools/repository
+      - .github/workflows/pages.yml
+  pull_request:
+    paths:
+      - packaging/repository/**
+      - tools/repository
+      - tools/test-repository
+      - .github/workflows/pages.yml
+
+permissions:
+  contents: read
+
+jobs:
+  # With a key of its own and stand-ins for the packages
+  test:
+    name: Test the repositories
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the tools
+        run: >
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          apt-utils createrepo-c libarchive-tools makepkg pacman-package-manager rpm
+      - run: tools/test-repository
+
+  # A release runs with its tag, which cannot use the key. So it starts this again on main.
+  start:
+    name: Start on main
+    if: github.event_name == 'release'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main --repo "$GITHUB_REPOSITORY"
+
+  publish:
+    name: Publish
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    concurrency: pages
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Is there something to publish
+        id: content
+        run: |
+          if [ -d website ] || [ -e packaging/repository/ord.asc ]; then
+              echo "some=true" >>"$GITHUB_OUTPUT"
+          else
+              echo "::notice::There is no website and no key for the packages yet."
+          fi
+
+      - id: pages
+        if: steps.content.outputs.some == 'true'
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - name: The website
+        if: steps.content.outputs.some == 'true'
+        run: |
+          mkdir site
+          [ ! -d website ] || cp -r website/. site
+          [ ! -e site/packages ] # the place of the repositories
+
+      - name: Get the packages of the releases
+        id: releases
+        if: steps.content.outputs.some == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -e packaging/repository/ord.asc ]; then
+              echo "::notice::There is no key for the packages yet, so the site has none."
+              exit
+          fi
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '[.[] | select((.draft or .prerelease) | not)][:3][].tag_name')
+          mkdir packages
+          for tag in $tags; do
+              gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "release-$tag" \
+                  --pattern '*.deb' --pattern '*.rpm' --pattern '*.pkg.tar.zst' --pattern SHA256SUMS
+              (cd "release-$tag" && sha256sum -c --ignore-missing SHA256SUMS)
+              rm "release-$tag/SHA256SUMS"
+              mv "release-$tag"/* packages
+          done
+          if [ "$tags" ]; then
+              echo "found=true" >>"$GITHUB_OUTPUT"
+          else
+              echo "::notice::There is no published release yet, so the site has no packages."
+          fi
+
+      - name: Make the repositories
+        if: steps.releases.outputs.found == 'true'
+        env:
+          PACKAGE_SIGNING_KEY: ${{ secrets.PACKAGE_SIGNING_KEY }}
+          ADDRESS: ${{ steps.pages.outputs.base_url }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends \
+              apt-utils createrepo-c libarchive-tools makepkg pacman-package-manager rpm
+          export GNUPGHOME=$RUNNER_TEMP/keys
+          mkdir -m 700 "$GNUPGHOME"
+          trap 'gpgconf --kill all; rm -rf "$GNUPGHOME"' EXIT
+          [ "$PACKAGE_SIGNING_KEY" ] || { echo "::error::PACKAGE_SIGNING_KEY is missing."; exit 1; }
+          gpg --batch --quiet --import <<<"$PACKAGE_SIGNING_KEY"
+          tools/repository packages site/packages "$ADDRESS/packages"
+          # Computers that have the old key would refuse everything.
+          fingerprint() { gpg --show-keys --with-colons "$1" | awk -F: '/^fpr/ {print $10; exit}'; }
+          [ "$(fingerprint site/packages/ord.asc)" = "$(fingerprint packaging/repository/ord.asc)" ] ||
+              { echo "::error::PACKAGE_SIGNING_KEY does not fit packaging/repository/ord.asc."; exit 1; }
+
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        if: steps.content.outputs.some == 'true'
+        with:
+          path: site
+
+      - id: deploy
+        if: steps.content.outputs.some == 'true'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

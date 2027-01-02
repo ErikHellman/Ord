@@ -1,0 +1,47 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Makes the key that signs the repositories for apt, dnf and pacman. Once, by the owner of the
+# project:
+#
+#   tools/make-package-key <new file for your copy of the secret key>
+#
+# It turns on GitHub Pages, lets only main use its environment, stores the secret key there as
+# PACKAGE_SIGNING_KEY, and writes the public key to packaging/repository/ord.asc for a commit. Keep
+# the copy in a password manager and delete the file. Without it you cannot move to another host, and
+# a new key means that every user must set up the repository again.
+set -euo pipefail
+[ $# = 1 ] || { sed -n '/^#  /s/^# *//p' "$0"; exit 2; }
+copy=$(realpath "$1")
+cd "$(dirname "$0")/.."
+public=packaging/repository/ord.asc
+[ ! -e "$copy" ] || { echo "$copy exists." >&2; exit 1; }
+[ ! -e $public ] || { echo "There is a key already: $public" >&2; exit 1; }
+repository=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
+
+GNUPGHOME=$(mktemp -d)
+export GNUPGHOME
+trap 'gpgconf --kill all; rm -rf "$GNUPGHOME"' EXIT
+# RSA, because all versions of the three programs know it. No end date: when a key ends, computers get
+# no updates until their users act.
+gpg --batch --quiet --passphrase '' --quick-gen-key "Ord packages (https://github.com/$repository)" \
+    rsa4096 sign never
+(umask 077 && gpg --batch --armor --export-secret-keys >"$copy")
+
+gh api "repos/$repository/pages" --silent 2>/dev/null ||
+    gh api -X POST "repos/$repository/pages" -f build_type=workflow --silent
+environment=repos/$repository/environments/github-pages
+gh api -X PUT "$environment" --silent --input - <<END
+{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+END
+policies=$(gh api "$environment/deployment-branch-policies" --jq '.branch_policies[].name')
+grep -qx main <<<"$policies" ||
+    gh api -X POST "$environment/deployment-branch-policies" -f name=main --silent
+gh secret set PACKAGE_SIGNING_KEY --env github-pages --repo "$repository" <"$copy"
+
+mkdir -p "$(dirname $public)"
+gpg --batch --armor --export >$public
+echo "The secret key is on GitHub. Your copy is $copy: put it in a password manager, then delete the file."
+echo "Commit $public. Its fingerprint:"
+gpg --show-keys --with-colons $public | awk -F: '/^fpr/ {print $10; exit}'

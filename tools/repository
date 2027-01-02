@@ -1,0 +1,115 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Makes the signed repositories for apt, dnf and pacman from packages of tools/package.
+#
+#   tools/repository <folder with packages> <new folder> <address of the new folder>
+#
+# The key ring of gpg must have one secret key, without a passphrase. docs/packages.md says how all of
+# this fits together. It needs apt-utils, createrepo-c, gpg, libarchive-tools, makepkg,
+# pacman-package-manager and rpm of Ubuntu.
+set -euo pipefail
+[ $# = 3 ] || { sed -n '/^#  /s/^# *//p' "$0"; exit 2; }
+packages=$(realpath "$1")
+mkdir "$2"
+out=$(realpath "$2")
+address=${3%/}
+# The package for Ubuntu fits only the release in packaging/ubuntu/Containerfile.
+ubuntu=resolute
+
+keys=$(gpg --batch --list-secret-keys --with-colons)
+[ "$(grep -c '^sec' <<<"$keys")" = 1 ] || { echo "There must be one secret key." >&2; exit 1; }
+key=$(awk -F: '/^fpr/ {print $10; exit}' <<<"$keys")
+made=$(awk -F: '/^sec/ {print $6}' <<<"$keys")
+sign() { gpg --batch --yes --quiet --local-user "$key" "$@"; }
+
+shopt -s nullglob
+debs=("$packages"/ord_[0-9]*_amd64.deb)
+rpms=("$packages"/ord-[0-9]*.x86_64.rpm)
+archs=("$packages"/ord-[0-9]*-x86_64.pkg.tar.zst)
+[ ${#debs[@]} -gt 0 ] && [ ${#rpms[@]} -gt 0 ] && [ ${#archs[@]} -gt 0 ] ||
+    { echo "$packages must have packages for Ubuntu, Fedora and Arch." >&2; exit 1; }
+gpg --batch --armor --export "$key" >"$out/ord.asc"
+
+# ---------------------------------------------------------------- apt
+mkdir -p "$out/ubuntu/pool" "$out/ubuntu/dists/$ubuntu/main/binary-amd64"
+cp "${debs[@]}" "$out/ubuntu/pool"
+cd "$out/ubuntu"
+index=dists/$ubuntu/main/binary-amd64
+apt-ftparchive packages pool >"$index/Packages"
+gzip -9nk "$index/Packages"
+apt-ftparchive \
+    -o APT::FTPArchive::Release::Origin=Ord -o APT::FTPArchive::Release::Label=Ord \
+    -o APT::FTPArchive::Release::Suite=$ubuntu -o APT::FTPArchive::Release::Codename=$ubuntu \
+    -o APT::FTPArchive::Release::Architectures=amd64 -o APT::FTPArchive::Release::Components=main \
+    -o APT::FTPArchive::Release::Acquire-By-Hash=yes release "dists/$ubuntu" >"$out/Release"
+mv "$out/Release" "dists/$ubuntu/Release"
+# Also by their sums, so that a cache with an older list does no harm
+for sum in SHA256 SHA512; do
+    mkdir -p "$index/by-hash/$sum"
+    for file in "$index"/Packages*; do
+        cp "$file" "$index/by-hash/$sum/$("${sum,,}sum" "$file" | cut -d' ' -f1)"
+    done
+done
+sign --clearsign -o "dists/$ubuntu/InRelease" "dists/$ubuntu/Release"
+sign --armor --detach-sign -o "dists/$ubuntu/Release.gpg" "dists/$ubuntu/Release"
+{
+    printf 'Types: deb\nURIs: %s/ubuntu\nSuites: %s\nComponents: main\nArchitectures: amd64\n' \
+        "$address" $ubuntu
+    printf 'Signed-By:\n'
+    sed 's/^$/./; s/^/ /' "$out/ord.asc"
+} >"$out/ord.sources"
+
+# ---------------------------------------------------------------- dnf
+for rpm in "${rpms[@]}"; do
+    release=$(rpm -qp --nosignature --qf '%{RELEASE}' "$rpm")
+    fedora=${release##*.fc}
+    [[ $fedora =~ ^[0-9]+$ ]] || { echo "$rpm is not for a Fedora." >&2; exit 1; }
+    mkdir -p "$out/fedora/$fedora/x86_64"
+    cp "$rpm" "$out/fedora/$fedora/x86_64"
+    # The time of the build, or of the key if that is newer. So the signed file is the same each time,
+    # and the sums that a computer already has stay right.
+    time=$(rpm -qp --nosignature --qf '%{BUILDTIME}' "$rpm")
+    [ "$time" -gt "$made" ] || time=$made
+    rpmsign --define "_gpg_name $key" --define "_gpg_digest_algo sha256" \
+        --define "_gpg_sign_cmd_extra_args --batch --faked-system-time $time!" \
+        --addsign "$out/fedora/$fedora/x86_64/$(basename "$rpm")" >/dev/null
+done
+for folder in "$out"/fedora/*/x86_64; do
+    createrepo_c --quiet "$folder"
+    sign --armor --detach-sign "$folder/repodata/repomd.xml"
+done
+cat >"$out/ord.repo" <<END
+[ord]
+name=Ord
+baseurl=$address/fedora/\$releasever/\$basearch/
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=$address/ord.asc
+END
+
+# ---------------------------------------------------------------- pacman
+# Only the newest, as in the repositories of Arch
+newest=$(printf '%s\n' "${archs[@]}" | sort -V | tail -1)
+mkdir -p "$out/arch/x86_64"
+cp "$newest" "$out/arch/x86_64"
+cd "$out/arch/x86_64"
+package=$(basename "$newest")
+time=$(bsdtar -xOf "$package" .PKGINFO | sed -n 's/^builddate = //p')
+[ "$time" -gt "$made" ] || time=$made
+sign --faked-system-time "$time!" --detach-sign "$package"
+repo-add --quiet --sign --key "$key" ord.db.tar.gz "$package"
+# Pages has no symbolic links.
+for name in ord.db ord.files; do
+    rm "$name" "$name.sig"
+    mv "$name.tar.gz" "$name"
+    mv "$name.tar.gz.sig" "$name.sig"
+done
+
+cd "$out"
+[ -z "$(find . -type l)" ]
+size=$(du -sm . | cut -f1)
+echo "$size MB in $out, signed by $key"
+[ "$size" -lt 900 ] || { echo "A site on GitHub Pages can have 1 GB." >&2; exit 1; }
