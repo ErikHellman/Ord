@@ -68,6 +68,12 @@ protected:
     void put(const fs::path& name, std::string_view content) const {
         std::ofstream(root / name) << content;
     }
+    // Of the same size and with another time, so git must read the file and use its filter.
+    void change() const {
+        put("a.txt", "one\n222\nthree\nfour\n");
+        fs::last_write_time(root / "a.txt",
+                            fs::file_time_type::clock::now() + std::chrono::hours(1));
+    }
     template <typename Condition>
     static bool wait(Condition condition) {
         const QDeadlineTimer limit(8000);
@@ -238,6 +244,55 @@ TEST_F(Repositories, NoFilterRunsWithAStrangeNameOrAfterAStop) {
     EXPECT_FALSE(fs::exists(ran));
     command({u"status"_s}); // git alone runs it
     EXPECT_TRUE(fs::exists(ran));
+}
+
+// QProcess takes only text, and these bytes are not text.
+TEST_F(Repositories, NoFilterRunsWithANameThatIsNotUtf8) {
+    const fs::path ran = folder / "ran";
+    for (const std::string name : {"\xff", "a\xc3", "\xed\xa0\x80", "\xc0\xaf"}) {
+        put(".gitattributes", "*.txt filter=" + name + "\n");
+        commit(u"Second"_s);
+        const fs::path config = root / ".git/config";
+        const fs::path saved = folder / "config";
+        fs::copy_file(config, saved, fs::copy_options::overwrite_existing);
+        std::ofstream(config, std::ios::app)
+            << "[filter \"" << name << "\"]\n\tclean = \"touch " << ran.string() << "; cat\"\n";
+        change();
+        EXPECT_FALSE(run_git({.folder = root, .arguments = {"status"}}));
+        EXPECT_FALSE(fs::exists(ran));
+        command({u"status"_s}); // git alone runs it
+        EXPECT_TRUE(fs::exists(ran));
+        fs::remove(ran);
+        fs::copy_file(saved, config, fs::copy_options::overwrite_existing);
+        put("a.txt", "one\ntwo\nthree\nfour\n");
+    }
+}
+
+// A name with other letters than ASCII is text, so git still works.
+TEST_F(Repositories, NoFilterRunsWithANameInUtf8) {
+    const fs::path ran = folder / "ran";
+    put(".gitattributes", "*.txt filter=\u00e5\u4e2d\n");
+    commit(u"Second"_s);
+    command({u"config"_s, u"filter.\u00e5\u4e2d.clean"_s,
+             QString::fromStdString("touch " + ran.string() + "; cat")});
+    change();
+    EXPECT_TRUE(run_git({.folder = root, .arguments = {"status"}}));
+    EXPECT_FALSE(fs::exists(ran));
+    command({u"status"_s}); // git alone runs it
+    EXPECT_TRUE(fs::exists(ran));
+}
+
+// A clone can bring a folder with the files of a repository, and with its settings.
+TEST_F(Repositories, DoesNotUseARepositoryInsideAClone) {
+    const fs::path inner = root / "sub";
+    command({u"init"_s, u"-q"_s, u"--bare"_s, u"sub"_s});
+    std::ofstream(inner / "config") << "[core]\n\trepositoryformatversion = 0\n\tbare = false\n"
+                                       "\tworktree = .\n";
+    const GitRun status{.folder = inner, .arguments = {"status"}};
+    EXPECT_FALSE(run_git(status));
+    command({u"-C"_s, u"sub"_s, u"status"_s}); // git alone uses it
+    fs::remove(inner / "HEAD");
+    EXPECT_TRUE(run_git(status)); // of the clone
 }
 
 TEST_F(Repositories, GitStopsWhenNobodyWaits) {

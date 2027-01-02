@@ -37,6 +37,15 @@ QProcessEnvironment environment() {
     return values;
 }
 
+// Nothing if the program would get other bytes, which can name another filter
+std::optional<QString> exact_text(const std::string& bytes) {
+    QString text = QString::fromLocal8Bit(bytes);
+    if (text.toLocal8Bit().toStdString() != bytes) {
+        return std::nullopt;
+    }
+    return text;
+}
+
 struct Answer {
     int code = 0;
     std::string output;
@@ -49,9 +58,10 @@ std::optional<Answer> run(const GitRun& run, const Values& settings, const std::
     if (git_program().isEmpty() || stop.stop_requested()) {
         return std::nullopt;
     }
-    QStringList arguments{u"-c"_s, u"core.fsmonitor=false"_s,
-                          u"-c"_s, u"core.hooksPath=/dev/null"_s,
-                          u"-c"_s, u"protocol.allow=never"_s};
+    // The last one: a clone can have a repository without ".git" in one of its folders.
+    QStringList arguments{
+        u"-c"_s, u"core.fsmonitor=false"_s, u"-c"_s, u"core.hooksPath=/dev/null"_s,
+        u"-c"_s, u"protocol.allow=never"_s, u"-c"_s, u"safe.bareRepository=explicit"_s};
     for (const std::string& argument : run.arguments) {
         arguments.append(QString::fromStdString(argument));
     }
@@ -59,8 +69,13 @@ std::optional<Answer> run(const GitRun& run, const Values& settings, const std::
     QProcessEnvironment values = environment();
     int count = std::max(0, values.value(u"GIT_CONFIG_COUNT"_s).toInt());
     for (const auto& [key, value] : settings) {
-        values.insert(u"GIT_CONFIG_KEY_%1"_s.arg(count), QString::fromStdString(key));
-        values.insert(u"GIT_CONFIG_VALUE_%1"_s.arg(count), QString::fromStdString(value));
+        const auto key_text = exact_text(key);
+        const auto value_text = exact_text(value);
+        if (!key_text || !value_text) {
+            return std::nullopt; // the filter would run
+        }
+        values.insert(u"GIT_CONFIG_KEY_%1"_s.arg(count), *key_text);
+        values.insert(u"GIT_CONFIG_VALUE_%1"_s.arg(count), *value_text);
         ++count;
     }
     if (!settings.empty()) {
