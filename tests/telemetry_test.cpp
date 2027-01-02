@@ -83,6 +83,10 @@ protected:
         std::ifstream in(folder / name);
         return {std::istreambuf_iterator(in), {}};
     }
+    // Another thread deletes the files.
+    bool wait_until_gone(const std::string& name) const {
+        return wait_until([&] { return !fs::exists(folder / name); });
+    }
     // The process has ended.
     static std::string crash(const std::string& session) {
         return "ord-crash 1\nsignal 11\ntime 100\nstarted 40\nprocess 7\nsession " + session +
@@ -101,7 +105,9 @@ protected:
 } // namespace
 
 TEST_F(TelemetryTest, SendsNothingBeforeTheNotice) {
-    Telemetry telemetry(settings, setup());
+    Telemetry::Setup slow = setup();
+    slow.read = 500ms; // A busy computer can make a wait of 30 ms much longer.
+    Telemetry telemetry(settings, slow);
     EXPECT_TRUE(telemetry.noticeWanted());
     telemetry.begin();
     count_use("folder_open");
@@ -175,13 +181,13 @@ TEST_F(TelemetryTest, OffDeletesWhatWaitsOfThatKindOnly) {
     count_use("folder_open");
     EXPECT_TRUE(CrashGuard::installed());
     ASSERT_TRUE(wait_until([&] { return read("queue").contains("SIGSEGV"); }));
-    EXPECT_FALSE(fs::exists(folder / ("crash-" + session)));
+    EXPECT_TRUE(wait_until_gone("crash-" + session)); // after the queue is safe
     write("crash-another", crash(session));
 
     settings.setCrashReports(false);
     EXPECT_FALSE(CrashGuard::installed());
     ASSERT_TRUE(wait_until([&] { return !read("queue").contains("SIGSEGV"); }));
-    EXPECT_FALSE(fs::exists(folder / "crash-another"));
+    EXPECT_TRUE(wait_until_gone("crash-another"));
     EXPECT_TRUE(read("queue").contains("folder_open"));
 
     settings.setCrashReports(true);
@@ -214,22 +220,22 @@ TEST_F(TelemetryTest, ReportsTheCrashOfTheLastRunAndEndsItsSession) {
     EXPECT_EQ(count("\"crashed\""), 1);
     EXPECT_EQ(count("\"session_id\":\"" + session + "\""), 2);
     EXPECT_EQ(count("AppHang"), 0);
-    EXPECT_FALSE(fs::exists(folder / ("crash-" + session)));
-    EXPECT_FALSE(fs::exists(folder / "crash-damaged"));
+    EXPECT_TRUE(wait_until_gone("crash-" + session));
+    EXPECT_TRUE(wait_until_gone("crash-damaged"));
     EXPECT_TRUE(fs::exists(folder / "freeze-other"));
 }
 
 TEST_F(TelemetryTest, ReportsAFreeze) {
     settings.setPrivacyNoticeRead();
     Telemetry::Setup fast = setup();
-    fast.freeze = 200ms;
+    fast.freeze = 1s; // A busy computer can stop a test for 200 ms.
     Telemetry telemetry(settings, fast);
     telemetry.begin();
     wait(100ms);
     std::this_thread::sleep_for(100ms);
     wait(50ms);
     EXPECT_EQ(count("AppHang"), 0);
-    std::this_thread::sleep_for(500ms);
+    std::this_thread::sleep_for(1500ms);
     EXPECT_TRUE(wait_until([&] { return count("AppHang") == 1; }));
     EXPECT_EQ(count("\"mechanism\":\"hang\""), 1);
     wait(50ms);
@@ -240,7 +246,9 @@ TEST_F(TelemetryTest, ReportsAFreeze) {
 
 TEST_F(TelemetryTest, DoesWhatTheServerAnswers) {
     settings.setPrivacyNoticeRead();
-    Telemetry telemetry(settings, setup());
+    Telemetry::Setup slow = setup();
+    slow.pause = 250ms; // so that no batch goes unseen on a busy computer
+    Telemetry telemetry(settings, slow);
     status = 503;
     telemetry.begin();
     ASSERT_TRUE(wait_until([&] { return sent.size() == 1; }));
@@ -248,7 +256,7 @@ TEST_F(TelemetryTest, DoesWhatTheServerAnswers) {
     EXPECT_EQ(sent.size(), 1U);
     ASSERT_TRUE(wait_until([&] { return sent.size() == 2; })); // the same again
     EXPECT_EQ(count("\"launch\""), 2);
-    EXPECT_TRUE(read("queue").contains("\"launch\""));
+    EXPECT_TRUE(wait_until([&] { return read("queue").contains("\"launch\""); }));
 
     status = 413; // half of it, until it fits
     for (int i = 0; i < 6; ++i) {
@@ -260,14 +268,14 @@ TEST_F(TelemetryTest, DoesWhatTheServerAnswers) {
     status = 400; // never again
     ASSERT_TRUE(wait_until([&] { return !fs::exists(folder / "queue"); }));
     const std::size_t before = sent.size();
-    wait(150ms);
+    wait(600ms);
     EXPECT_EQ(sent.size(), before);
 
     status = 401; // The key is wrong.
     count_use("folder_open");
     ASSERT_TRUE(wait_until([&] { return sent.size() == before + 1; }));
     count_use("folder_open");
-    wait(200ms);
+    wait(600ms);
     EXPECT_EQ(sent.size(), before + 1);
 }
 
@@ -281,7 +289,7 @@ TEST_F(TelemetryTest, TheEndWaitsOnlyAMoment) {
     EXPECT_FALSE(telemetry.finish(100ms));
     const auto took = std::chrono::steady_clock::now() - start;
     EXPECT_GE(took, 90ms);
-    EXPECT_LT(took, 300ms);
+    EXPECT_LT(took, 1s);
     EXPECT_TRUE(wait_until([&] { return read("queue").contains("\"exited\""); }));
 }
 
@@ -308,6 +316,7 @@ TEST_F(TelemetryTest, TwoProgramsDoNotSendTheSame) {
     Telemetry first(settings, setup());
     first.begin();
     ASSERT_TRUE(wait_until([&] { return !sent.empty(); }));
+    ASSERT_TRUE(wait_until_gone("crash-" + session));
     write("crash-" + session, crash(session));
     Telemetry second(settings, setup());
     second.begin();

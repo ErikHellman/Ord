@@ -1,0 +1,236 @@
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Makes the draft of a release, with the packages for Arch, Fedora and Ubuntu:
+#
+#   gh workflow run release.yml
+#
+# The version is that of CMakeLists.txt on main. Nobody sees the draft until you publish it on GitHub,
+# and that also makes the tag. The packages can send crash reports and usage counts (docs/privacy.md)
+# only if the repository has all of these. Without one of them, they have no code for that.
+#
+#   VAKA_URL          variable: the address of the server
+#   VAKA_INGEST_KEY   secret: what the packages send with
+#   VAKA_TOKEN        secret: uploads the names of functions for crash reports
+#
+# A pull request that changes the packages builds and tests them too, without secrets or a release.
+name: Release
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - packaging/**
+      - tools/package
+      - tools/test-package
+      - tools/start-installed
+      - tools/debug-files
+      - tools/get-pdfium
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  QT_VERSION: 6.12.1
+
+jobs:
+  version:
+    name: Version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write # to see drafts
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      vaka: ${{ steps.vaka.outputs.vaka }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The same version in all files
+        id: version
+        run: |
+          version=$(sed -n 's/^project(ord VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          arch=$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD)
+          fedora=$(sed -n 's/^Version: *//p' packaging/fedora/ord.spec)
+          echo "CMakeLists.txt $version, PKGBUILD $arch, ord.spec $fedora"
+          [ "$version" ] && [ "$version" = "$arch" ] && [ "$version" = "$fedora" ]
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+
+      - name: Ready for a release
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          fail() { echo "::error::$1"; exit 1; }
+          [ "$GITHUB_REF" = refs/heads/main ] || fail "Releases come from main."
+          releases=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
+          ! grep -qxF "v$VERSION" <<<"$releases" ||
+              fail "There is a release or a draft v$VERSION. Raise the version, or delete the draft."
+
+      - name: With or without crash reports
+        id: vaka
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          HAS_URL: ${{ vars.VAKA_URL != '' }}
+          HAS_KEY: ${{ secrets.VAKA_INGEST_KEY != '' }}
+          HAS_TOKEN: ${{ secrets.VAKA_TOKEN != '' }}
+        run: |
+          missing=
+          [ "$HAS_URL" = true ] || missing="$missing VAKA_URL"
+          [ "$HAS_KEY" = true ] || missing="$missing VAKA_INGEST_KEY"
+          [ "$HAS_TOKEN" = true ] || missing="$missing VAKA_TOKEN"
+          if [ "$missing" ]; then
+              echo "::warning::The packages cannot send crash reports or usage counts. Missing:$missing"
+          else
+              echo "vaka=true" >>"$GITHUB_OUTPUT"
+          fi
+
+  package:
+    name: Package for ${{ matrix.distribution }}
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        distribution: [arch, fedora, ubuntu]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Ubuntu has an older Qt, so its package brings one.
+      - name: Get Qt
+        if: matrix.distribution == 'ubuntu'
+        run: |
+          mkdir "$RUNNER_TEMP/qt-archives"
+          pipx run --spec aqtinstall==3.3.0 aqt install-qt linux desktop "$QT_VERSION" linux_gcc_64 \
+              --archives qtbase qtdeclarative qtwayland qtsvg icu --modules qtmultimedia \
+              --keep --archive-dest "$RUNNER_TEMP/qt-archives" --outputdir "$RUNNER_TEMP/qt"
+          find "$RUNNER_TEMP/qt-archives" -name '*.7z' -mindepth 2 -exec mv -t "$RUNNER_TEMP/qt-archives" {} +
+          cd "$RUNNER_TEMP/qt-archives"
+          sha256sum -c "$GITHUB_WORKSPACE/packaging/ubuntu/qt-$QT_VERSION.sha256"
+          set -- *.7z
+          [ $# = 6 ] # tools/package takes all that are there
+          echo "ORD_QT=$RUNNER_TEMP/qt-archives" >>"$GITHUB_ENV"
+
+      - name: The key and the server for crash reports
+        if: needs.version.outputs.vaka == 'true'
+        env:
+          VAKA_INGEST_KEY: ${{ secrets.VAKA_INGEST_KEY }}
+          VAKA_URL: ${{ vars.VAKA_URL }}
+        run: |
+          printf %s "$VAKA_INGEST_KEY" >vaka-key
+          echo "VAKA_URL=$VAKA_URL" >>"$GITHUB_ENV"
+
+      - name: Build and run the tests
+        run: tools/package ${{ matrix.distribution }}
+
+      - name: Install, start and remove
+        run: tools/test-package ${{ matrix.distribution }}
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: package-${{ matrix.distribution }}
+          path: |
+            build/packages/${{ matrix.distribution }}/*.pkg.tar.zst
+            build/packages/${{ matrix.distribution }}/*.rpm
+            build/packages/${{ matrix.distribution }}/*.deb
+            build/packages/${{ matrix.distribution }}/debug/
+            build/packages/${{ matrix.distribution }}/pictures/
+          if-no-files-found: error
+          retention-days: 14
+
+  draft:
+    name: Draft of the release
+    needs: [version, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          path: artifacts
+
+      - name: Collect the packages and the names for crash reports
+        run: |
+          sudo apt-get update && sudo apt-get install -y libarchive-tools binutils
+          mkdir -p build/packages release
+          for distribution in arch fedora ubuntu; do
+              mv "artifacts/package-$distribution" "build/packages/$distribution"
+          done
+          tools/debug-files
+          cp build/packages/arch/ord-[0-9]*.pkg.tar.zst build/packages/fedora/ord-[0-9]*.rpm \
+              build/packages/ubuntu/ord_*.deb release/
+
+      # The Ubuntu package has Qt and FFmpeg inside, under the LGPL. Who gets it can get their source
+      # at the same place.
+      - name: Get the source of Qt and FFmpeg
+        run: |
+          mkdir deb source
+          bsdtar -xOf release/ord_*.deb 'data.tar*' | bsdtar -xf - -C deb
+          ffmpeg=$(strings deb/usr/lib/ord/qt/lib/libavcodec.so.* |
+              sed -n 's/.*FFmpeg version n\{0,1\}\([0-9][0-9.]*\).*/\1/p' | head -1)
+          [ "$ffmpeg" ] || { echo "::error::The version of FFmpeg is not known."; exit 1; }
+          cd source
+          for module in qtbase qtdeclarative qtmultimedia qtsvg qtwayland; do
+              file=$module-everywhere-src-$QT_VERSION.tar.xz
+              url=https://download.qt.io/official_releases/qt/${QT_VERSION%.*}/$QT_VERSION/submodules/$file
+              curl -fsSL --retry 3 -O "$url"
+              curl -fsSL --retry 3 "$url.sha256" | awk -v f="$file" '{print $1 "  " f}' | sha256sum -c
+          done
+          curl -fsSL --retry 3 -O "https://ffmpeg.org/releases/ffmpeg-$ffmpeg.tar.xz"
+          cd ..
+          tar -cf "release/ord-$VERSION-ubuntu-libraries-source.tar" -C source .
+
+      - name: Checksums
+        run: cd release && sha256sum -- * | tee SHA256SUMS
+
+      # Before the draft, so that no release is without them. Vaka finds a file by its build ID.
+      - name: Send the names for crash reports to Vaka
+        if: needs.version.outputs.vaka == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VAKA_TOKEN: ${{ secrets.VAKA_TOKEN }}
+          VAKA_URL: ${{ vars.VAKA_URL }}
+          VAKA_PROJECT: ord-linux
+        run: |
+          gh release download v0.9.3 --repo ErikHellman/vaka --pattern vaka-x86_64-unknown-linux-gnu.tar.gz --dir "$RUNNER_TEMP"
+          mkdir "$RUNNER_TEMP/vaka"
+          tar -xzf "$RUNNER_TEMP/vaka-x86_64-unknown-linux-gnu.tar.gz" -C "$RUNNER_TEMP/vaka"
+          PATH="$RUNNER_TEMP/vaka:$PATH" tools/debug-files --upload
+
+      - name: Make the draft
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VAKA: ${{ needs.version.outputs.vaka }}
+        run: |
+          cat >notes.md <<EOF
+          | Distribution | Install |
+          | --- | --- |
+          | Arch | \`sudo pacman -U ord-$VERSION-*.pkg.tar.zst\` |
+          | Fedora 45 | \`sudo dnf install ./ord-$VERSION-*.rpm\` |
+          | Ubuntu 26.04 | \`sudo apt install ./ord_${VERSION}_amd64.deb\` |
+
+          The Ubuntu package contains Qt $QT_VERSION and FFmpeg under the LGPL. Their source is in \`ord-$VERSION-ubuntu-libraries-source.tar\`.
+          EOF
+          [ "$VAKA" = true ] ||
+              printf '\nThese packages cannot send crash reports or usage counts.\n' >>notes.md
+          gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "Ord $VERSION" \
+              --notes-file notes.md --generate-notes release/*

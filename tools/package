@@ -10,8 +10,9 @@
 # older one. It needs the archives of Qt 6.12.1 (Base, Declarative, Wayland, Svg,
 # Multimedia) and its ICU in the folder ORD_QT.
 #
-# With the file vaka-key, which is not in the repository, the package can send crash reports and usage
-# counts (docs/privacy.md). ORD_VAKA_ENVIRONMENT is "production" if it is not set.
+# With the file vaka-key, which is not in the repository, and the address of the server in VAKA_URL,
+# the package can send crash reports and usage counts (docs/privacy.md). Without one of them, it has no
+# code for that. ORD_VAKA_ENVIRONMENT is "production" if it is not set.
 #
 # The files for the names of functions in crash reports are in build/packages/*/debug.
 set -e
@@ -28,10 +29,16 @@ tools/get-pdfium
 { git ls-files -z; printf 'third_party/pdfium/lib/libpdfium.so\0'; } | tar --null -T - --transform "s,^,ord-$version/," -czf "$out/ord-$version.tar.gz"
 cp packaging/"$distribution"/* "$out"
 
-if [ -s vaka-key ]; then
-    printf -- '-DORD_VAKA_KEY=%s -DORD_VAKA_ENVIRONMENT=%s' "$(cat vaka-key)" "${ORD_VAKA_ENVIRONMENT:-production}" >"$out/vaka-options"
+if [ -s vaka-key ] && [ "$VAKA_URL" ]; then
+    host=$(printf %s "$VAKA_URL" | sed -n 's,^https://\([A-Za-z0-9.-]*\).*,\1,p')
+    # What the help promises must be true: an encrypted connection to the server that it names.
+    [ "$host" ] && grep -qF "\`$host\`" docs/privacy.md ||
+        { echo "VAKA_URL must start with https://, and docs/privacy.md must name its server."; exit 1; }
+    printf -- '-DORD_VAKA_KEY=%s -DORD_VAKA_ENDPOINT=%s -DORD_VAKA_ENVIRONMENT=%s' \
+        "$(cat vaka-key)" "${VAKA_URL%/}" "${ORD_VAKA_ENVIRONMENT:-production}" >"$out/vaka-options"
+    echo "$host" >"$out/vaka-host" # for tools/test-package
 else
-    echo "Without the file vaka-key, this package cannot send crash reports."
+    echo "Without the file vaka-key and VAKA_URL, this package cannot send crash reports."
     : >"$out/vaka-options"
 fi
 

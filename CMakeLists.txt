@@ -8,10 +8,16 @@ option(ORD_WERROR "Treat warnings as errors" ON)
 option(ORD_BENCH_HOOKS "Build the benchmark driver into ord (inactive unless ORD_BENCH is set)" ON)
 option(ORD_FUZZ "Build the fuzz tests (Clang only)" OFF)
 # Only the packages of the project have a key, so that they can send crash reports and usage counts.
-# A build without it has no code for that. See docs/privacy.md.
+# A build without it, or without a server, has no code for that. See docs/privacy.md.
 set(ORD_VAKA_KEY "" CACHE STRING "The key for Vaka, or empty")
-set(ORD_VAKA_ENDPOINT "https://vaka.hellman.cloud" CACHE STRING "The server of Vaka")
+set(ORD_VAKA_ENDPOINT "" CACHE STRING "The address of the server of Vaka, or empty")
 set(ORD_VAKA_ENVIRONMENT "development" CACHE STRING "production, development or debug")
+if(NOT ORD_VAKA_KEY OR NOT ORD_VAKA_ENDPOINT)
+    if(ORD_VAKA_KEY OR ORD_VAKA_ENDPOINT)
+        message(WARNING "Without both ORD_VAKA_KEY and ORD_VAKA_ENDPOINT, Ord cannot send crash reports.")
+    endif()
+    set(ORD_VAKA_KEY "") # Everything below asks only for the key.
+endif()
 set(ORD_PACKAGE "other" CACHE STRING "arch, fedora or ubuntu for a package")
 set(ORD_SANITIZE "" CACHE STRING "Value for -fsanitize=, for example address,undefined")
 

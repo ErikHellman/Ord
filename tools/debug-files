@@ -9,7 +9,7 @@
 #   tools/debug-files --upload    also sends them to Vaka, with the command "vaka"
 #
 # The upload needs VAKA_URL, VAKA_PROJECT and VAKA_TOKEN in ~/.config/vaka/ord.env, a file that only
-# you can read. The token must never be in this folder.
+# you can read, or in the environment as on GitHub. The token must never be in this folder.
 set -e
 cd "$(dirname "$0")/.."
 packages=$PWD/build/packages
@@ -43,9 +43,11 @@ for distribution in arch fedora ubuntu; do
     echo "$distribution: $id, $(du -h "$out/ord-$distribution.debug" | cut -f1)"
 done
 [ "$1" = --upload ] || exit 0
-settings=${XDG_CONFIG_HOME:-$HOME/.config}/vaka/ord.env
-[ "$(stat -c %a "$settings" 2>/dev/null)" = 600 ] || { echo "$settings must exist, and only you may read it (chmod 600)"; exit 1; }
-set -a
-. "$settings"
-set +a
+if [ -z "$VAKA_TOKEN" ]; then
+    settings=${XDG_CONFIG_HOME:-$HOME/.config}/vaka/ord.env
+    [ "$(stat -c %a "$settings" 2>/dev/null)" = 600 ] || { echo "$settings must exist, and only you may read it (chmod 600)"; exit 1; }
+    set -a
+    . "$settings"
+    set +a
+fi
 vaka upload debug-files "$out"/ord-*.debug
