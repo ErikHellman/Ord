@@ -30,7 +30,8 @@ ubuntu)
 esac
 cp tools/start-installed "$out"
 # A test must not reach the server for crash reports.
-podman run --rm --add-host=vaka.hellman.cloud:127.0.0.1 --security-opt label=disable -v "$out:/work" $image sh -c "
+host=$(cat "$out/vaka-host" 2>/dev/null || true)
+podman run --rm ${host:+"--add-host=$host:127.0.0.1"} --security-opt label=disable -v "$out:/work" $image sh -c "
     ($install) >/work/install.log 2>&1 || { tail -20 /work/install.log; exit 1; }
     useradd -m tester && install -d -o tester /work/pictures && su tester -c 'sh /work/start-installed'
     status=\$?
