@@ -1,0 +1,79 @@
+/* Made by tools/website-themes from the palettes of the app. Do not edit. */
+:root, [data-theme-name=honey] {
+  --canvas: light-dark(#F5EEE1, #16120E);
+  --surface: light-dark(#FFFCF6, #251F18);
+  --surface2: light-dark(#F2E8D6, #30281F);
+  --line: light-dark(#E8DAC3, #3A3027);
+  --fg: light-dark(#3B2A2F, #F6ECE0);
+  --fg-muted: light-dark(#76615A, #B5A492);
+  --accent: light-dark(#E09A2D, #F2A93B);
+  --accent-fg: light-dark(#2A1A08, #2A1A08);
+  --accent-ink: light-dark(#995A05, #F5B656);
+  --accent-soft: light-dark(#FBE7C2, #47331A);
+  --focus: light-dark(#B8700E, #F2A93B);
+}
+[data-theme-name=matcha] {
+  --canvas: light-dark(#ECF1E5, #12140F);
+  --surface: light-dark(#FBFDF8, #1F211A);
+  --surface2: light-dark(#E5ECDB, #272B22);
+  --line: light-dark(#D7E0CA, #303429);
+  --fg: light-dark(#2D3225, #EBF0E3);
+  --fg-muted: light-dark(#636959, #A3AB97);
+  --accent: light-dark(#88BB6B, #96CC78);
+  --accent-fg: light-dark(#172111, #172111);
+  --accent-ink: light-dark(#4D7335, #A3D489);
+  --accent-soft: light-dark(#DDF1D3, #2E3C27);
+  --focus: light-dark(#65924A, #96CC78);
+}
+[data-theme-name=sakura] {
+  --canvas: light-dark(#F8EBED, #161112);
+  --surface: light-dark(#FFFBFC, #261E1F);
+  --surface2: light-dark(#F7E4E7, #312628);
+  --line: light-dark(#EDD5D9, #3A2F31);
+  --fg: light-dark(#392B2E, #F8EAEC);
+  --fg-muted: light-dark(#736164, #B6A1A5);
+  --accent: light-dark(#F0839F, #FE96AF);
+  --accent-fg: light-dark(#2C161B, #2C161B);
+  --accent-ink: light-dark(#9F4D62, #FEA6BA);
+  --accent-soft: light-dark(#FFE1E6, #4C2D34);
+  --focus: light-dark(#C06079, #FE96AF);
+}
+[data-theme-name=tide] {
+  --canvas: light-dark(#E5F1F7, #0F1416);
+  --surface: light-dark(#F9FDFF, #1A2225);
+  --surface2: light-dark(#DBEDF4, #212B30);
+  --line: light-dark(#CAE0EA, #293439);
+  --fg: light-dark(#243238, #E3F0F6);
+  --fg-muted: light-dark(#586A71, #97ABB4);
+  --accent: light-dark(#4BB7E9, #58C7FC);
+  --accent-fg: light-dark(#0C212B, #0C212B);
+  --accent-ink: light-dark(#137097, #73D0FE);
+  --accent-soft: light-dark(#D2EFFF, #203B49);
+  --focus: light-dark(#268EBB, #58C7FC);
+}
+[data-theme-name=lavender] {
+  --canvas: light-dark(#F0EDF8, #131216);
+  --surface: light-dark(#FDFCFF, #211F25);
+  --surface2: light-dark(#EBE6F6, #2B2830);
+  --line: light-dark(#DED8EC, #33303A);
+  --fg: light-dark(#312D39, #EFECF7);
+  --fg-muted: light-dark(#686472, #A9A4B5);
+  --accent: light-dark(#B596F4, #C3A8FF);
+  --accent-fg: light-dark(#201A2D, #201A2D);
+  --accent-ink: light-dark(#735BA3, #CBB4FF);
+  --accent-soft: light-dark(#ECE5FE, #3A324C);
+  --focus: light-dark(#8D71C4, #C3A8FF);
+}
+[data-theme-name=graphite] {
+  --canvas: light-dark(#EEEFF0, #121313);
+  --surface: light-dark(#FCFCFD, #202021);
+  --surface2: light-dark(#E8E9EB, #292A2B);
+  --line: light-dark(#DADCDF, #313233);
+  --fg: light-dark(#2E2F31, #EDEEEF);
+  --fg-muted: light-dark(#656668, #A6A7AA);
+  --accent: light-dark(#95ACCA, #A4BCDB);
+  --accent-fg: light-dark(#1A1E24, #1A1E24);
+  --accent-ink: light-dark(#586A7F, #AFC5E2);
+  --accent-soft: light-dark(#E1EAF6, #323840);
+  --focus: light-dark(#71859F, #A4BCDB);
+}

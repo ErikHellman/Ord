@@ -1,0 +1,3 @@
+#include "weather.h"
+
+double gust(double wind) { return wind * 1.4; }

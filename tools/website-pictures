@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 The Ord authors
+# SPDX-License-Identifier: Apache-2.0
+"""Makes the screenshots of the website, in hidden windows with the files of tools/website/sailing.
+
+usage: tools/website-pictures path/to/ord [name…]     needs weston, git and cwebp
+
+Each picture has all six themes, light and dark: website/shots/<name>-<theme>-<light or dark>.webp
+"""
+import itertools, os, pathlib, random, shutil, subprocess, sys, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+SAMPLES = ROOT / "tools/website/sailing"
+OUT = ROOT / "website/shots"
+THEMES = ["honey", "matcha", "sakura", "tide", "lavender", "graphite"]
+
+# Steps for the window before the picture, and the files that it opens
+PICTURES = {
+    "hero": (". src/route.cpp README.md harbors.csv", ["click 95 135", "wait 100", "move 470 715", "wait 900", "key alt+1", "wait 400", "key ctrl+l", "wait 300", "text 21", "key Return", "wait 400"]),
+    "palette": ("src/route.cpp src/route.h", ["key ctrl+k", "wait 300", "text spl", "wait 600"]),
+    "changes": ("src/route.cpp", ["wait 500", "key ctrl+alt+Down", "wait 300", "key ctrl+alt+c", "wait 800"]),
+    "blame": ("src/route.cpp", ["wait 500", "key ctrl+shift+b", "wait 900", "key ctrl+l", "wait 300", "text 16",
+              "key Return", "wait 300", "key ctrl+alt+b", "wait 900"]),
+    "carets": ("src/main.cpp", ["key ctrl+Home"] + ["key Down"] * 4 + ["key Right"] * 13
+               + ["key ctrl+shift+Down"] * 5 + ["text _stop", "wait 1250"]),
+    "markdown": ("README.md", ["key ctrl+alt+shift+p", "wait 1300"]),
+    "table": ("harbors.csv", ["key ctrl+alt+p", "wait 900"]),
+    "pdf": ("guide.pdf", ["wait 500", "key ctrl+alt+h", "wait 300", "drag 172 383 520 383", "wait 400", "key ctrl+alt+n",
+                          "wait 200", "click 640 250", "wait 300", "text Call before we go", "wait 900"]),
+    "log": ("harbor.log", ["wait 500", "key Return", "wait 900", "key ctrl+f", "wait 300", "text ERROR", "wait 1500"]),
+    "program": ("libz.so", ["wait 900"]),
+    "remote": ("src/route.cpp", ["key ctrl+alt+o", "wait 900"]),
+}
+
+# These are wider on the page than the others.
+LARGE = {"hero", "pdf", "markdown", "table", "program"}
+
+HOSTS = "".join(f"Host {name}\n  HostName {name}.example.org\n  User kim\n\n"
+                for name in ["lighthouse", "harbor-office", "weather-station", "boathouse"])
+
+
+def git(folder, person, day, *words):
+    when = f"2026-{day}T10:00:00+0200"
+    env = os.environ | {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
+    subprocess.run(["git", "-c", f"user.name={person}", "-c", f"user.email={person.split()[0].lower()}@example.org", *words],
+                   cwd=folder, check=True, stdout=subprocess.DEVNULL, env=env)
+
+
+def log(path):
+    chance = random.Random(7)
+    places = ["north pier", "west pier", "fuel dock", "gate", "office"]
+    words = ["depth 4.5 m, wind SW 6 m/s", "berth 41 is free", "berth 17 is taken", "light is on", "tide gauge 0.31 m"]
+    with open(path, "w") as out:
+        for i in range(2_000_000):
+            level = "ERROR" if chance.random() < 0.02 else "INFO "
+            text = "no answer from the sensor" if level == "ERROR" else words[int(chance.random() * 5)]
+            out.write(f"2026-07-{i // 90000 + 1:02} {i // 3600 % 24:02}:{i // 60 % 60:02}:{i % 60:02} {level} "
+                      f"{places[int(chance.random() * 5)]}: {text}\n")
+
+
+def project(top):
+    """A folder with a history of three people, and changes that have no commit yet."""
+    folder = top / "sailing"
+    for source in SAMPLES.rglob("*"):
+        if source.is_file():
+            target = folder / str(source.relative_to(SAMPLES)).removesuffix(".txt")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+    route = folder / "src/route.cpp"
+    final = route.read_text()
+    weather = folder / "src/weather.cpp"
+    new = weather.read_text()
+    weather.unlink()
+    git(folder, "Kim Berg", "05-02", "init", "-q", "-b", "main")
+    guard = "    if (knots_ <= 0) {\n        return 0;\n    }\n"
+    longest = final[final.index("// The harbor with"):final.index("void Route::print")]
+    steps = [("Kim Berg", "05-02", "Start the route planner", final.replace(guard, "").replace(longest, "")),
+             ("Alva Lind", "05-19", "A boat without wind does not move\n\nThe planner divided by zero.", final.replace(longest, "")),
+             ("Nils Ek", "06-11", "Find the harbor with the longest way", final.replace("push_back(std::move(harbor))", "push_back(harbor)").replace("miles += h", "miles = miles + h"))]
+    for person, day, message, text in steps:
+        route.write_text(text)
+        git(folder, person, day, "add", ".")
+        git(folder, person, day, "commit", "-q", "-m", message)
+    route.write_text(final)
+    weather.write_text(new)
+    return folder
+
+
+def make(job):
+    # On a busy computer, the window sometimes does not open.
+    if not any(attempt(job) for _ in range(3)):
+        sys.exit(f"No picture: {job[:3]}")
+
+
+def attempt(job):
+    name, theme, look, program, big_log = job
+    files, steps = PICTURES[name]
+    display = f"website-{name}-{theme}-{look}"
+    with tempfile.TemporaryDirectory() as top:
+        top = pathlib.Path(top)
+        folder = project(top)
+        (folder / "harbor.log").symlink_to(big_log)
+        if name == "program":
+            shutil.copyfile(next(pathlib.Path("/usr").glob("lib*/**/libz.so.1")), folder / "libz.so")
+        (top / "home/.ssh").mkdir(parents=True)
+        (top / "home/.ssh/config").write_text(HOSTS)
+        (top / "config/ord").mkdir(parents=True)
+        (top / "config/ord/ord.conf").write_text(
+            f"[General]\ntheme={theme}\nappearance={look}\nmotion=full\nfont=Noto Sans Mono\nprivacy-notice-read=true\n"
+            "crash-reports=false\nusage-counts=false\n")
+        shot, script = top / "shot.png", top / "script"
+        script.write_text("\n".join(["wait 1200", "move 470 715", *steps, f"shot {shot}", "exit", ""]))
+        env = os.environ | {"HOME": str(top / "home"), "XDG_CONFIG_HOME": str(top / "config"),
+                            "XDG_STATE_HOME": str(top / "state"), "XDG_RUNTIME_DIR": str(top),
+                            "ORD_SCRIPT": str(script), "ORD_FRAME": "floating", "WAYLAND_DISPLAY": display,
+                            "QT_QPA_PLATFORM": "wayland", "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nonexistent"}
+        env.pop("DISPLAY", None)
+        weston = subprocess.Popen(["weston", "--backend=headless", "--renderer=gl", "--width=1100", "--height=800",
+                                   "--scale=2", f"--socket={display}", "--no-config", "--idle-time=0"],
+                                  env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            time.sleep(1)
+            subprocess.run([program, *files.split()], cwd=folder, env=env, timeout=40, stderr=subprocess.DEVNULL)
+        except subprocess.TimeoutExpired:
+            return False
+        finally:
+            weston.terminate()
+            weston.wait()
+        if not shot.exists():
+            return False
+        # The window without the 32 points for the shadow around it. The page draws the shadow.
+        subprocess.run(["cwebp", "-quiet", "-q", os.environ.get("QUALITY", "78"), "-alpha_q", "100", "-sharp_yuv", "-crop", "64", "64", "1920", "1360",
+                        "-resize", "1600" if name in LARGE else "1280", "0", str(shot), "-o", str(OUT / f"{name}-{theme}-{look}.webp")], check=True)
+        return True
+
+
+def main():
+    program = os.path.abspath(sys.argv[1])
+    OUT.mkdir(parents=True, exist_ok=True)
+    themes = os.environ.get("THEMES", " ".join(THEMES)).split()
+    with tempfile.TemporaryDirectory() as top:
+        big_log = pathlib.Path(top) / "harbor.log"
+        log(big_log)
+        jobs = [(*job, program, big_log) for job in itertools.product(sys.argv[2:] or PICTURES, themes, ["light", "dark"])]
+        with ThreadPoolExecutor(3) as pool:
+            list(pool.map(make, jobs))
+
+
+main()

@@ -1,0 +1,38 @@
+#include "route.h"
+
+#include <algorithm>
+#include <print>
+
+// The way through the islands, one harbor after the other.
+Route::Route(std::string name, double knots)
+    : name_(std::move(name)), knots_(knots) {}
+
+void Route::add(Harbor harbor) {
+    harbors_.push_back(std::move(harbor));
+}
+
+// How long the boat needs, with a stop in each harbor.
+double Route::hours() const {
+    if (knots_ <= 0) {
+        return 0;
+    }
+    double miles = 0;
+    for (const Harbor& harbor : harbors_) {
+        miles += harbor.miles;
+    }
+    return miles / knots_;
+}
+
+// The harbor with the longest way to it.
+const Harbor* Route::farthest() const {
+    const auto found = std::ranges::max_element(
+        harbors_, {}, &Harbor::miles);
+    return found == harbors_.end() ? nullptr : &*found;
+}
+
+void Route::print() const {
+    for (const Harbor& harbor : harbors_) {
+        std::println("{:<12} {:>5.1f} miles", harbor.name, harbor.miles);
+    }
+    std::println("{}: {:.1f} hours", name_, hours());
+}

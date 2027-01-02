@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-FileCopyrightText: 2026 The Ord authors -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2A62C4"/>
+      <stop offset="1" stop-color="#143C86"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="224" height="224" rx="54" fill="url(#bg)"/>
+  <rect x="17.5" y="17.5" width="221" height="221" rx="52.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="3"/>
+  <!-- An o, and the caret that wrote it -->
+  <circle cx="110" cy="128" r="47" fill="none" stroke="#F8F6EF" stroke-width="22"/>
+  <rect x="188" y="62" width="16" height="132" rx="8" fill="#FFCD1F"/>
+</svg>

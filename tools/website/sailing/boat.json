@@ -1,0 +1,6 @@
+{
+  "name": "Alma",
+  "length": 9.2,
+  "sails": { "main": 24, "jib": 18, "spinnaker": 62 },
+  "harbors": ["Sandhamn", "Utö", "Landsort"]
+}
